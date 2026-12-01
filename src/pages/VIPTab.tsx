@@ -87,7 +87,7 @@ export function VIPTab({
 
   if (isDemo) {
     return (
-      <div className="pb-24 pt-4 px-4 sm:px-6 w-full space-y-5">
+      <div className="h-full w-full overflow-y-auto overscroll-y-contain scrollbar-none pb-24 pt-4 px-4 sm:px-6 space-y-5">
         <div className="bg-gradient-to-r from-[#FF2D00] to-[#FF7A00] rounded-3xl p-5 text-white shadow-xl relative overflow-hidden">
           <div className="absolute -right-6 -bottom-6 opacity-20">
             <Crown size={120} />
@@ -247,8 +247,15 @@ export function VIPTab({
     }, 600);
   };
 
+  const showPaymentForm = !user.isVip && !isPendingVerification;
+
   return (
-    <div className="pb-24 pt-3 px-4 sm:px-6 w-full space-y-5">
+    <div className="h-full w-full flex flex-col relative overflow-hidden">
+      <div
+        className={`flex-1 w-full overflow-y-auto overscroll-y-contain scrollbar-none pt-3 px-4 sm:px-6 space-y-5 ${
+          showPaymentForm ? 'pb-5' : 'pb-24'
+        }`}
+      >
       {/* Header banner */}
       <div className="bg-gradient-to-r from-[#FF2D00] to-[#FF7A00] rounded-3xl p-5 text-white shadow-xl relative overflow-hidden">
         <div className="absolute -right-6 -bottom-6 opacity-20">
@@ -418,6 +425,8 @@ export function VIPTab({
 
           {/* Payment + Proof Upload Form (RDC only) */}
           <form
+            id="vip-payment-form"
+            noValidate
             onSubmit={handlePayment}
             className="bg-[#1A1A1A] border border-zinc-800 rounded-2xl p-4 space-y-4 shadow-xl"
           >
@@ -588,23 +597,6 @@ export function VIPTab({
               </p>
             )}
 
-            <button
-              type="submit"
-              disabled={loading || isProcessingImages}
-              className="w-full py-3.5 bg-gradient-to-r from-[#FF2D00] to-[#FF7A00] text-white text-xs font-bold rounded-xl shadow-lg shadow-[#FF2D00]/40 hover:opacity-95 transition-all flex items-center justify-center space-x-2 uppercase tracking-wider disabled:opacity-60"
-            >
-              {loading ? (
-                <span>Envoi de la preuve...</span>
-              ) : (
-                <>
-                  <Crown size={16} />
-                  <span>
-                    Envoyer ma preuve ({plans.find((p) => p.id === selectedPlan)?.price})
-                  </span>
-                </>
-              )}
-            </button>
-
             <p className="text-[10px] text-[#A0A0A0] text-center leading-relaxed flex items-center justify-center space-x-1.5">
               <ShieldCheck size={13} className="text-[#00C853] flex-shrink-0" />
               <span>
@@ -613,6 +605,33 @@ export function VIPTab({
             </p>
           </form>
         </>
+      )}
+      </div>
+
+      {/* Pinned Bottom Action Bar (stays fixed above Navbar while scrolling) */}
+      {showPaymentForm && (
+        <div
+          className="flex-shrink-0 w-full bg-[#0A0A0A]/92 backdrop-blur-md border-t border-zinc-800/80 pt-3 px-4 sm:px-6 z-20"
+          style={{ paddingBottom: 'calc(max(env(safe-area-inset-bottom, 0px), 10px) + 68px)' }}
+        >
+          <button
+            type="submit"
+            form="vip-payment-form"
+            disabled={loading || isProcessingImages}
+            className="w-full py-3.5 bg-gradient-to-r from-[#FF2D00] to-[#FF7A00] text-white text-xs font-bold rounded-xl shadow-lg shadow-[#FF2D00]/40 hover:opacity-95 transition-all flex items-center justify-center space-x-2 uppercase tracking-wider disabled:opacity-60"
+          >
+            {loading ? (
+              <span>Envoi de la preuve...</span>
+            ) : (
+              <>
+                <Crown size={16} />
+                <span>
+                  Envoyer ma preuve ({plans.find((p) => p.id === selectedPlan)?.price})
+                </span>
+              </>
+            )}
+          </button>
+        </div>
       )}
     </div>
   );

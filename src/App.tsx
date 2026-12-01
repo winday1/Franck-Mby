@@ -1007,7 +1007,7 @@ export default function App() {
           tabs={BOTTOM_TABS}
           currentTab={currentTab}
           onTabChange={setCurrentTab}
-          selfScrollingIndices={[0]}
+          selfScrollingIndices={[0, 3]}
         >
           <HomeTab
             matches={visibleMatches}
