@@ -31,6 +31,8 @@ import { VIPUnlockModal } from './components/VIPUnlockModal';
 import { SharedCouponModal } from './components/SharedCouponModal';
 import { GlobalLoader } from './components/GlobalLoader';
 import { FavoriteHeartButton } from './components/FavoriteHeartButton';
+import { LeagueLogo } from './components/LeagueLogo';
+import { TeamLogo } from './components/TeamLogo';
 import { DemoAuthPromptModal } from './components/DemoAuthPromptModal';
 import { WelcomeModal } from './components/WelcomeModal';
 import { RobotGuideModal } from './components/RobotGuideModal';
@@ -1260,6 +1262,11 @@ export default function App() {
           <div className="bg-[#161616] border border-zinc-800 w-full max-w-sm rounded-3xl p-5 space-y-4 shadow-2xl relative">
             <div className="flex justify-between items-center border-b border-zinc-800 pb-3 gap-2">
               <div className="flex items-center space-x-1.5 min-w-0">
+                <LeagueLogo
+                  leagueName={selectedMatch.league}
+                  sport={selectedMatch.sport}
+                  size="w-6 h-6"
+                />
                 <span className="text-xs bg-zinc-900 text-[#FF7A00] font-bold px-2.5 py-1 rounded-lg truncate">
                   {selectedMatch.league}
                 </span>
@@ -1309,7 +1316,17 @@ export default function App() {
                   </span>
                 )}
               </div>
-              <h3 className="text-base font-bold text-white">{selectedMatch.team1} vs {selectedMatch.team2}</h3>
+              <div className="flex items-center justify-center space-x-3 pt-1">
+                <div className="flex items-center space-x-1.5 min-w-0">
+                  <TeamLogo teamName={selectedMatch.team1} size="w-7 h-7" />
+                  <span className="text-sm font-bold text-white truncate">{selectedMatch.team1}</span>
+                </div>
+                <span className="text-xs font-black text-zinc-500">VS</span>
+                <div className="flex items-center space-x-1.5 min-w-0">
+                  <span className="text-sm font-bold text-white truncate">{selectedMatch.team2}</span>
+                  <TeamLogo teamName={selectedMatch.team2} size="w-7 h-7" />
+                </div>
+              </div>
             </div>
 
             <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-4 text-center space-y-1.5">

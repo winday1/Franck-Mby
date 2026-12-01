@@ -3,6 +3,7 @@ import { Ticket, Copy, Link2, Check, X, BookmarkPlus, Radio, Image as ImageIcon 
 import { motion, AnimatePresence } from 'motion/react';
 import { Coupon, formatSportWithEmoji, getCouponNumber } from '../types';
 import { TeamLogo } from './TeamLogo';
+import { LeagueLogo } from './LeagueLogo';
 import { CouponImageShareModal } from './CouponImageShareModal';
 import { buildCouponShareUrl, copyToClipboard } from '../utils/couponLink';
 import { useToast } from './ToastProvider';
@@ -145,12 +146,15 @@ export function SharedCouponModal({
                           {m.team1} vs {m.team2}
                         </p>
                       </div>
-                      <p className="text-[10px] text-[#A0A0A0] truncate tabular-nums">
-                        {formatSportWithEmoji(m.sport)} · {m.league} ·{' '}
-                        {(m.status === 'won' || m.status === 'lost') && m.resolvedDate && m.resolvedTime
-                          ? `${m.resolvedDate} • ${m.resolvedTime}`
-                          : m.time}
-                      </p>
+                      <div className="flex items-center space-x-1.5 mt-0.5">
+                        <LeagueLogo leagueName={m.league} sport={m.sport} size="w-4 h-4" />
+                        <p className="text-[10px] text-[#A0A0A0] truncate tabular-nums">
+                          {formatSportWithEmoji(m.sport)} · {m.league} ·{' '}
+                          {(m.status === 'won' || m.status === 'lost') && m.resolvedDate && m.resolvedTime
+                            ? `${m.resolvedDate} • ${m.resolvedTime}`
+                            : m.time}
+                        </p>
+                      </div>
                     </div>
                   </div>
                   <div className="flex items-center space-x-2 flex-shrink-0 tabular-nums">

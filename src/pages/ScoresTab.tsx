@@ -10,6 +10,7 @@ import {
   isExactScoreMatch,
 } from '../types';
 import { TeamLogo } from '../components/TeamLogo';
+import { LeagueLogo } from '../components/LeagueLogo';
 import { FavoriteHeartButton } from '../components/FavoriteHeartButton';
 import {
   getDemoUnlockedMatchIds,
@@ -195,6 +196,11 @@ export function ScoresTab({
                 <div className={demoLocked ? 'blur-[7px] select-none pointer-events-none opacity-45' : ''}>
                   <div className="flex justify-between items-center text-[10px] mb-3 gap-1.5">
                     <div className="flex items-center space-x-1.5 min-w-0 flex-wrap gap-y-1">
+                      <LeagueLogo
+                        leagueName={demoLocked ? '' : match.league}
+                        sport={match.sport}
+                        size="w-6 h-6"
+                      />
                       <span className="bg-zinc-900 text-[#FF7A00] font-bold px-2 py-0.5 rounded-md border border-zinc-800 truncate">
                         {formatSportWithEmoji(match.sport)} · {demoLocked ? 'Compétition' : match.league}
                       </span>

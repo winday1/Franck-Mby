@@ -10,11 +10,13 @@ export function TeamLogo({ teamName, size = 'w-9 h-9' }: TeamLogoProps) {
   const [logoUrl, setLogoUrl] = useState<string>('');
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<boolean>(false);
+  const [triedApiFallback, setTriedApiFallback] = useState<boolean>(false);
 
   useEffect(() => {
     let isMounted = true;
     setLoading(true);
     setError(false);
+    setTriedApiFallback(false);
 
     getTeamLogoAsync(teamName)
       .then((url) => {
@@ -39,6 +41,23 @@ export function TeamLogo({ teamName, size = 'w-9 h-9' }: TeamLogoProps) {
     };
   }, [teamName]);
 
+  const handleImageError = () => {
+    if (!triedApiFallback) {
+      setTriedApiFallback(true);
+      getTeamLogoAsync(teamName, { skipPrimaryMap: true })
+        .then((fallbackUrl) => {
+          if (fallbackUrl && fallbackUrl !== logoUrl) {
+            setLogoUrl(fallbackUrl);
+          } else {
+            setError(true);
+          }
+        })
+        .catch(() => setError(true));
+    } else {
+      setError(true);
+    }
+  };
+
   if (loading || error || !logoUrl) {
     return (
       <div
@@ -50,12 +69,15 @@ export function TeamLogo({ teamName, size = 'w-9 h-9' }: TeamLogoProps) {
   }
 
   return (
-    <div className={`${size} rounded-full bg-zinc-900 border border-zinc-800 flex items-center justify-center p-1 flex-shrink-0 overflow-hidden shadow`}>
+    <div
+      className={`${size} rounded-full bg-white/95 border border-zinc-700/80 flex items-center justify-center p-0.5 flex-shrink-0 overflow-hidden shadow`}
+    >
       <img
         src={logoUrl}
         alt={teamName}
+        referrerPolicy="no-referrer"
         className="w-full h-full object-contain"
-        onError={() => setError(true)}
+        onError={handleImageError}
       />
     </div>
   );
