@@ -1,6 +1,6 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Bell, LogIn, UserPlus, Crown } from 'lucide-react';
-import { motion } from 'motion/react';
+import { motion, AnimatePresence } from 'motion/react';
 import { UserProfile } from '../types';
 
 interface HeaderProps {
@@ -12,6 +12,19 @@ interface HeaderProps {
   visible?: boolean;
 }
 
+function resolveFrenchCountryName(code: string, apiName?: string): string {
+  const upper = code.trim().toUpperCase();
+  if (upper === 'CD') return 'Congo';
+  try {
+    const displayNames = new Intl.DisplayNames(['fr'], { type: 'region' });
+    const localized = displayNames.of(upper);
+    if (localized) return localized;
+  } catch {
+    // Ignore Intl fallback failure
+  }
+  return apiName || upper || 'Congo';
+}
+
 export function Header({
   unreadCount,
   onOpenNotifications,
@@ -21,6 +34,58 @@ export function Header({
   visible = true,
 }: HeaderProps) {
   const [logoClicks, setLogoClicks] = useState(0);
+  const [countryCode, setCountryCode] = useState('cd');
+  const [countryName, setCountryName] = useState('Congo');
+  const [showCountryTooltip, setShowCountryTooltip] = useState(false);
+  const flagContainerRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 5000);
+
+    fetch('https://ipapi.co/json/', { signal: controller.signal })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!active || !data || typeof data.country_code !== 'string') return;
+        const cleanCode = data.country_code.trim().toLowerCase();
+        if (!/^[a-z]{2}$/.test(cleanCode)) return;
+        setCountryCode(cleanCode);
+        setCountryName(resolveFrenchCountryName(cleanCode, data.country_name));
+      })
+      .catch(() => {
+        // Fallback already defaults to Congo (cd) without blocking the app
+      })
+      .finally(() => {
+        clearTimeout(timeoutId);
+      });
+
+    return () => {
+      active = false;
+      clearTimeout(timeoutId);
+      controller.abort();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!showCountryTooltip) return;
+    const handleOutsideClick = (e: MouseEvent | TouchEvent) => {
+      if (
+        flagContainerRef.current &&
+        !flagContainerRef.current.contains(e.target as Node)
+      ) {
+        setShowCountryTooltip(false);
+      }
+    };
+    const timer = setTimeout(() => setShowCountryTooltip(false), 3500);
+    document.addEventListener('mousedown', handleOutsideClick);
+    document.addEventListener('touchstart', handleOutsideClick);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener('mousedown', handleOutsideClick);
+      document.removeEventListener('touchstart', handleOutsideClick);
+    };
+  }, [showCountryTooltip]);
 
   const handleLogoClick = () => {
     const newCount = logoClicks + 1;
@@ -51,28 +116,69 @@ export function Header({
         style={{ height: 'max(env(safe-area-inset-top, 0px), 3px)' }}
       />
       <div className="w-full px-4 py-3 flex justify-between items-center">
-      <div
-        onClick={handleLogoClick}
-        className="flex items-center space-x-2 cursor-pointer select-none"
-        title="WinDay"
-      >
-        <div className="w-8 h-8 rounded-lg overflow-hidden border border-[#FF2D00]/50 shadow-md shadow-[#FF2D00]/20 flex-shrink-0">
-          <img
-            src="/assets/aistudio/IMG-20261130-WA1460_cdd03570.jpg"
-            alt="WinDay Logo"
-            className="w-full h-full object-cover"
-          />
-        </div>
-        <div>
-          <div className="overflow-hidden py-0.5">
-            <motion.h1
-              animate={{ x: [-15, 15, -15], opacity: [0.3, 1, 0.3] }}
-              transition={{ repeat: Infinity, duration: 4, ease: 'easeInOut' }}
-              className="text-lg font-black tracking-tight text-white font-sans whitespace-nowrap"
-            >
-              WinDay
-            </motion.h1>
+      <div className="flex items-center space-x-2.5">
+        <div
+          onClick={handleLogoClick}
+          className="flex items-center space-x-2 cursor-pointer select-none"
+          title="WinDay"
+        >
+          <div className="w-8 h-8 rounded-lg overflow-hidden border border-[#FF2D00]/50 shadow-md shadow-[#FF2D00]/20 flex-shrink-0">
+            <img
+              src="/assets/aistudio/IMG-20261130-WA1460_cdd03570.jpg"
+              alt="WinDay Logo"
+              className="w-full h-full object-cover"
+            />
           </div>
+          <div>
+            <div className="overflow-hidden py-0.5">
+              <motion.h1
+                animate={{ x: [-15, 15, -15], opacity: [0.3, 1, 0.3] }}
+                transition={{ repeat: Infinity, duration: 4, ease: 'easeInOut' }}
+                className="text-lg font-black tracking-tight text-white font-sans whitespace-nowrap"
+              >
+                WinDay
+              </motion.h1>
+            </div>
+          </div>
+        </div>
+
+        {/* Drapeau du pays détecté */}
+        <div ref={flagContainerRef} className="relative flex-shrink-0">
+          <button
+            type="button"
+            onClick={() => setShowCountryTooltip((prev) => !prev)}
+            aria-label={`Pays détecté : ${countryName}`}
+            className="w-[28px] h-[28px] rounded-[50%] border-2 border-white overflow-hidden shadow-md bg-zinc-900 flex items-center justify-center active:scale-95 transition-transform"
+          >
+            <img
+              src={`https://flagcdn.com/w80/${countryCode}.png`}
+              alt={countryName}
+              onError={(e) => {
+                const img = e.currentTarget;
+                if (!img.src.endsWith('/cd.png')) {
+                  img.src = 'https://flagcdn.com/w80/cd.png';
+                  setCountryCode('cd');
+                  setCountryName('Congo');
+                }
+              }}
+              className="w-full h-full object-cover"
+            />
+          </button>
+
+          <AnimatePresence>
+            {showCountryTooltip && (
+              <motion.div
+                initial={{ opacity: 0, y: -4, scale: 0.95 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: -4, scale: 0.95 }}
+                transition={{ duration: 0.16 }}
+                role="tooltip"
+                className="absolute top-full left-0 mt-2 z-50 whitespace-nowrap bg-zinc-900/95 backdrop-blur-md border border-zinc-700 text-white text-[11px] font-semibold px-2.5 py-1.5 rounded-xl shadow-xl"
+              >
+                Pays détecté : <span className="text-[#FF7A00] font-bold">{countryName}</span>
+              </motion.div>
+            )}
+          </AnimatePresence>
         </div>
       </div>
 
