@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Ticket, Copy, Link2, Check, X, BookmarkPlus, Radio, Image as ImageIcon } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
-import { Coupon } from '../types';
+import { Coupon, formatSportWithEmoji, getCouponNumber } from '../types';
 import { TeamLogo } from './TeamLogo';
 import { CouponImageShareModal } from './CouponImageShareModal';
 import { buildCouponShareUrl, copyToClipboard } from '../utils/couponLink';
@@ -33,9 +33,11 @@ export function SharedCouponModal({
   const totalPoints =
     coupon.totalPoints ?? coupon.matches.reduce((sum, m) => sum + (Number(m.points) || 0), 0);
 
+  const couponNum = getCouponNumber(coupon);
+
   const handleCopyText = async () => {
     const text =
-      `WinDay Combiné : ${coupon.title}\nTotal Points : ${totalPoints} pts | Cote Totale : ${coupon.totalOdds}\nMatchs :\n` +
+      `WinDay Combiné : ${coupon.title}\nCoupon Nº${couponNum}\nTotal Points : ${totalPoints} pts | Cote Totale : ${coupon.totalOdds}\nMatchs :\n` +
       coupon.matches
         .map(
           (m) =>
@@ -86,7 +88,7 @@ export function SharedCouponModal({
               <div>
                 <h3 className="text-sm font-bold text-white">Coupon Partagé WinDay</h3>
                 <p className="text-[10px] text-[#A0A0A0] tabular-nums">
-                  {coupon.matches.length} Match{coupon.matches.length > 1 ? 's' : ''} · {coupon.createdAt}
+                  <span className="text-[#FF7A00] font-bold">Coupon Nº{couponNum}</span> · {coupon.matches.length} Match{coupon.matches.length > 1 ? 's' : ''} · {coupon.createdAt}
                 </p>
               </div>
             </div>
@@ -144,7 +146,7 @@ export function SharedCouponModal({
                         </p>
                       </div>
                       <p className="text-[10px] text-[#A0A0A0] truncate tabular-nums">
-                        {m.sport} · {m.league} ·{' '}
+                        {formatSportWithEmoji(m.sport)} · {m.league} ·{' '}
                         {(m.status === 'won' || m.status === 'lost') && m.resolvedDate && m.resolvedTime
                           ? `${m.resolvedDate} • ${m.resolvedTime}`
                           : m.time}

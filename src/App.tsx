@@ -7,6 +7,9 @@ import {
   UserProfile,
   VipPaymentRequest,
   RegisteredUserRecord,
+  generateReferenceNumber,
+  getMatchBetNumber,
+  isExactScoreMatch,
 } from './types';
 import {
   remoteDb,
@@ -31,7 +34,7 @@ import { FavoriteHeartButton } from './components/FavoriteHeartButton';
 import { DemoAuthPromptModal } from './components/DemoAuthPromptModal';
 import { WelcomeModal } from './components/WelcomeModal';
 import { RobotGuideModal } from './components/RobotGuideModal';
-import { triggerConfetti } from './components/Confetti';
+import { triggerConfetti, WonCelebrationBanner } from './components/Confetti';
 import { useToast } from './components/ToastProvider';
 import { HomeTab } from './pages/HomeTab';
 import { ScoresTab } from './pages/ScoresTab';
@@ -84,11 +87,35 @@ export default function App() {
 
   const lastMutationAtRef = useRef(0);
   const seenNotificationIdsRef = useRef<Set<string> | null>(null);
+  const previousMatchStatusesRef = useRef<Map<string, Match['status']> | null>(null);
+  const celebratedMatchIdsRef = useRef<Set<string>>(new Set());
+  const [showWonBanner, setShowWonBanner] = useState(false);
+  const wonBannerTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const { showToast } = useToast();
   const userRef = useRef(user);
   useEffect(() => {
     userRef.current = user;
   }, [user]);
+
+  const launchWonCelebration = useCallback(() => {
+    triggerConfetti();
+    setShowWonBanner(true);
+    if (wonBannerTimeoutRef.current) {
+      clearTimeout(wonBannerTimeoutRef.current);
+    }
+    wonBannerTimeoutRef.current = setTimeout(() => {
+      setShowWonBanner(false);
+      wonBannerTimeoutRef.current = null;
+    }, 2000);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (wonBannerTimeoutRef.current) {
+        clearTimeout(wonBannerTimeoutRef.current);
+      }
+    };
+  }, []);
 
   const markMutated = () => {
     lastMutationAtRef.current = Date.now();
@@ -143,6 +170,42 @@ export default function App() {
         newlyArrived.slice(0, 3).forEach((n) => {
           triggerToastForNotification(n, snapshot.matches);
         });
+      }
+
+      if (previousMatchStatusesRef.current === null) {
+        const initialMap = new Map<string, Match['status']>();
+        snapshot.matches.forEach((m) => {
+          initialMap.set(m.id, m.status);
+          if (m.status === 'won') {
+            celebratedMatchIdsRef.current.add(m.id);
+          }
+        });
+        previousMatchStatusesRef.current = initialMap;
+      } else {
+        let shouldCelebrateWin = false;
+        const nextMap = new Map<string, Match['status']>();
+
+        snapshot.matches.forEach((m) => {
+          const prevStatus = previousMatchStatusesRef.current!.get(m.id);
+          nextMap.set(m.id, m.status);
+
+          if (m.status === 'won') {
+            if (
+              prevStatus !== 'won' &&
+              !celebratedMatchIdsRef.current.has(m.id)
+            ) {
+              shouldCelebrateWin = true;
+              celebratedMatchIdsRef.current.add(m.id);
+            }
+          } else {
+            celebratedMatchIdsRef.current.delete(m.id);
+          }
+        });
+
+        previousMatchStatusesRef.current = nextMap;
+        if (shouldCelebrateWin) {
+          launchWonCelebration();
+        }
       }
 
       setMatches(snapshot.matches);
@@ -210,7 +273,7 @@ export default function App() {
         }
       }
     },
-    [triggerToastForNotification]
+    [triggerToastForNotification, launchWonCelebration]
   );
 
   const syncFromRemote = useCallback(async () => {
@@ -448,6 +511,7 @@ export default function App() {
           />
         )}
         <GlobalLoader isLoading={isLoading} message={loadingMessage} />
+        {!showSplash && <WonCelebrationBanner visible={showWonBanner} />}
       </>
     );
   }
@@ -464,6 +528,7 @@ export default function App() {
       const newMatch: Match = {
         ...matchData,
         id: newMatchId,
+        betNumber: matchData.betNumber || generateReferenceNumber(),
         status: 'pending',
       };
 
@@ -532,6 +597,7 @@ export default function App() {
         const created: Match = {
           ...matchFields,
           id: `m_${now}_${idx}`,
+          betNumber: matchFields.betNumber || generateReferenceNumber(),
           status: 'pending',
           isCarousel: false,
         };
@@ -546,6 +612,7 @@ export default function App() {
 
       const newCoupon: Coupon = {
         id: 'c_' + now,
+        couponNumber: generateReferenceNumber(),
         title,
         matches: resolvedMatches,
         totalOdds,
@@ -633,8 +700,14 @@ export default function App() {
         prev.map(m => {
           if (m.id === matchId) {
             if (status === 'won') {
-              triggerConfetti();
+              if (m.status !== 'won' && !celebratedMatchIdsRef.current.has(matchId)) {
+                celebratedMatchIdsRef.current.add(matchId);
+                launchWonCelebration();
+              }
+            } else {
+              celebratedMatchIdsRef.current.delete(matchId);
             }
+            previousMatchStatusesRef.current?.set(matchId, status);
             const updated: Match = {
               ...m,
               status,
@@ -1011,6 +1084,7 @@ export default function App() {
         >
           <HomeTab
             matches={visibleMatches}
+            coupons={visibleCoupons}
             user={effectiveUser}
             favoriteMatchIds={favoriteMatchIds}
             onToggleFavorite={toggleFavorite}
@@ -1182,12 +1256,17 @@ export default function App() {
 
       {/* Match Detail Modal if clicked */}
       {selectedMatch && (
-        <div className="fixed inset-0 bg-black/85 backdrop-blur-md z-50 flex items-center justify-center p-4">
+        <div className="fixed inset-0 bg-black/85 backdrop-blur-md z-[60] flex items-center justify-center p-4">
           <div className="bg-[#161616] border border-zinc-800 w-full max-w-sm rounded-3xl p-5 space-y-4 shadow-2xl relative">
-            <div className="flex justify-between items-center border-b border-zinc-800 pb-3">
-              <span className="text-xs bg-zinc-900 text-[#FF7A00] font-bold px-2.5 py-1 rounded-lg">
-                {selectedMatch.league}
-              </span>
+            <div className="flex justify-between items-center border-b border-zinc-800 pb-3 gap-2">
+              <div className="flex items-center space-x-1.5 min-w-0">
+                <span className="text-xs bg-zinc-900 text-[#FF7A00] font-bold px-2.5 py-1 rounded-lg truncate">
+                  {selectedMatch.league}
+                </span>
+                <span className="text-[10px] bg-zinc-900 border border-zinc-700 text-zinc-300 font-bold px-2 py-1 rounded-lg tabular-nums flex-shrink-0">
+                  Nº{getMatchBetNumber(selectedMatch)}
+                </span>
+              </div>
               <div className="flex items-center space-x-2">
                 <FavoriteHeartButton
                   isFavorite={favoriteMatchIds.includes(selectedMatch.id)}
@@ -1237,8 +1316,8 @@ export default function App() {
               <p className="text-xs text-[#A0A0A0] uppercase tracking-wider">
                 {selectedMatch.prediction
                   ? 'Pronostic Recommandé'
-                  : selectedMatch.isPreMatch && selectedMatch.score !== 'À venir'
-                  ? 'Score Exact (Avant-match)'
+                  : isExactScoreMatch(selectedMatch)
+                  ? 'Score Exact'
                   : 'Score / Pronostic'}
               </p>
               <div className="text-2xl font-black text-transparent bg-clip-text bg-gradient-to-r from-[#FF2D00] to-[#FF7A00]">
@@ -1278,6 +1357,7 @@ export default function App() {
           </div>
         </div>
       )}
+      <WonCelebrationBanner visible={showWonBanner} />
     </div>
   );
 }

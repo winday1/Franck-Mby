@@ -1,6 +1,14 @@
 import React, { useMemo, useState } from 'react';
 import { Lock, Trophy, Radio } from 'lucide-react';
-import { Match, UserProfile, ALL_SPORTS, SportType } from '../types';
+import {
+  Match,
+  UserProfile,
+  ALL_SPORTS,
+  SportType,
+  formatSportWithEmoji,
+  getMatchBetNumber,
+  isExactScoreMatch,
+} from '../types';
 import { TeamLogo } from '../components/TeamLogo';
 import { FavoriteHeartButton } from '../components/FavoriteHeartButton';
 import {
@@ -134,7 +142,11 @@ export function ScoresTab({
             }`}
           >
             {filter === 'En direct' && <Radio size={11} className="animate-pulse" />}
-            <span>{filter}</span>
+            <span>
+              {filter === 'Tous' || filter === 'En direct' || filter === 'Gratuit' || filter === 'VIP'
+                ? filter
+                : formatSportWithEmoji(filter)}
+            </span>
           </button>
         ))}
       </div>
@@ -182,9 +194,12 @@ export function ScoresTab({
               >
                 <div className={demoLocked ? 'blur-[7px] select-none pointer-events-none opacity-45' : ''}>
                   <div className="flex justify-between items-center text-[10px] mb-3 gap-1.5">
-                    <div className="flex items-center space-x-1.5 min-w-0">
+                    <div className="flex items-center space-x-1.5 min-w-0 flex-wrap gap-y-1">
                       <span className="bg-zinc-900 text-[#FF7A00] font-bold px-2 py-0.5 rounded-md border border-zinc-800 truncate">
-                        {match.sport} · {demoLocked ? 'Compétition' : match.league}
+                        {formatSportWithEmoji(match.sport)} · {demoLocked ? 'Compétition' : match.league}
+                      </span>
+                      <span className="bg-zinc-900/95 border border-zinc-700 text-zinc-300 font-bold px-1.5 py-0.5 rounded-md tabular-nums flex-shrink-0">
+                        {demoLocked ? 'Nº***********' : `Nº${getMatchBetNumber(match)}`}
                       </span>
                       {!demoLocked && (isWon || isLost) && (
                         <span className="bg-zinc-800 border border-zinc-600 text-white font-bold px-1.5 py-0.5 rounded-md uppercase flex-shrink-0">
@@ -242,7 +257,7 @@ export function ScoresTab({
                           ? 'SCORE'
                           : match.prediction
                           ? 'PRONO'
-                          : match.isPreMatch && match.score && match.score !== 'À venir'
+                          : isExactScoreMatch(match)
                           ? 'SCORE EXACT'
                           : 'SCORE'}
                       </span>

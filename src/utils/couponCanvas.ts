@@ -1,4 +1,4 @@
-import { Coupon, Match } from '../types';
+import { Coupon, Match, formatSportWithEmoji, getCouponNumber } from '../types';
 import { getInitials } from './logo';
 import { isMatchDemoLocked } from './demo';
 
@@ -231,7 +231,7 @@ export async function renderCouponToCanvas(
 
   ctx.fillStyle = '#FF7A00';
   ctx.font = '700 18px system-ui, -apple-system, sans-serif';
-  ctx.fillText('SYNTHÈSE DU COUPON', paddingX + logoSize + 20, y + 50);
+  ctx.fillText(`SYNTHÈSE DU COUPON · Coupon Nº${getCouponNumber(coupon)}`, paddingX + logoSize + 20, y + 50);
 
   // Header right badges (date + overall coupon state)
   const wonCount = coupon.matches.filter((m) => m.status === 'won').length;
@@ -427,7 +427,7 @@ export async function renderCouponToCanvas(
     ctx.textBaseline = 'middle';
     ctx.fillStyle = '#A1A1AA';
     ctx.font = '600 18px system-ui, -apple-system, sans-serif';
-    const leagueText = `${match.sport} · ${match.league}`;
+    const leagueText = `${formatSportWithEmoji(match.sport)} · ${match.league}`;
     const leagueX = innerX + timePillW + 14;
     const maxLeagueW = contentWidth - (leagueX - paddingX) - 180;
     ctx.fillText(truncateText(ctx, leagueText, Math.max(120, maxLeagueW)), leagueX, metaY + 15);

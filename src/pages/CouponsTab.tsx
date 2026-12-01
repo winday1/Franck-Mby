@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { Ticket, Copy, Share2, Check, Link2, Lock, Award, Radio, Image as ImageIcon } from 'lucide-react';
-import { Coupon, Match, UserProfile } from '../types';
+import { Coupon, Match, UserProfile, formatSportWithEmoji, getCouponNumber } from '../types';
 import { TeamLogo } from '../components/TeamLogo';
 import { CouponImageShareModal } from '../components/CouponImageShareModal';
 import { buildCouponShareUrl, copyToClipboard } from '../utils/couponLink';
@@ -45,8 +45,9 @@ export function CouponsTab({
 
   const handleCopyCoupon = async (coupon: Coupon) => {
     const totalPts = getCouponTotalPoints(coupon);
+    const couponNum = getCouponNumber(coupon);
     const text =
-      `🎯 WinDay Combiné : ${coupon.title}\nTotal Points : ${totalPts} pts | Cote Totale : ${coupon.totalOdds}\nMatchs :\n` +
+      `🎯 WinDay Combiné : ${coupon.title}\nCoupon Nº${couponNum}\nTotal Points : ${totalPts} pts | Cote Totale : ${coupon.totalOdds}\nMatchs :\n` +
       coupon.matches
         .map((m) => {
           const demoLocked = isMatchDemoLocked(m, isDemo, demoUnlockedIds, todayStr);
@@ -90,8 +91,9 @@ export function CouponsTab({
   const getWhatsAppShareUrl = (coupon: Coupon) => {
     const shareUrl = buildCouponShareUrl(coupon);
     const totalPts = getCouponTotalPoints(coupon);
+    const couponNum = getCouponNumber(coupon);
     const text = encodeURIComponent(
-      `WinDay Combiné : ${coupon.title}\nTotal Points : ${totalPts} pts · Cote Totale : ${coupon.totalOdds}\n\nOuvrir le coupon : ${shareUrl}`
+      `WinDay Combiné : ${coupon.title}\nCoupon Nº${couponNum}\nTotal Points : ${totalPts} pts · Cote Totale : ${coupon.totalOdds}\n\nOuvrir le coupon : ${shareUrl}`
     );
     return `https://api.whatsapp.com/send?text=${text}`;
   };
@@ -130,7 +132,10 @@ export function CouponsTab({
                 <div className="flex justify-between items-start gap-2">
                   <div className="min-w-0">
                     <div className="flex items-center space-x-1.5 flex-wrap gap-y-1">
-                      <span className="text-[10px] bg-zinc-900 text-[#FF7A00] font-bold px-2 py-0.5 rounded-md border border-zinc-800 tabular-nums">
+                      <span className="text-[10px] bg-zinc-950 text-[#FF7A00] font-black px-2 py-0.5 rounded-md border border-[#FF7A00]/35 tabular-nums">
+                        Coupon Nº{getCouponNumber(coupon)}
+                      </span>
+                      <span className="text-[10px] bg-zinc-900 text-zinc-200 font-bold px-2 py-0.5 rounded-md border border-zinc-800 tabular-nums">
                         {coupon.matches.length} Match{coupon.matches.length > 1 ? 's' : ''} combinés
                       </span>
                       {totalPts > 0 && (
@@ -202,7 +207,7 @@ export function CouponsTab({
                                     {demoLocked ? '--:--' : m.time}
                                   </span>
                                 )}
-                                <span className="text-[9px] text-zinc-500 truncate">{m.sport}</span>
+                                <span className="text-[9px] text-zinc-500 truncate">{formatSportWithEmoji(m.sport)}</span>
                               </div>
                               <span className="text-white font-medium truncate block">
                                 {demoLocked ? 'Équipe 1 - Équipe 2' : `${m.team1} - ${m.team2}`}

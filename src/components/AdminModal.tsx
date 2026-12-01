@@ -21,6 +21,7 @@ import {
   Copy,
   RefreshCw,
   Database,
+  Target,
 } from 'lucide-react';
 import {
   Match,
@@ -29,6 +30,10 @@ import {
   SportType,
   VipPaymentRequest,
   RegisteredUserRecord,
+  formatSportWithEmoji,
+  getMatchBetNumber,
+  getCouponNumber,
+  isExactScoreMatch,
 } from '../types';
 import { SUPABASE_SETUP_SQL, SupabaseSyncStatus, RemoteMutationResult } from '../db/remoteDb';
 import { useToast } from './ToastProvider';
@@ -105,6 +110,7 @@ export function AdminModal({
   const [team1, setTeam1] = useState('');
   const [team2, setTeam2] = useState('');
   const [matchPhase, setMatchPhase] = useState<'prematch' | 'live'>('prematch');
+  const [betCategory, setBetCategory] = useState<'classic' | 'exact'>('classic');
   const [prediction, setPrediction] = useState('');
   const [score, setScore] = useState('');
   const [odds, setOdds] = useState('1.85');
@@ -126,22 +132,24 @@ export function AdminModal({
   const buildCurrentMatchPayload = (): DraftCouponMatch => {
     const cleanScore = score.trim();
     const cleanPred = prediction.trim();
+    const isExactOnly = betCategory === 'exact';
     return {
       date,
       time,
       league: league.trim() || 'Compétition',
       team1: team1.trim(),
       team2: team2.trim(),
-      score: cleanScore || (cleanPred ? cleanPred : 'À venir'),
-      prediction: cleanPred || undefined,
+      score: cleanScore || (isExactOnly ? '0-0' : cleanPred ? cleanPred : 'À venir'),
+      prediction: isExactOnly ? undefined : cleanPred || undefined,
       odds: odds.trim() || '1.00',
       points: Math.max(0, Number(points) || 0),
       confidence: Math.min(100, Math.max(1, Number(confidence) || 85)),
       isVip,
       isLive: matchPhase === 'live',
       isPreMatch: matchPhase === 'prematch',
+      isExactScore: isExactOnly,
       sport,
-      isCarousel: publishType === 'simple',
+      isCarousel: publishType === 'simple' && !isExactOnly,
     };
   };
 
@@ -159,6 +167,12 @@ export function AdminModal({
       const msg = 'Veuillez renseigner les deux équipes avant d’ajouter le match au combiné.';
       setFormError(msg);
       showToast({ title: 'Équipes manquantes', message: msg, type: 'warning' });
+      return;
+    }
+    if (betCategory === 'exact' && !score.trim()) {
+      const msg = 'Veuillez saisir le score exact (ex: 2-1).';
+      setFormError(msg);
+      showToast({ title: 'Score exact manquant', message: msg, type: 'warning' });
       return;
     }
     setFormError(null);
@@ -195,6 +209,7 @@ export function AdminModal({
         isVip: existingMatch.isVip,
         isLive: existingMatch.isLive,
         isPreMatch: existingMatch.isPreMatch,
+        isExactScore: existingMatch.isExactScore,
         sport: existingMatch.sport,
         isCarousel: false,
       },
@@ -236,6 +251,12 @@ export function AdminModal({
         showToast({ title: 'Équipes manquantes', message: msg, type: 'warning' });
         return;
       }
+      if (betCategory === 'exact' && !score.trim()) {
+        const msg = 'Veuillez saisir le score exact (ex: 2-1).';
+        setFormError(msg);
+        showToast({ title: 'Score exact manquant', message: msg, type: 'warning' });
+        return;
+      }
       const payload = buildCurrentMatchPayload();
       setIsSubmitting(true);
       try {
@@ -254,6 +275,12 @@ export function AdminModal({
     } else {
       const finalMatches = [...couponDraftMatches];
       if (team1.trim() && team2.trim()) {
+        if (betCategory === 'exact' && !score.trim()) {
+          const msg = 'Veuillez saisir le score exact (ex: 2-1).';
+          setFormError(msg);
+          showToast({ title: 'Score exact manquant', message: msg, type: 'warning' });
+          return;
+        }
         finalMatches.push({ ...buildCurrentMatchPayload(), isCarousel: false });
       }
       if (finalMatches.length === 0) {
@@ -523,7 +550,7 @@ export function AdminModal({
                                     Avant-match
                                   </span>
                                 )}
-                                <span className="text-[10px] text-zinc-400 truncate">{m.sport}</span>
+                                <span className="text-[10px] text-zinc-400 truncate">{formatSportWithEmoji(m.sport)}</span>
                               </div>
                               <p className="text-xs font-bold text-white truncate mt-0.5">
                                 {m.team1} vs {m.team2}
@@ -613,6 +640,37 @@ export function AdminModal({
                   </div>
                 </div>
 
+                {/* Type de pari: Pronostic Classique vs Score Exact uniquement */}
+                <div>
+                  <label className="text-[11px] text-[#A0A0A0] block mb-1.5">Type de pronostic</label>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setBetCategory('classic')}
+                      className={`py-2 px-3 rounded-xl text-xs font-bold border flex items-center justify-center space-x-1.5 transition-all ${
+                        betCategory === 'classic'
+                          ? 'bg-zinc-800 border-[#FF7A00] text-white'
+                          : 'bg-zinc-900 border-zinc-800 text-[#A0A0A0] hover:text-white'
+                      }`}
+                    >
+                      <Layers size={13} className="text-[#FF7A00]" />
+                      <span>Pronostic Classique</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setBetCategory('exact')}
+                      className={`py-2 px-3 rounded-xl text-xs font-bold border flex items-center justify-center space-x-1.5 transition-all ${
+                        betCategory === 'exact'
+                          ? 'bg-gradient-to-r from-[#FF2D00]/25 to-[#FF7A00]/25 border-[#FF7A00] text-[#FF7A00]'
+                          : 'bg-zinc-900 border-zinc-800 text-[#A0A0A0] hover:text-white'
+                      }`}
+                    >
+                      <Target size={13} className="text-[#FF7A00]" />
+                      <span>Score Exact uniquement</span>
+                    </button>
+                  </div>
+                </div>
+
                 <div className="grid grid-cols-2 gap-3">
                   <div>
                     <label className="text-[11px] text-[#A0A0A0] block mb-1">Sport</label>
@@ -623,7 +681,7 @@ export function AdminModal({
                     >
                       {ALL_SPORTS.map((s) => (
                         <option key={s} value={s}>
-                          {s}
+                          {formatSportWithEmoji(s)}
                         </option>
                       ))}
                     </select>
@@ -686,32 +744,53 @@ export function AdminModal({
                 </div>
 
                 {/* Pronostic & Score exact */}
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="text-[11px] text-[#A0A0A0] block mb-1">
-                      Pronostic {matchPhase === 'prematch' ? '(Avant-match)' : ''}
-                    </label>
-                    <input
-                      type="text"
-                      value={prediction}
-                      onChange={(e) => setPrediction(e.target.value)}
-                      className="w-full bg-zinc-900 border border-zinc-700 text-white rounded-xl p-2.5 text-xs focus:border-[#FF2D00] outline-none"
-                      placeholder="Ex: V1, 1X, +2.5 Buts"
-                    />
-                  </div>
-                  <div>
-                    <label className="text-[11px] text-[#A0A0A0] block mb-1">
-                      {matchPhase === 'prematch' ? 'Score exact (Avant-match)' : 'Score en direct'}
+                {betCategory === 'exact' ? (
+                  <div className="bg-[#FF7A00]/10 border border-[#FF7A00]/35 rounded-xl p-2.5 space-y-1.5">
+                    <label className="text-[11px] text-[#FF7A00] font-bold flex items-center space-x-1.5">
+                      <Target size={12} />
+                      <span>Score Exact uniquement</span>
                     </label>
                     <input
                       type="text"
                       value={score}
                       onChange={(e) => setScore(e.target.value)}
-                      className="w-full bg-zinc-900 border border-zinc-700 text-white rounded-xl p-2.5 text-xs focus:border-[#FF2D00] outline-none"
-                      placeholder={matchPhase === 'prematch' ? 'Ex: 2-1, 1-0, 3-1' : 'Ex: 1-0'}
+                      className="w-full bg-zinc-900 border border-[#FF7A00]/50 text-white rounded-xl p-2.5 text-xs font-bold focus:border-[#FF2D00] outline-none tabular-nums"
+                      placeholder="Ex: 2-1, 1-0, 3-2"
                     />
+                    {publishType === 'simple' && (
+                      <p className="text-[10px] text-zinc-300">
+                        Ce match apparaîtra dans le carrousel <span className="text-[#FF7A00] font-bold">Scores Exacts</span> sur l'accueil.
+                      </p>
+                    )}
                   </div>
-                </div>
+                ) : (
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="text-[11px] text-[#A0A0A0] block mb-1">
+                        Pronostic {matchPhase === 'prematch' ? '(Avant-match)' : ''}
+                      </label>
+                      <input
+                        type="text"
+                        value={prediction}
+                        onChange={(e) => setPrediction(e.target.value)}
+                        className="w-full bg-zinc-900 border border-zinc-700 text-white rounded-xl p-2.5 text-xs focus:border-[#FF2D00] outline-none"
+                        placeholder="Ex: V1, 1X, +2.5 Buts"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-[11px] text-[#A0A0A0] block mb-1">
+                        {matchPhase === 'prematch' ? 'Score exact (optionnel)' : 'Score en direct'}
+                      </label>
+                      <input
+                        type="text"
+                        value={score}
+                        onChange={(e) => setScore(e.target.value)}
+                        className="w-full bg-zinc-900 border border-zinc-700 text-white rounded-xl p-2.5 text-xs focus:border-[#FF2D00] outline-none"
+                        placeholder={matchPhase === 'prematch' ? 'Ex: 2-1, 1-0, 3-1' : 'Ex: 1-0'}
+                      />
+                    </div>
+                  </div>
+                )}
 
                 {/* Cote, Points, Confiance */}
                 <div className="grid grid-cols-3 gap-2">
@@ -837,8 +916,16 @@ export function AdminModal({
                       <div className="min-w-0">
                         <div className="flex items-center flex-wrap gap-1.5">
                           <span className="text-[10px] bg-zinc-800 text-[#FF7A00] font-bold px-1.5 py-0.5 rounded">
-                            {m.sport} · {m.league}
+                            {formatSportWithEmoji(m.sport)} · {m.league}
                           </span>
+                          <span className="text-[10px] bg-zinc-950 border border-zinc-700 text-zinc-300 font-bold px-1.5 py-0.5 rounded tabular-nums">
+                            Nº{getMatchBetNumber(m)}
+                          </span>
+                          {isExactScoreMatch(m) && (
+                            <span className="text-[10px] bg-[#FF7A00]/20 border border-[#FF7A00]/40 text-[#FF7A00] font-bold px-1.5 py-0.5 rounded uppercase">
+                              Score Exact
+                            </span>
+                          )}
                           {m.isVip && (
                             <span className="text-[10px] bg-amber-500/20 text-amber-400 font-bold px-1.5 py-0.5 rounded">
                               VIP
@@ -983,8 +1070,13 @@ export function AdminModal({
                         className="bg-zinc-900 border border-zinc-800 p-3 rounded-2xl flex items-center justify-between"
                       >
                         <div>
-                          <p className="text-xs font-bold text-white">{c.title}</p>
-                          <p className="text-[10px] text-[#A0A0A0] tabular-nums">
+                          <div className="flex items-center space-x-1.5 flex-wrap gap-y-1">
+                            <p className="text-xs font-bold text-white">{c.title}</p>
+                            <span className="text-[10px] bg-zinc-950 border border-zinc-700 text-[#FF7A00] font-bold px-1.5 py-0.5 rounded tabular-nums">
+                              Coupon Nº{getCouponNumber(c)}
+                            </span>
+                          </div>
+                          <p className="text-[10px] text-[#A0A0A0] tabular-nums mt-0.5">
                             {c.matches.length} match(s) · Total: <span className="text-[#FF7A00] font-bold">{couponPts} pts</span> · Cote totale: {c.totalOdds}
                           </p>
                         </div>

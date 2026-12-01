@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Search,
   Trophy,
@@ -12,8 +13,19 @@ import {
   Calendar,
   ChevronLeft,
   ChevronRight,
+  Ticket,
+  X,
 } from 'lucide-react';
-import { Match, UserProfile } from '../types';
+import {
+  Match,
+  Coupon,
+  UserProfile,
+  formatSportWithEmoji,
+  getSportEmoji,
+  getMatchBetNumber,
+  getCouponNumber,
+  isExactScoreMatch,
+} from '../types';
 import { TeamLogo } from '../components/TeamLogo';
 import { FavoriteHeartButton } from '../components/FavoriteHeartButton';
 import {
@@ -25,6 +37,7 @@ import { motion, AnimatePresence } from 'motion/react';
 
 interface HomeTabProps {
   matches: Match[];
+  coupons: Coupon[];
   user: UserProfile;
   favoriteMatchIds: string[];
   onToggleFavorite: (matchId: string) => void;
@@ -70,6 +83,7 @@ const STADIUM_BACKDROPS = [
 
 export function HomeTab({
   matches,
+  coupons,
   user,
   favoriteMatchIds,
   onToggleFavorite,
@@ -80,6 +94,8 @@ export function HomeTab({
   const [searchQuery, setSearchQuery] = useState('');
   const [carouselIndex, setCarouselIndex] = useState(0);
   const [backdropIndex, setBackdropIndex] = useState(0);
+  const [selectedCouponId, setSelectedCouponId] = useState<string | null>(null);
+  const exactScoresTrackRef = React.useRef<HTMLDivElement | null>(null);
 
   const getLocalTodayStr = () => {
     const now = new Date();
@@ -137,9 +153,9 @@ export function HomeTab({
     return new Set(matches.map((m) => m.date));
   }, [matches]);
 
-  // Only show today's pending matches in "À la Une / Top Matchs" (won/lost or future days excluded)
+  // Only show today's pending classic matches in "À la Une / Top Matchs" (won/lost, future days & exact-score-only excluded)
   const carouselMatches = matches.filter(
-    (m) => m.isCarousel && m.status === 'pending' && m.date === todayStr
+    (m) => m.isCarousel && !isExactScoreMatch(m) && m.status === 'pending' && m.date === todayStr
   );
   const activeCarouselIndex =
     carouselMatches.length > 0 ? carouselIndex % carouselMatches.length : 0;
@@ -159,6 +175,26 @@ export function HomeTab({
     return () => clearInterval(bgInterval);
   }, []);
 
+  // Resolve each combiné's matches with latest live statuses/scores from matches
+  const resolvedCoupons = useMemo(() => {
+    const matchMap = new Map(matches.map((m) => [m.id, m]));
+    return coupons.map((c) => ({
+      ...c,
+      matches: c.matches.map((cm) => matchMap.get(cm.id) || cm),
+    }));
+  }, [coupons, matches]);
+
+  const selectedCoupon = useMemo(
+    () => resolvedCoupons.find((c) => c.id === selectedCouponId) || null,
+    [resolvedCoupons, selectedCouponId]
+  );
+
+  // Exclude matches that belong to a combiné from individual HomeTab match lists
+  const couponMatchIds = useMemo(
+    () => new Set(resolvedCoupons.flatMap((c) => c.matches.map((m) => m.id))),
+    [resolvedCoupons]
+  );
+
   const matchesSearch = (m: Match) => {
     const q = searchQuery.trim().toLowerCase();
     if (!q) return true;
@@ -167,15 +203,40 @@ export function HomeTab({
       m.team1.toLowerCase().includes(q) ||
       m.team2.toLowerCase().includes(q) ||
       m.league.toLowerCase().includes(q) ||
-      m.sport.toLowerCase().includes(q)
+      m.sport.toLowerCase().includes(q) ||
+      getMatchBetNumber(m).toLowerCase().includes(q)
     );
   };
 
+  const couponMatchesSearch = (c: Coupon) => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return true;
+    if (c.title.toLowerCase().includes(q)) return true;
+    if (getCouponNumber(c).toLowerCase().includes(q)) return true;
+    return c.matches.some((m) => matchesSearch(m));
+  };
+
+  const isCouponFinished = (c: Coupon) =>
+    c.matches.length > 0 &&
+    c.matches.every((m) => m.status === 'won' || m.status === 'lost' || m.date < todayStr);
+
   const isViewingToday = selectedDate === todayStr;
 
-  // When viewing today: only pending matches scheduled for today (finished matches go to Matchs Passés).
-  // When viewing a specific past or future calendar date: show all matches scheduled on that selected date.
+  // Dedicated Exact Scores Carousel (Scores Exacts uniquement)
+  const exactScoreMatches = matches.filter((m) => {
+    if (couponMatchIds.has(m.id)) return false;
+    if (!isExactScoreMatch(m)) return false;
+    if (!matchesSearch(m)) return false;
+    if (isViewingToday) {
+      return m.date === todayStr && m.status === 'pending';
+    }
+    return m.date === selectedDate && m.status === 'pending';
+  });
+
+  // Standalone classic matches (excluding combiné matches & exact-score-only matches)
   const filteredMatches = matches.filter((m) => {
+    if (couponMatchIds.has(m.id)) return false;
+    if (isExactScoreMatch(m)) return false;
     if (!matchesSearch(m)) return false;
     if (isViewingToday) {
       return m.date === todayStr && m.status === 'pending';
@@ -183,12 +244,26 @@ export function HomeTab({
     return m.date === selectedDate;
   });
 
-  // Matchs Passés: any finished match (won/lost, even published today) or past-date match
+  const filteredCoupons = resolvedCoupons.filter((c) => {
+    if (!couponMatchesSearch(c)) return false;
+    if (isViewingToday) {
+      return !isCouponFinished(c) && c.matches.some((m) => m.date === todayStr);
+    }
+    return c.matches.some((m) => m.date === selectedDate);
+  });
+
+  // Matchs Passés: standalone finished/past matches + finished combinés
   const pastMatches = matches.filter(
     (m) =>
+      !couponMatchIds.has(m.id) &&
       (m.status === 'won' || m.status === 'lost' || m.date < todayStr) &&
       matchesSearch(m)
   );
+
+  const pastCoupons = resolvedCoupons.filter(
+    (c) => couponMatchesSearch(c) && isCouponFinished(c)
+  );
+
   const favoriteMatches = matches.filter(
     (m) => favoriteMatchIds.includes(m.id) && matchesSearch(m)
   );
@@ -206,8 +281,10 @@ export function HomeTab({
         whileTap={{ scale: 0.98 }}
         onClick={() => {
           if (demoLocked) {
+            setSelectedCouponId(null);
             onDemoLockedClick?.();
           } else if (isLocked) {
+            setSelectedCouponId(null);
             onGoToVip();
           } else {
             onSelectMatch(match);
@@ -227,9 +304,12 @@ export function HomeTab({
       >
         <div className={demoLocked ? 'blur-[7px] select-none pointer-events-none opacity-45' : ''}>
           <div className="flex justify-between items-center text-[10px] mb-2 gap-1.5">
-            <div className="flex items-center space-x-1.5 min-w-0">
+            <div className="flex items-center space-x-1.5 min-w-0 flex-wrap gap-y-1">
               <span className="bg-zinc-900/90 text-[#FF7A00] font-bold px-2 py-0.5 rounded-md border border-zinc-800 truncate">
-                {match.sport} · {demoLocked ? 'Compétition' : match.league}
+                {formatSportWithEmoji(match.sport)} · {demoLocked ? 'Compétition' : match.league}
+              </span>
+              <span className="bg-zinc-900/95 border border-zinc-700 text-zinc-300 font-bold px-1.5 py-0.5 rounded-md tabular-nums flex-shrink-0">
+                {demoLocked ? 'Nº***********' : `Nº${getMatchBetNumber(match)}`}
               </span>
               {!demoLocked && (isWon || isLost) && (
                 <span className="bg-zinc-800 border border-zinc-600 text-white font-bold px-1.5 py-0.5 rounded-md uppercase flex-shrink-0">
@@ -286,7 +366,7 @@ export function HomeTab({
                   ? 'PRONO'
                   : match.prediction
                   ? 'PRONO'
-                  : match.isPreMatch && match.score && match.score !== 'À venir'
+                  : isExactScoreMatch(match)
                   ? 'SCORE EXACT'
                   : 'VS'}
               </span>
@@ -353,6 +433,121 @@ export function HomeTab({
             </p>
             <p className="text-[10px] text-zinc-200 font-medium mt-0.5">
               Créez un compte pour débloquer ce match
+            </p>
+          </div>
+        )}
+      </motion.div>
+    );
+  };
+
+  const renderCouponCard = (coupon: Coupon, keyPrefix: string) => {
+    const allDemoLocked =
+      isDemo &&
+      coupon.matches.length > 0 &&
+      coupon.matches.every((m) => isMatchDemoLocked(m, isDemo, demoUnlockedIds, todayStr));
+    const hasVip = coupon.matches.some((m) => m.isVip);
+    const hasLive = coupon.matches.some((m) => m.isLive && m.status === 'pending');
+    const allWon = coupon.matches.length > 0 && coupon.matches.every((m) => m.status === 'won');
+    const hasLost = coupon.matches.some((m) => m.status === 'lost');
+    const totalPts =
+      coupon.totalPoints ?? coupon.matches.reduce((sum, m) => sum + (Number(m.points) || 0), 0);
+    const uniqueSportEmojis = Array.from(
+      new Set(coupon.matches.map((m) => getSportEmoji(m.sport)))
+    ).slice(0, 4);
+
+    return (
+      <motion.div
+        key={`${keyPrefix}-coupon-${coupon.id}`}
+        whileTap={{ scale: 0.98 }}
+        onClick={() => {
+          if (allDemoLocked) {
+            onDemoLockedClick?.();
+          } else {
+            setSelectedCouponId(coupon.id);
+          }
+        }}
+        className={`p-3.5 rounded-2xl border transition-all cursor-pointer relative overflow-hidden backdrop-blur-md ${
+          allDemoLocked
+            ? 'bg-[#121212]/72 border-zinc-700/80'
+            : allWon
+            ? 'bg-[#00C853]/20 border-[#00C853]'
+            : hasLost
+            ? 'bg-[#FF2D00]/20 border-[#FF2D00]/60'
+            : hasVip
+            ? 'bg-[#121212]/72 border-amber-500/50 hover:border-amber-400'
+            : 'bg-[#121212]/72 border-[#FF7A00]/45 hover:border-[#FF7A00]'
+        }`}
+      >
+        <div className={allDemoLocked ? 'blur-[7px] select-none pointer-events-none opacity-45' : ''}>
+          <div className="flex items-center justify-between gap-2 mb-2">
+            <div className="flex items-center space-x-1.5 min-w-0 flex-wrap gap-y-1">
+              <span className="bg-gradient-to-r from-[#FF2D00] to-[#FF7A00] text-white font-black text-[10px] px-2 py-0.5 rounded-md inline-flex items-center space-x-1 flex-shrink-0">
+                <Ticket size={11} />
+                <span>COMBINÉ</span>
+              </span>
+              <span className="bg-zinc-950/90 border border-[#FF7A00]/40 text-[#FF7A00] font-bold text-[10px] px-2 py-0.5 rounded-md tabular-nums flex-shrink-0">
+                {allDemoLocked ? 'Coupon Nº***********' : `Coupon Nº${getCouponNumber(coupon)}`}
+              </span>
+              <span className="bg-zinc-900/90 border border-zinc-700 text-zinc-200 font-bold text-[10px] px-2 py-0.5 rounded-md tabular-nums">
+                {coupon.matches.length} match{coupon.matches.length > 1 ? 's' : ''}
+              </span>
+              {hasLive && (
+                <span className="bg-[#FF2D00]/20 border border-[#FF2D00]/50 text-[#FF2D00] font-bold px-1.5 py-0.5 rounded-md inline-flex items-center space-x-1 flex-shrink-0 text-[10px]">
+                  <Radio size={9} className="animate-pulse" />
+                  <span>EN DIRECT</span>
+                </span>
+              )}
+              {hasVip && (
+                <span className="bg-amber-500/20 text-amber-400 font-bold px-1.5 py-0.5 rounded-md text-[10px]">
+                  VIP
+                </span>
+              )}
+            </div>
+            <span className="text-[11px] text-[#A0A0A0] flex-shrink-0">
+              {uniqueSportEmojis.join(' ')}
+            </span>
+          </div>
+
+          <div className="flex items-center justify-between gap-3 py-1">
+            <div className="min-w-0">
+              <h4 className="text-sm font-black text-white truncate">{coupon.title}</h4>
+              <p className="text-[11px] text-zinc-300 mt-0.5">
+                Appuyez pour afficher les {coupon.matches.length} matchs du combiné
+              </p>
+            </div>
+            <div className="w-8 h-8 rounded-xl bg-zinc-900/90 border border-zinc-700 flex items-center justify-center text-[#FF7A00] flex-shrink-0">
+              <ChevronRight size={16} />
+            </div>
+          </div>
+
+          <div className="flex justify-between items-center mt-2.5 pt-2 border-t border-zinc-800/70 text-[11px] tabular-nums">
+            <div className="flex items-center space-x-2.5 text-[#A0A0A0]">
+              <span>
+                Cote totale :{' '}
+                <span className="text-white font-black">{allDemoLocked ? '?.??' : coupon.totalOdds}</span>
+              </span>
+              {!allDemoLocked && totalPts > 0 && (
+                <span className="text-[#FF7A00] font-bold">{totalPts} pts</span>
+              )}
+            </div>
+            {allWon ? (
+              <span className="text-[#00C853] font-bold text-[10px]">✅ GAGNÉ</span>
+            ) : hasLost ? (
+              <span className="text-[#FF2D00] font-bold text-[10px]">❌ PERDU</span>
+            ) : (
+              <span className="text-[#FF7A00] font-bold text-[10px]">Voir les cartes →</span>
+            )}
+          </div>
+        </div>
+
+        {allDemoLocked && (
+          <div className="absolute inset-0 z-10 flex flex-col items-center justify-center bg-black/35 backdrop-blur-[2px] p-3 text-center">
+            <div className="w-9 h-9 rounded-full bg-zinc-900/95 border border-[#FF7A00]/60 flex items-center justify-center text-[#FF7A00] shadow-lg mb-1.5">
+              <Lock size={16} />
+            </div>
+            <p className="text-xs font-extrabold text-white drop-shadow">Combiné verrouillé</p>
+            <p className="text-[10px] text-zinc-200 font-medium mt-0.5">
+              Créez un compte pour voir ce combiné
             </p>
           </div>
         )}
@@ -546,9 +741,12 @@ export function HomeTab({
                     >
                       <div className={demoLocked ? 'blur-[7px] select-none pointer-events-none opacity-45 space-y-3' : 'space-y-3'}>
                         <div className="flex justify-between items-center text-[11px] gap-1.5">
-                          <div className="flex items-center space-x-1.5 min-w-0">
+                          <div className="flex items-center space-x-1.5 min-w-0 flex-wrap gap-y-1">
                             <span className="bg-zinc-800 text-[#FF7A00] font-bold px-2 py-0.5 rounded-lg truncate">
-                              {match.sport} · {demoLocked ? 'Compétition' : match.league}
+                              {formatSportWithEmoji(match.sport)} · {demoLocked ? 'Compétition' : match.league}
+                            </span>
+                            <span className="bg-zinc-900 border border-zinc-700 text-zinc-300 font-bold px-1.5 py-0.5 rounded-md tabular-nums flex-shrink-0 text-[10px]">
+                              {demoLocked ? 'Nº***********' : `Nº${getMatchBetNumber(match)}`}
                             </span>
                             {!demoLocked && match.isLive && (
                               <span className="bg-[#FF2D00]/20 border border-[#FF2D00]/50 text-[#FF2D00] font-bold px-1.5 py-0.5 rounded-md inline-flex items-center space-x-1 flex-shrink-0 text-[10px]">
@@ -654,6 +852,172 @@ export function HomeTab({
           </div>
         )}
 
+        {/* Colonne Carrousel Scores Exacts uniquement */}
+        <div className="space-y-2.5">
+          <div className="flex justify-between items-center drop-shadow-[0_2px_6px_rgba(0,0,0,0.9)]">
+            <h3 className="text-xs font-bold text-zinc-200 uppercase tracking-wider flex items-center space-x-1.5">
+              <Target size={14} className="text-[#FF7A00]" />
+              <span>Scores Exacts ({exactScoreMatches.length})</span>
+            </h3>
+            {exactScoreMatches.length > 1 && (
+              <div className="flex items-center space-x-1.5">
+                <button
+                  type="button"
+                  aria-label="Score exact précédent"
+                  onClick={() =>
+                    exactScoresTrackRef.current?.scrollBy({ left: -280, behavior: 'smooth' })
+                  }
+                  className="p-1 rounded-lg bg-zinc-900/85 border border-zinc-700/80 text-zinc-300 hover:text-white hover:border-[#FF7A00] transition-colors"
+                >
+                  <ChevronLeft size={13} />
+                </button>
+                <button
+                  type="button"
+                  aria-label="Score exact suivant"
+                  onClick={() =>
+                    exactScoresTrackRef.current?.scrollBy({ left: 280, behavior: 'smooth' })
+                  }
+                  className="p-1 rounded-lg bg-zinc-900/85 border border-zinc-700/80 text-zinc-300 hover:text-white hover:border-[#FF7A00] transition-colors"
+                >
+                  <ChevronRight size={13} />
+                </button>
+              </div>
+            )}
+          </div>
+
+          {exactScoreMatches.length === 0 ? (
+            <div className="bg-[#121212]/65 backdrop-blur-md border border-white/12 rounded-2xl p-4 flex items-center space-x-3">
+              <div className="w-9 h-9 rounded-xl bg-zinc-900/85 border border-zinc-800 flex items-center justify-center flex-shrink-0">
+                <Target size={16} className="text-[#FF7A00]" />
+              </div>
+              <div>
+                <p className="text-xs font-bold text-white">Aucun score exact publié</p>
+                <p className="text-[11px] text-zinc-300">
+                  Les matchs publiés en Score Exact uniquement défileront ici.
+                </p>
+              </div>
+            </div>
+          ) : (
+            <div
+              ref={exactScoresTrackRef}
+              data-no-tab-swipe="true"
+              className="flex space-x-3 overflow-x-auto snap-x snap-mandatory pb-1 scrollbar-none"
+            >
+              {exactScoreMatches.map((match) => {
+                const demoLocked = isMatchDemoLocked(match, isDemo, demoUnlockedIds, todayStr);
+                const isLocked = !demoLocked && match.isVip && !user.isVip;
+                const isFavorite = favoriteMatchIds.includes(match.id);
+
+                return (
+                  <motion.div
+                    key={`exact-carousel-${match.id}`}
+                    whileTap={{ scale: 0.98 }}
+                    onClick={() => {
+                      if (demoLocked) {
+                        onDemoLockedClick?.();
+                      } else if (isLocked) {
+                        onGoToVip();
+                      } else {
+                        onSelectMatch(match);
+                      }
+                    }}
+                    className={`w-[84%] sm:w-[320px] flex-shrink-0 snap-start rounded-2xl p-[1px] cursor-pointer ${
+                      demoLocked
+                        ? 'bg-zinc-700/70'
+                        : match.isVip
+                        ? 'bg-gradient-to-r from-amber-500/80 to-[#FF7A00]'
+                        : 'bg-gradient-to-r from-[#FF2D00] to-[#FF7A00]'
+                    }`}
+                  >
+                    <div className="bg-[#121212]/82 backdrop-blur-md rounded-2xl p-3.5 h-full relative overflow-hidden">
+                      <div className={demoLocked ? 'blur-[7px] select-none pointer-events-none opacity-45 space-y-2.5' : 'space-y-2.5'}>
+                        <div className="flex items-center justify-between gap-1.5 text-[10px]">
+                          <div className="flex items-center space-x-1.5 min-w-0">
+                            <span className="bg-zinc-900 text-[#FF7A00] font-bold px-2 py-0.5 rounded-md border border-zinc-800 truncate">
+                              {formatSportWithEmoji(match.sport)} · {demoLocked ? 'Compétition' : match.league}
+                            </span>
+                            {match.isVip && (
+                              <span className="bg-amber-500/20 text-amber-400 font-bold px-1.5 py-0.5 rounded flex items-center space-x-0.5 flex-shrink-0">
+                                <Lock size={9} />
+                                <span>VIP</span>
+                              </span>
+                            )}
+                          </div>
+                          {!demoLocked && (
+                            <FavoriteHeartButton
+                              isFavorite={isFavorite}
+                              onToggle={() => onToggleFavorite(match.id)}
+                              size={15}
+                            />
+                          )}
+                        </div>
+
+                        <div className="flex items-center justify-between text-[10px]">
+                          <span className="bg-zinc-900/95 border border-zinc-700 text-zinc-300 font-bold px-1.5 py-0.5 rounded-md tabular-nums">
+                            {demoLocked ? 'Nº***********' : `Nº${getMatchBetNumber(match)}`}
+                          </span>
+                          <span className="text-[#A0A0A0] font-medium tabular-nums">
+                            {demoLocked ? '--:--' : `${match.date} • ${match.time}`}
+                          </span>
+                        </div>
+
+                        <div className="flex items-center justify-between pt-0.5">
+                          <div className="flex flex-col items-center space-y-1 w-[34%]">
+                            <TeamLogo teamName={demoLocked ? 'WD' : match.team1} size="w-9 h-9" />
+                            <span className="text-[11px] font-bold text-white text-center truncate w-full">
+                              {demoLocked ? 'Équipe 1' : match.team1}
+                            </span>
+                          </div>
+
+                          <div className="flex flex-col items-center justify-center w-[32%]">
+                            <span className="text-[9px] text-[#FF7A00] uppercase font-black tracking-wider mb-1">
+                              SCORE EXACT
+                            </span>
+                            <div className="bg-gradient-to-r from-[#FF2D00] to-[#FF7A00] text-white px-3 py-1 rounded-xl font-black text-sm shadow-md shadow-[#FF2D00]/30 tabular-nums">
+                              {demoLocked ? '?-?' : isLocked ? '🔒 VIP' : match.score}
+                            </div>
+                          </div>
+
+                          <div className="flex flex-col items-center space-y-1 w-[34%]">
+                            <TeamLogo teamName={demoLocked ? 'WD' : match.team2} size="w-9 h-9" />
+                            <span className="text-[11px] font-bold text-white text-center truncate w-full">
+                              {demoLocked ? 'Équipe 2' : match.team2}
+                            </span>
+                          </div>
+                        </div>
+
+                        <div className="flex justify-between items-center pt-2 border-t border-zinc-800/70 text-[11px] tabular-nums">
+                          <div className="flex items-center space-x-2 text-[#A0A0A0]">
+                            <span>
+                              Cote: <span className="text-white font-bold">{demoLocked ? '?.??' : match.odds}</span>
+                            </span>
+                            {!demoLocked && match.points !== undefined && match.points > 0 && (
+                              <span className="text-[#FF7A00] font-bold">{match.points} pts</span>
+                            )}
+                          </div>
+                          <span className="text-[#00C853] font-bold text-[10px]">
+                            {demoLocked ? '--%' : `${match.confidence}%`} Confiance
+                          </span>
+                        </div>
+                      </div>
+
+                      {demoLocked && (
+                        <div className="absolute inset-0 z-10 flex flex-col items-center justify-center bg-black/35 backdrop-blur-[2px] p-3 text-center">
+                          <div className="w-8 h-8 rounded-full bg-zinc-900/95 border border-[#FF7A00]/60 flex items-center justify-center text-[#FF7A00] shadow-lg mb-1">
+                            <Lock size={15} />
+                          </div>
+                          <p className="text-xs font-extrabold text-white">Score exact verrouillé</p>
+                          <p className="text-[10px] text-zinc-200 mt-0.5">Créez un compte pour débloquer</p>
+                        </div>
+                      )}
+                    </div>
+                  </motion.div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
         {/* Mes Favoris Section */}
         <div className="space-y-3">
           <div className="flex justify-between items-center drop-shadow-[0_2px_6px_rgba(0,0,0,0.9)]">
@@ -689,20 +1053,22 @@ export function HomeTab({
               <Trophy size={14} className="text-[#FF2D00]" />
               <span>
                 {isViewingToday
-                  ? `Matchs du Jour (${filteredMatches.length})`
+                  ? `Matchs du Jour (${filteredCoupons.length + filteredMatches.length})`
                   : selectedDate > todayStr
-                  ? `À venir · ${formatDisplayDate(selectedDate)} (${filteredMatches.length})`
-                  : `Pronostics · ${formatDisplayDate(selectedDate)} (${filteredMatches.length})`}
+                  ? `À venir · ${formatDisplayDate(selectedDate)} (${filteredCoupons.length + filteredMatches.length})`
+                  : `Pronostics · ${formatDisplayDate(selectedDate)} (${filteredCoupons.length + filteredMatches.length})`}
               </span>
             </h3>
           </div>
 
-          {filteredMatches.length === 0 ? (
+          {filteredCoupons.length === 0 && filteredMatches.length === 0 ? (
             <div className="bg-[#121212]/65 backdrop-blur-md border border-white/12 rounded-2xl p-8 text-center space-y-3">
               <Trophy size={36} className="mx-auto text-zinc-400" />
               <p className="text-sm font-bold text-white">
                 {isViewingToday
-                  ? 'Aucun match pour le moment'
+                  ? exactScoreMatches.length > 0
+                    ? 'Aucun pronostic classique pour le moment'
+                    : 'Aucun match pour le moment'
                   : `Aucun pronostic pour le ${formatDisplayDate(selectedDate)}`}
               </p>
               <p className="text-xs text-zinc-300">
@@ -722,6 +1088,7 @@ export function HomeTab({
             </div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              {filteredCoupons.map((coupon) => renderCouponCard(coupon, 'day'))}
               {filteredMatches.map((match) => renderMatchCard(match, 'day'))}
             </div>
           )}
@@ -732,11 +1099,11 @@ export function HomeTab({
           <div className="flex justify-between items-center drop-shadow-[0_2px_6px_rgba(0,0,0,0.9)]">
             <h3 className="text-xs font-bold text-zinc-200 uppercase tracking-wider flex items-center space-x-1.5">
               <History size={14} className="text-[#FF7A00]" />
-              <span>Matchs Passés ({pastMatches.length})</span>
+              <span>Matchs Passés ({pastCoupons.length + pastMatches.length})</span>
             </h3>
           </div>
 
-          {pastMatches.length === 0 ? (
+          {pastCoupons.length === 0 && pastMatches.length === 0 ? (
             <div className="bg-[#121212]/65 backdrop-blur-md border border-white/12 rounded-2xl p-4 flex items-center space-x-3">
               <div className="w-9 h-9 rounded-xl bg-zinc-900/85 border border-zinc-800 flex items-center justify-center flex-shrink-0">
                 <History size={16} className="text-[#FF7A00]" />
@@ -750,12 +1117,71 @@ export function HomeTab({
             </div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              {pastCoupons.map((coupon) => renderCouponCard(coupon, 'past'))}
               {pastMatches.map((match) => renderMatchCard(match, 'past'))}
             </div>
           )}
         </div>
       </div>
     </div>
+
+    {/* Combiné Matches Modal (opens when tapping a Combiné card on Home) */}
+    {selectedCoupon &&
+      createPortal(
+        <div
+          className="fixed inset-0 bg-black/85 backdrop-blur-md z-50 flex items-end sm:items-center justify-center p-0 sm:p-4"
+          onClick={() => setSelectedCouponId(null)}
+        >
+          <motion.div
+            initial={{ y: 36, opacity: 0 }}
+            animate={{ y: 0, opacity: 1 }}
+            exit={{ y: 36, opacity: 0 }}
+            transition={{ type: 'spring', stiffness: 360, damping: 30 }}
+            onClick={(e) => e.stopPropagation()}
+            className="bg-[#141414] border border-zinc-800 w-full max-w-lg rounded-t-3xl sm:rounded-3xl max-h-[88dvh] flex flex-col overflow-hidden shadow-2xl"
+          >
+            <div className="h-1 bg-gradient-to-r from-[#FF2D00] to-[#FF7A00] flex-shrink-0" />
+            <div className="p-4 border-b border-zinc-800 bg-[#1A1A1A] flex items-center justify-between gap-3 flex-shrink-0">
+              <div className="flex items-center space-x-2.5 min-w-0">
+                <div className="p-2 rounded-xl bg-gradient-to-r from-[#FF2D00] to-[#FF7A00] text-white flex-shrink-0">
+                  <Ticket size={18} />
+                </div>
+                <div className="min-w-0">
+                  <div className="flex items-center space-x-2">
+                    <h3 className="text-sm font-black text-white truncate">{selectedCoupon.title}</h3>
+                    <span className="text-[10px] bg-zinc-900 border border-[#FF7A00]/40 text-[#FF7A00] font-bold px-2 py-0.5 rounded-md tabular-nums flex-shrink-0">
+                      Coupon Nº{getCouponNumber(selectedCoupon)}
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-[#A0A0A0] tabular-nums mt-0.5">
+                    {selectedCoupon.matches.length} match{selectedCoupon.matches.length > 1 ? 's' : ''} · Cote totale{' '}
+                    <span className="text-white font-bold">{selectedCoupon.totalOdds}</span>
+                    {(selectedCoupon.totalPoints ?? 0) > 0 && (
+                      <>
+                        {' '}
+                        · <span className="text-[#FF7A00] font-bold">{selectedCoupon.totalPoints} pts</span>
+                      </>
+                    )}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedCouponId(null)}
+                aria-label="Fermer"
+                className="p-2 rounded-full bg-zinc-800 text-zinc-400 hover:text-white flex-shrink-0"
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            <div className="p-4 overflow-y-auto overscroll-y-contain space-y-3">
+              {selectedCoupon.matches.map((match) => renderMatchCard(match, 'coupon-detail'))}
+            </div>
+          </motion.div>
+        </div>,
+        document.body
+      )}
     </div>
   );
 }

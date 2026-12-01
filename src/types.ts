@@ -28,8 +28,90 @@ export const ALL_SPORTS = [
 
 export type SportType = (typeof ALL_SPORTS)[number];
 
+export const SPORT_EMOJIS: Record<SportType, string> = {
+  Football: '⚽',
+  Basketball: '🏀',
+  Tennis: '🎾',
+  Rugby: '🏉',
+  'Football Américain': '🏈',
+  Handball: '🤾',
+  Volleyball: '🏐',
+  'Hockey sur glace': '🏒',
+  Baseball: '⚾',
+  Boxe: '🥊',
+  MMA: '🥋',
+  'Formule 1': '🏎️',
+  MotoGP: '🏍️',
+  Cyclisme: '🚴',
+  Athlétisme: '🏃',
+  Cricket: '🏏',
+  Golf: '⛳',
+  Badminton: '🏸',
+  'Tennis de table': '🏓',
+  Natation: '🏊',
+  Futsal: '⚽',
+  Esport: '🎮',
+  Snooker: '🎱',
+  Fléchettes: '🎯',
+  'Water-polo': '🤽',
+};
+
+export function getSportEmoji(sport: string): string {
+  return SPORT_EMOJIS[sport as SportType] ?? '🏆';
+}
+
+export function formatSportWithEmoji(sport: string): string {
+  return `${getSportEmoji(sport)} ${sport}`;
+}
+
+export function generateReferenceNumber(): string {
+  const firstDigit = Math.floor(1 + Math.random() * 9);
+  let rest = '';
+  for (let i = 0; i < 10; i++) {
+    rest += Math.floor(Math.random() * 10).toString();
+  }
+  return `${firstDigit}${rest}`;
+}
+
+function derive11DigitFromId(rawId: string): string {
+  let h1 = 2166136261;
+  let h2 = 0x9e3779b9;
+  for (let i = 0; i < rawId.length; i++) {
+    const ch = rawId.charCodeAt(i);
+    h1 ^= ch;
+    h1 = Math.imul(h1, 16777619);
+    h2 ^= ch + i;
+    h2 = Math.imul(h2, 2246822519);
+  }
+  const partA = String(h1 >>> 0).padStart(10, '0');
+  const partB = String(h2 >>> 0).padStart(10, '0');
+  const raw11 = `${partA.slice(0, 6)}${partB.slice(0, 5)}`;
+  return raw11.startsWith('0') ? `2${raw11.slice(1)}` : raw11;
+}
+
+export function getMatchBetNumber(match: Pick<Match, 'id' | 'betNumber'>): string {
+  if (match.betNumber && /^\d{11}$/.test(match.betNumber)) {
+    return match.betNumber;
+  }
+  return derive11DigitFromId(match.id);
+}
+
+export function getCouponNumber(coupon: Pick<Coupon, 'id' | 'couponNumber'>): string {
+  if (coupon.couponNumber && /^\d{11}$/.test(coupon.couponNumber)) {
+    return coupon.couponNumber;
+  }
+  return derive11DigitFromId(coupon.id);
+}
+
+export function isExactScoreMatch(match: Match): boolean {
+  if (match.isExactScore === true) return true;
+  if (match.isExactScore === false) return false;
+  return !match.prediction && !!match.isPreMatch && !!match.score && match.score !== 'À venir';
+}
+
 export interface Match {
   id: string;
+  betNumber?: string; // Numéro unique du pari simple (ex: 33553215444)
   date: string; // YYYY-MM-DD
   time: string; // HH:mm
   league: string;
@@ -43,6 +125,7 @@ export interface Match {
   isVip: boolean;
   isLive?: boolean; // Mention "En direct"
   isPreMatch?: boolean; // Pronostic posté avant le début du match
+  isExactScore?: boolean; // Score exact uniquement
   sport: SportType;
   status: 'pending' | 'won' | 'lost';
   resolvedDate?: string; // Date où l'admin a déclaré gagné/perdu (DD/MM/YYYY)
@@ -52,6 +135,7 @@ export interface Match {
 
 export interface Coupon {
   id: string;
+  couponNumber?: string; // Numéro unique du coupon combiné (ex: 23444366787)
   title: string;
   matches: Match[];
   totalOdds: string;
