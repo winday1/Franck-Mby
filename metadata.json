@@ -1,0 +1,6 @@
+{
+  "name": "WinDay",
+  "description": "Gagne chaque jour - Pronostics sportifs professionnels et scores exacts",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
