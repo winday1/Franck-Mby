@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { ArrowLeft, Search, Check, Globe, X } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { ALL_COUNTRIES, Country } from '../data/countries';
@@ -36,7 +37,7 @@ export function CountryPickerModal({
     );
   }, [query]);
 
-  return (
+  return createPortal(
     <AnimatePresence>
       {isOpen && (
         <motion.div
@@ -151,6 +152,7 @@ export function CountryPickerModal({
           </div>
         </motion.div>
       )}
-    </AnimatePresence>
+    </AnimatePresence>,
+    document.body
   );
 }

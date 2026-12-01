@@ -38,6 +38,9 @@ import { ScoresTab } from './pages/ScoresTab';
 import { CouponsTab } from './pages/CouponsTab';
 import { VIPTab } from './pages/VIPTab';
 import { ProfileTab } from './pages/ProfileTab';
+import { SwipeableTabs } from './components/SwipeableTabs';
+
+const BOTTOM_TABS = ['accueil', 'scores', 'coupons', 'vip', 'profil'] as const;
 
 export default function App() {
   const [showSplash, setShowSplash] = useState(true);
@@ -978,53 +981,52 @@ export default function App() {
   const visibleCoupons = coupons;
 
   return (
-    <div className="min-h-[100dvh] w-full bg-[#0A0A0A] text-white font-sans relative selection:bg-[#FF2D00] selection:text-white overflow-x-hidden">
+    <div className="h-[100dvh] w-full bg-[#0A0A0A] text-white font-sans relative selection:bg-[#FF2D00] selection:text-white overflow-hidden flex flex-col">
       {/* Top Header */}
       <Header
         unreadCount={unreadCount}
-        onOpenNotifications={() => runWithLoader(() => setIsNotificationsOpen(true), 'Chargement des notifications...')}
-        onTriggerAdminAccess={() => runWithLoader(() => setIsAdminLoginOpen(true), 'Vérification sécurité...')}
+        onOpenNotifications={() => setIsNotificationsOpen(true)}
+        onTriggerAdminAccess={() => setIsAdminLoginOpen(true)}
         user={effectiveUser}
         onLogout={handleLogout}
       />
 
-      {/* Main Tab Content */}
+      {/* Main Swipeable Tab Content */}
       <main
-        className="min-h-[calc(100vh-130px)]"
+        className="flex-1 w-full overflow-hidden relative"
         style={{ paddingTop: 'calc(max(env(safe-area-inset-top, 0px), 3px) + 58px)' }}
       >
-        {currentTab === 'accueil' && (
+        <SwipeableTabs
+          tabs={BOTTOM_TABS}
+          currentTab={currentTab}
+          onTabChange={setCurrentTab}
+          selfScrollingIndices={[0]}
+        >
           <HomeTab
             matches={visibleMatches}
             user={effectiveUser}
             favoriteMatchIds={favoriteMatchIds}
             onToggleFavorite={toggleFavorite}
-            onSelectMatch={(match) => runWithLoader(() => setSelectedMatch(match), 'Chargement du match...')}
-            onGoToVip={() => runWithLoader(() => setCurrentTab('vip'), 'Ouverture VIP...')}
+            onSelectMatch={(match) => setSelectedMatch(match)}
+            onGoToVip={() => setCurrentTab('vip')}
             onDemoLockedClick={() => setIsDemoAuthModalOpen(true)}
           />
-        )}
-        {currentTab === 'scores' && (
           <ScoresTab
             matches={visibleMatches}
             user={effectiveUser}
             favoriteMatchIds={favoriteMatchIds}
             onToggleFavorite={toggleFavorite}
-            onGoToVip={() => runWithLoader(() => setCurrentTab('vip'), 'Ouverture VIP...')}
-            onSelectMatch={(match) => runWithLoader(() => setSelectedMatch(match), 'Chargement du match...')}
+            onGoToVip={() => setCurrentTab('vip')}
+            onSelectMatch={(match) => setSelectedMatch(match)}
             onDemoLockedClick={() => setIsDemoAuthModalOpen(true)}
           />
-        )}
-        {currentTab === 'coupons' && (
           <CouponsTab
             coupons={visibleCoupons}
             allMatches={visibleMatches}
             user={effectiveUser}
-            onGoToVip={() => runWithLoader(() => setCurrentTab('vip'), 'Ouverture VIP...')}
+            onGoToVip={() => setCurrentTab('vip')}
             onDemoLockedClick={() => setIsDemoAuthModalOpen(true)}
           />
-        )}
-        {currentTab === 'vip' && (
           <VIPTab
             user={effectiveUser}
             vipRequests={isDemo ? [] : vipRequests}
@@ -1032,8 +1034,6 @@ export default function App() {
             onRequestAuth={handleRequestAuthFromDemo}
             onSubmitPaymentProof={handleSubmitVipPaymentProof}
           />
-        )}
-        {currentTab === 'profil' && (
           <ProfileTab
             user={effectiveUser}
             matches={visibleMatches}
@@ -1074,13 +1074,13 @@ export default function App() {
             onLogout={handleLogout}
             onOpenRobotGuide={() => setIsRobotGuideOpen(true)}
           />
-        )}
+        </SwipeableTabs>
       </main>
 
       {/* Bottom Navigation */}
       <Navbar
         currentTab={currentTab}
-        onTabChange={(tab) => runWithLoader(() => setCurrentTab(tab), 'Chargement...')}
+        onTabChange={setCurrentTab}
       />
 
       {/* Notifications Modal */}

@@ -361,9 +361,9 @@ export function HomeTab({
   };
 
   return (
-    <div className="relative min-h-[calc(100dvh-120px)] w-full overflow-hidden">
+    <div className="relative h-full w-full overflow-hidden">
       {/* Aesthetic Stadium Background Layer */}
-      <div className="fixed inset-0 w-full h-full pointer-events-none z-0 overflow-hidden">
+      <div className="absolute inset-0 w-full h-full pointer-events-none z-0 overflow-hidden">
         <AnimatePresence mode="sync">
           <motion.img
             key={STADIUM_BACKDROPS[backdropIndex].src}
@@ -381,8 +381,9 @@ export function HomeTab({
         <div className="absolute inset-0 bg-gradient-to-b from-[#0A0A0A]/50 via-[#0A0A0A]/20 to-[#0A0A0A]/75" />
       </div>
 
-      {/* Foreground Content */}
-      <div className="relative z-10 pb-24 pt-3 px-4 sm:px-6 w-full space-y-5">
+      {/* Scrollable Foreground Content */}
+      <div className="relative z-10 h-full w-full overflow-y-auto overscroll-y-contain scrollbar-none">
+        <div className="pb-24 pt-3 px-4 sm:px-6 w-full space-y-5">
         {/* Greeting */}
         <div className="flex justify-between items-center drop-shadow-[0_2px_6px_rgba(0,0,0,0.85)]">
           <div>
@@ -754,6 +755,7 @@ export function HomeTab({
           )}
         </div>
       </div>
+    </div>
     </div>
   );
 }

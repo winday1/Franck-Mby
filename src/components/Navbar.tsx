@@ -36,7 +36,7 @@ export function Navbar({ currentTab, onTabChange }: NavbarProps) {
                 <motion.div
                   layoutId="activeTab"
                   className="absolute inset-0 bg-gradient-to-r from-[#FF2D00] to-[#FF7A00] opacity-20 rounded-xl"
-                  transition={{ type: 'spring', stiffness: 300, damping: 30 }}
+                  transition={{ type: 'spring', stiffness: 420, damping: 34, mass: 0.8 }}
                 />
               )}
               <motion.div
