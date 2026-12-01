@@ -14,6 +14,7 @@ import { Match, UserProfile } from '../types';
 import { Country } from '../data/countries';
 import { CountryPickerModal } from '../components/CountryPickerModal';
 import { isRestrictedAccountName, RESTRICTED_NAME_ERROR } from '../utils/restrictedNames';
+import { useToast } from '../components/ToastProvider';
 
 interface ProfileTabProps {
   user: UserProfile;
@@ -51,6 +52,7 @@ export function ProfileTab({ user, matches, onUpdateUser, onLogout, onOpenRobotG
   const [countryCode, setCountryCode] = useState(user.countryCode || '');
   const [isCountryPickerOpen, setIsCountryPickerOpen] = useState(false);
   const [editError, setEditError] = useState<string | null>(null);
+  const { showToast } = useToast();
 
   const handleSelectCountry = (selected: Country) => {
     setCountry(selected.name);
@@ -75,6 +77,7 @@ export function ProfileTab({ user, matches, onUpdateUser, onLogout, onOpenRobotG
     setEditError(null);
     if (isRestrictedAccountName(name)) {
       setEditError(RESTRICTED_NAME_ERROR);
+      showToast({ title: 'Nom refusé', message: RESTRICTED_NAME_ERROR, type: 'error' });
       return;
     }
     onUpdateUser({

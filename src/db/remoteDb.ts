@@ -8,6 +8,9 @@ import {
   VipPaymentRequest,
 } from '../types';
 
+export type StoreKind = 'matches' | 'coupons' | 'notifications' | 'vipRequests' | 'users';
+export type SupabaseSyncStatus = 'checking' | 'connected' | 'missing_table' | 'error';
+
 export interface RemoteDbSnapshot {
   matches: Match[];
   coupons: Coupon[];
@@ -16,122 +19,411 @@ export interface RemoteDbSnapshot {
   users: RegisteredUserRecord[];
 }
 
+export interface RemoteMutationResult {
+  ok: boolean;
+  error?: string;
+}
+
+export interface FetchAllResult {
+  ok: boolean;
+  error?: string;
+  supabaseStatus: SupabaseSyncStatus;
+  snapshot: RemoteDbSnapshot;
+}
+
+export const SUPABASE_SETUP_SQL = `create table if not exists public.winday_data (
+  id text primary key,
+  kind text not null,
+  payload jsonb not null,
+  created_at bigint not null default (extract(epoch from now()) * 1000)::bigint
+);
+alter table public.winday_data enable row level security;
+drop policy if exists "Public full access" on public.winday_data;
+create policy "Public full access" on public.winday_data
+  for all to anon, authenticated
+  using (true) with check (true);
+do $$
+begin
+  if not exists (
+    select 1 from pg_publication_tables
+    where pubname = 'supabase_realtime'
+      and schemaname = 'public'
+      and tablename = 'winday_data'
+  ) then
+    alter publication supabase_realtime add table public.winday_data;
+  end if;
+end $$;`;
+
+interface WindayDataRow {
+  id: string;
+  kind: StoreKind;
+  payload: Record<string, unknown>;
+  created_at: number;
+}
+
+const EMPTY_SNAPSHOT: RemoteDbSnapshot = {
+  matches: [],
+  coupons: [],
+  notifications: [],
+  vipRequests: [],
+  users: [],
+};
+
+let currentSupabaseStatus: SupabaseSyncStatus = 'checking';
+const statusListeners = new Set<(status: SupabaseSyncStatus) => void>();
+
+function setSupabaseStatus(next: SupabaseSyncStatus): void {
+  if (currentSupabaseStatus !== next) {
+    currentSupabaseStatus = next;
+    statusListeners.forEach((cb) => cb(next));
+  }
+}
+
+function isMissingTableError(error: { code?: string; message?: string } | null): boolean {
+  if (!error) return false;
+  const code = error.code || '';
+  const msg = (error.message || '').toLowerCase();
+  return (
+    code === 'PGRST205' ||
+    code === '42P01' ||
+    msg.includes('could not find the table') ||
+    msg.includes('does not exist')
+  );
+}
+
+function formatSupabaseError(error: { code?: string; message?: string } | null): string {
+  if (!error) return 'Erreur inconnue Supabase';
+  if (isMissingTableError(error)) {
+    return "La table 'winday_data' est introuvable dans Supabase.";
+  }
+  return error.message || error.code || 'Erreur de connexion à Supabase';
+}
+
+function extractCreatedAt(id: string): number {
+  const match = id.match(/(\d{13})/);
+  if (match) {
+    const parsed = Number(match[1]);
+    if (!Number.isNaN(parsed) && parsed > 0) return parsed;
+  }
+  return Date.now();
+}
+
+function sortSnapshotItems<T extends { id: string }>(
+  items: Array<{ item: T; createdAt: number }>
+): T[] {
+  return items
+    .sort((a, b) => {
+      const diff = (b.createdAt || 0) - (a.createdAt || 0);
+      if (diff !== 0) return diff;
+      return b.item.id.localeCompare(a.item.id);
+    })
+    .map((x) => x.item);
+}
+
+async function upsertRow(
+  kind: StoreKind,
+  id: string,
+  payload: unknown
+): Promise<RemoteMutationResult> {
+  const createdAt = extractCreatedAt(id);
+  const record = payload as Record<string, unknown>;
+
+  const { error } = await supabase
+    .from('winday_data')
+    .upsert({ id, kind, payload: record, created_at: createdAt }, { onConflict: 'id' });
+
+  if (error) {
+    const missing = isMissingTableError(error);
+    setSupabaseStatus(missing ? 'missing_table' : 'error');
+    const errMsg = formatSupabaseError(error);
+    console.error(`Supabase upsert error (${kind}):`, error);
+    return { ok: false, error: errMsg };
+  }
+
+  setSupabaseStatus('connected');
+  return { ok: true };
+}
+
+async function deleteRow(kind: StoreKind, id: string): Promise<RemoteMutationResult> {
+  const { error } = await supabase.from('winday_data').delete().eq('id', id);
+
+  if (error) {
+    const missing = isMissingTableError(error);
+    setSupabaseStatus(missing ? 'missing_table' : 'error');
+    const errMsg = formatSupabaseError(error);
+    console.error(`Supabase delete error (${kind}):`, error);
+    return { ok: false, error: errMsg };
+  }
+
+  setSupabaseStatus('connected');
+  return { ok: true };
+}
+
 export const remoteDb = {
-  async fetchAll(): Promise<RemoteDbSnapshot> {
+  clearLegacyLocalDb(): void {
     try {
-      const [matchesRes, couponsRes, notifsRes, vipRes, usersRes] = await Promise.all([
-        supabase.from('matches').select('*'),
-        supabase.from('coupons').select('*'),
-        supabase.from('notifications').select('*'),
-        supabase.from('vip_requests').select('*'),
-        supabase.from('users').select('*'),
-      ]);
+      if (typeof indexedDB !== 'undefined') {
+        indexedDB.deleteDatabase('WinDayLocalDB');
+      }
+    } catch {
+      // ignore if IndexedDB is unavailable
+    }
+  },
 
+  getSupabaseStatus(): SupabaseSyncStatus {
+    return currentSupabaseStatus;
+  },
+
+  onStatusChange(listener: (status: SupabaseSyncStatus) => void): () => void {
+    statusListeners.add(listener);
+    listener(currentSupabaseStatus);
+    return () => {
+      statusListeners.delete(listener);
+    };
+  },
+
+  subscribeRealtime(onRemoteChange: () => void): () => void {
+    const channel = supabase
+      .channel('winday-realtime-sync')
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'winday_data' },
+        () => {
+          onRemoteChange();
+        }
+      )
+      .subscribe();
+
+    return () => {
+      void supabase.removeChannel(channel);
+    };
+  },
+
+  async fetchAll(): Promise<FetchAllResult> {
+    const { data, error } = await supabase
+      .from('winday_data')
+      .select('id, kind, payload, created_at')
+      .order('created_at', { ascending: false });
+
+    if (error) {
+      const missing = isMissingTableError(error);
+      const nextStatus: SupabaseSyncStatus = missing ? 'missing_table' : 'error';
+      setSupabaseStatus(nextStatus);
+      console.error('Supabase fetchAll error:', error);
       return {
-        matches: (matchesRes.data as Match[]) || [],
-        coupons: (couponsRes.data as Coupon[]) || [],
-        notifications: (notifsRes.data as AppNotification[]) || [],
-        vipRequests: (vipRes.data as VipPaymentRequest[]) || [],
-        users: (usersRes.data as RegisteredUserRecord[]) || [],
+        ok: false,
+        error: formatSupabaseError(error),
+        supabaseStatus: nextStatus,
+        snapshot: EMPTY_SNAPSHOT,
       };
-    } catch (err) {
-      console.error('RemoteDB fetch error:', err);
-      return { matches: [], coupons: [], notifications: [], vipRequests: [], users: [] };
     }
-  },
 
-  async saveMatch(match: Match): Promise<void> {
-    try {
-      await supabase.from('matches').upsert(match);
-    } catch (err) {
-      console.error('Supabase saveMatch error:', err);
-    }
-  },
+    setSupabaseStatus('connected');
+    const rows = (Array.isArray(data) ? data : []) as WindayDataRow[];
 
-  async deleteMatch(matchId: string): Promise<void> {
-    try {
-      await supabase.from('matches').delete().eq('id', matchId);
-    } catch (err) {
-      console.error('Supabase deleteMatch error:', err);
-    }
-  },
+    const buckets: {
+      matches: Array<{ item: Match; createdAt: number }>;
+      coupons: Array<{ item: Coupon; createdAt: number }>;
+      notifications: Array<{ item: AppNotification; createdAt: number }>;
+      vipRequests: Array<{ item: VipPaymentRequest; createdAt: number }>;
+      users: Array<{ item: RegisteredUserRecord; createdAt: number }>;
+    } = {
+      matches: [],
+      coupons: [],
+      notifications: [],
+      vipRequests: [],
+      users: [],
+    };
 
-  async saveCoupon(coupon: Coupon): Promise<void> {
-    try {
-      await supabase.from('coupons').upsert(coupon);
-    } catch (err) {
-      console.error('Supabase saveCoupon error:', err);
-    }
-  },
-
-  async deleteCoupon(couponId: string): Promise<void> {
-    try {
-      await supabase.from('coupons').delete().eq('id', couponId);
-    } catch (err) {
-      console.error('Supabase deleteCoupon error:', err);
-    }
-  },
-
-  async saveNotification(notif: AppNotification): Promise<void> {
-    try {
-      await supabase.from('notifications').upsert(notif);
-    } catch (err) {
-      console.error('Supabase saveNotification error:', err);
-    }
-  },
-
-  async saveAllNotifications(notifs: AppNotification[]): Promise<void> {
-    try {
-      for (const n of notifs) {
-        await supabase.from('notifications').upsert(n);
+    for (const row of rows) {
+      if (!row.payload || typeof row.payload !== 'object') continue;
+      const createdAt = Number(row.created_at) || extractCreatedAt(row.id);
+      switch (row.kind) {
+        case 'matches':
+          buckets.matches.push({ item: row.payload as unknown as Match, createdAt });
+          break;
+        case 'coupons':
+          buckets.coupons.push({ item: row.payload as unknown as Coupon, createdAt });
+          break;
+        case 'notifications':
+          buckets.notifications.push({
+            item: row.payload as unknown as AppNotification,
+            createdAt,
+          });
+          break;
+        case 'vipRequests':
+          buckets.vipRequests.push({
+            item: row.payload as unknown as VipPaymentRequest,
+            createdAt,
+          });
+          break;
+        case 'users':
+          buckets.users.push({
+            item: row.payload as unknown as RegisteredUserRecord,
+            createdAt,
+          });
+          break;
       }
-    } catch (err) {
-      console.error('Supabase saveAllNotifications error:', err);
+    }
+
+    return {
+      ok: true,
+      supabaseStatus: 'connected',
+      snapshot: {
+        matches: sortSnapshotItems(buckets.matches),
+        coupons: sortSnapshotItems(buckets.coupons),
+        notifications: sortSnapshotItems(buckets.notifications),
+        vipRequests: sortSnapshotItems(buckets.vipRequests),
+        users: sortSnapshotItems(buckets.users),
+      },
+    };
+  },
+
+  async saveMatch(match: Match): Promise<RemoteMutationResult> {
+    return upsertRow('matches', match.id, match);
+  },
+
+  async deleteMatch(matchId: string): Promise<RemoteMutationResult> {
+    return deleteRow('matches', matchId);
+  },
+
+  async saveCoupon(coupon: Coupon): Promise<RemoteMutationResult> {
+    return upsertRow('coupons', coupon.id, coupon);
+  },
+
+  async deleteCoupon(couponId: string): Promise<RemoteMutationResult> {
+    return deleteRow('coupons', couponId);
+  },
+
+  async saveNotification(notif: AppNotification): Promise<RemoteMutationResult> {
+    return upsertRow('notifications', notif.id, notif);
+  },
+
+  async saveAllNotifications(notifs: AppNotification[]): Promise<RemoteMutationResult> {
+    if (notifs.length === 0) return { ok: true };
+    const rows = notifs.map((n) => ({
+      id: n.id,
+      kind: 'notifications' as StoreKind,
+      payload: n as unknown as Record<string, unknown>,
+      created_at: extractCreatedAt(n.id),
+    }));
+
+    const { error } = await supabase.from('winday_data').upsert(rows, { onConflict: 'id' });
+    if (error) {
+      const missing = isMissingTableError(error);
+      setSupabaseStatus(missing ? 'missing_table' : 'error');
+      return { ok: false, error: formatSupabaseError(error) };
+    }
+
+    setSupabaseStatus('connected');
+    return { ok: true };
+  },
+
+  async clearNotifications(): Promise<RemoteMutationResult> {
+    const { error } = await supabase.from('winday_data').delete().eq('kind', 'notifications');
+    if (error) {
+      const missing = isMissingTableError(error);
+      setSupabaseStatus(missing ? 'missing_table' : 'error');
+      return { ok: false, error: formatSupabaseError(error) };
+    }
+
+    setSupabaseStatus('connected');
+    return { ok: true };
+  },
+
+  async saveVipRequest(req: VipPaymentRequest): Promise<RemoteMutationResult> {
+    return upsertRow('vipRequests', req.id, req);
+  },
+
+  async deleteVipRequest(reqId: string): Promise<RemoteMutationResult> {
+    return deleteRow('vipRequests', reqId);
+  },
+
+  async saveRegisteredUser(record: RegisteredUserRecord): Promise<RemoteMutationResult> {
+    return upsertRow('users', record.id, record);
+  },
+
+  async deleteRegisteredUser(userId: string): Promise<RemoteMutationResult> {
+    return deleteRow('users', userId);
+  },
+};
+
+const SESSION_KEY = 'winday_auth_session_v1';
+const GUIDE_KEY = 'winday_robot_guide_seen_v1';
+const FAVORITES_KEY = 'winday_favorites_v1';
+
+export const sessionStore = {
+  load(): {
+    isAuthenticated: boolean;
+    user: UserProfile | null;
+    hasSeenRobotGuide: boolean;
+    favoriteMatchIds: string[];
+  } {
+    try {
+      const rawSession = localStorage.getItem(SESSION_KEY);
+      const parsed = rawSession
+        ? (JSON.parse(rawSession) as { isAuthenticated?: boolean; user?: UserProfile })
+        : null;
+      const rawFavs = localStorage.getItem(FAVORITES_KEY);
+      const favs = rawFavs ? (JSON.parse(rawFavs) as string[]) : [];
+      const seenGuide = localStorage.getItem(GUIDE_KEY) === 'true';
+      return {
+        isAuthenticated: Boolean(parsed?.isAuthenticated && parsed?.user),
+        user: parsed?.user || null,
+        hasSeenRobotGuide: seenGuide,
+        favoriteMatchIds: Array.isArray(favs) ? favs : [],
+      };
+    } catch {
+      return {
+        isAuthenticated: false,
+        user: null,
+        hasSeenRobotGuide: false,
+        favoriteMatchIds: [],
+      };
     }
   },
 
-  async clearNotifications(): Promise<void> {
+  saveAuth(isAuthenticated: boolean, user?: UserProfile): void {
     try {
-      // Delete all notifications
-      const { data } = await supabase.from('notifications').select('id');
-      if (data && data.length > 0) {
-        const ids = data.map((d: any) => d.id);
-        await supabase.from('notifications').delete().in('id', ids);
+      if (!isAuthenticated) {
+        const current = this.load();
+        localStorage.setItem(
+          SESSION_KEY,
+          JSON.stringify({ isAuthenticated: false, user: user ?? current.user })
+        );
+      } else if (user) {
+        localStorage.setItem(SESSION_KEY, JSON.stringify({ isAuthenticated: true, user }));
       }
-    } catch (err) {
-      console.error('Supabase clearNotifications error:', err);
+    } catch {
+      // ignore storage errors
     }
   },
 
-  async saveVipRequest(req: VipPaymentRequest): Promise<void> {
+  saveUser(user: UserProfile): void {
     try {
-      await supabase.from('vip_requests').upsert(req);
-    } catch (err) {
-      console.error('Supabase saveVipRequest error:', err);
+      const current = this.load();
+      localStorage.setItem(
+        SESSION_KEY,
+        JSON.stringify({ isAuthenticated: current.isAuthenticated, user })
+      );
+    } catch {
+      // ignore
     }
   },
 
-  async deleteVipRequest(reqId: string): Promise<void> {
+  saveFavorites(favoriteMatchIds: string[]): void {
     try {
-      await supabase.from('vip_requests').delete().eq('id', reqId);
-    } catch (err) {
-      console.error('Supabase deleteVipRequest error:', err);
+      localStorage.setItem(FAVORITES_KEY, JSON.stringify(favoriteMatchIds));
+    } catch {
+      // ignore
     }
   },
 
-  async saveRegisteredUser(record: RegisteredUserRecord): Promise<void> {
+  saveRobotGuideSeen(seen: boolean): void {
     try {
-      await supabase.from('users').upsert(record);
-    } catch (err) {
-      console.error('Supabase saveRegisteredUser error:', err);
-    }
-  },
-
-  async deleteRegisteredUser(userId: string): Promise<void> {
-    try {
-      await supabase.from('users').delete().eq('id', userId);
-    } catch (err) {
-      console.error('Supabase deleteRegisteredUser error:', err);
+      localStorage.setItem(GUIDE_KEY, seen ? 'true' : 'false');
+    } catch {
+      // ignore
     }
   },
 };

@@ -18,6 +18,7 @@ import {
   generateCouponImage,
   nativeShareCouponImage,
 } from '../utils/couponCanvas';
+import { useToast } from './ToastProvider';
 
 interface CouponImageShareModalProps {
   coupon: Coupon | null;
@@ -44,6 +45,7 @@ export function CouponImageShareModal({
   const [isRendering, setIsRendering] = useState(false);
   const [renderError, setRenderError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<'downloaded' | 'copied' | 'shared' | 'fallback-dl' | 'copy-error' | null>(null);
+  const { showToast } = useToast();
 
   useEffect(() => {
     setShowAuthor(Boolean(authorName && authorName !== 'Utilisateur Démo'));
@@ -98,12 +100,24 @@ export function CouponImageShareModal({
     if (!generated) return;
     downloadCouponImage(generated.dataUrl, coupon.title);
     setTransientFeedback('downloaded');
+    showToast({
+      title: 'Image PNG téléchargée !',
+      message: coupon.title,
+      type: 'success',
+    });
   };
 
   const handleCopyImage = async () => {
     if (!generated) return;
     const ok = await copyCouponImageToClipboard(generated.blob);
     setTransientFeedback(ok ? 'copied' : 'copy-error');
+    showToast({
+      title: ok ? 'Image copiée !' : 'Copie non supportée',
+      message: ok
+        ? 'Collez l’image directement dans WhatsApp ou Facebook.'
+        : 'Utilisez le bouton Télécharger PNG sur cet appareil.',
+      type: ok ? 'success' : 'warning',
+    });
   };
 
   const handleSocialShare = async () => {
@@ -111,9 +125,18 @@ export function CouponImageShareModal({
     const result = await nativeShareCouponImage(generated.blob, coupon);
     if (result === 'shared') {
       setTransientFeedback('shared');
+      showToast({
+        title: 'Coupon partagé !',
+        type: 'success',
+      });
     } else if (result === 'unsupported') {
       downloadCouponImage(generated.dataUrl, coupon.title);
       setTransientFeedback('fallback-dl');
+      showToast({
+        title: 'Image téléchargée',
+        message: 'Partagez l’image depuis votre galerie.',
+        type: 'info',
+      });
     }
   };
 

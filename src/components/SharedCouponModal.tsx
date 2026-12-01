@@ -5,6 +5,7 @@ import { Coupon } from '../types';
 import { TeamLogo } from './TeamLogo';
 import { CouponImageShareModal } from './CouponImageShareModal';
 import { buildCouponShareUrl, copyToClipboard } from '../utils/couponLink';
+import { useToast } from './ToastProvider';
 
 interface SharedCouponModalProps {
   coupon: Coupon | null;
@@ -25,6 +26,7 @@ export function SharedCouponModal({
 }: SharedCouponModalProps) {
   const [copiedMode, setCopiedMode] = useState<'text' | 'link' | null>(null);
   const [isImageModalOpen, setIsImageModalOpen] = useState(false);
+  const { showToast } = useToast();
 
   if (!coupon) return null;
 
@@ -44,6 +46,12 @@ export function SharedCouponModal({
         .join('\n');
     await copyToClipboard(text);
     setCopiedMode('text');
+    showToast({
+      title: 'Coupon copié !',
+      message: coupon.title,
+      type: 'success',
+      duration: 2800,
+    });
     setTimeout(() => setCopiedMode(null), 2000);
   };
 
@@ -51,6 +59,11 @@ export function SharedCouponModal({
     const url = buildCouponShareUrl(coupon);
     await copyToClipboard(url);
     setCopiedMode('link');
+    showToast({
+      title: 'Lien du coupon copié !',
+      type: 'success',
+      duration: 2800,
+    });
     setTimeout(() => setCopiedMode(null), 2000);
   };
 

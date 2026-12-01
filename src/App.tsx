@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { AnimatePresence } from 'motion/react';
 import {
   Match,
@@ -8,8 +8,12 @@ import {
   VipPaymentRequest,
   RegisteredUserRecord,
 } from './types';
-import { localDb } from './db/localDb';
-import { remoteDb } from './db/remoteDb';
+import {
+  remoteDb,
+  sessionStore,
+  SupabaseSyncStatus,
+  RemoteMutationResult,
+} from './db/remoteDb';
 import { parseSharedCouponFromUrl, clearCouponUrlParams } from './utils/couponLink';
 import { isDemoAccount } from './utils/demo';
 import { isRestrictedAccountName } from './utils/restrictedNames';
@@ -28,6 +32,7 @@ import { DemoAuthPromptModal } from './components/DemoAuthPromptModal';
 import { WelcomeModal } from './components/WelcomeModal';
 import { RobotGuideModal } from './components/RobotGuideModal';
 import { triggerConfetti } from './components/Confetti';
+import { useToast } from './components/ToastProvider';
 import { HomeTab } from './pages/HomeTab';
 import { ScoresTab } from './pages/ScoresTab';
 import { CouponsTab } from './pages/CouponsTab';
@@ -70,78 +75,222 @@ export default function App() {
   const [isRobotGuideOpen, setIsRobotGuideOpen] = useState(false);
   const [unlockedPlanName, setUnlockedPlanName] = useState('Semaine');
   const [selectedMatch, setSelectedMatch] = useState<Match | null>(null);
+  const [supabaseStatus, setSupabaseStatus] = useState<SupabaseSyncStatus>(() =>
+    remoteDb.getSupabaseStatus()
+  );
 
-  // Hydrate full state from Supabase remoteDb and local fallback, and poll for real-time cross-device sync
+  const lastMutationAtRef = useRef(0);
+  const seenNotificationIdsRef = useRef<Set<string> | null>(null);
+  const { showToast } = useToast();
+  const userRef = useRef(user);
+  useEffect(() => {
+    userRef.current = user;
+  }, [user]);
+
+  const markMutated = () => {
+    lastMutationAtRef.current = Date.now();
+  };
+
+  const getToastTypeForNotification = (notif: AppNotification) => {
+    const lower = notif.title.toLowerCase();
+    if (lower.includes('vip approuvé')) return 'vip' as const;
+    if (lower.includes('non validé') || lower.includes('refus')) return 'error' as const;
+    if (lower.includes('vérification')) return 'info' as const;
+    return 'notification' as const;
+  };
+
+  const triggerToastForNotification = useCallback(
+    (notif: AppNotification, allMatches: Match[]) => {
+      showToast({
+        title: notif.title,
+        message: notif.message,
+        type: getToastTypeForNotification(notif),
+        duration: 5000,
+        onClick: () => {
+          if (notif.matchId) {
+            const found = allMatches.find((m) => m.id === notif.matchId);
+            if (found) {
+              setSelectedMatch(found);
+              return;
+            }
+          }
+          setIsNotificationsOpen(true);
+        },
+      });
+    },
+    [showToast]
+  );
+
+  const applyRemoteSnapshot = useCallback(
+    (snapshot: {
+      matches: Match[];
+      coupons: Coupon[];
+      notifications: AppNotification[];
+      vipRequests: VipPaymentRequest[];
+      users: RegisteredUserRecord[];
+    }) => {
+      if (seenNotificationIdsRef.current === null) {
+        seenNotificationIdsRef.current = new Set(snapshot.notifications.map((n) => n.id));
+      } else {
+        const newlyArrived = snapshot.notifications.filter(
+          (n) => !seenNotificationIdsRef.current!.has(n.id) && !n.read
+        );
+        snapshot.notifications.forEach((n) => seenNotificationIdsRef.current!.add(n.id));
+        // Show newest first (up to 3)
+        newlyArrived.slice(0, 3).forEach((n) => {
+          triggerToastForNotification(n, snapshot.matches);
+        });
+      }
+
+      setMatches(snapshot.matches);
+      setCoupons(snapshot.coupons);
+      setNotifications(snapshot.notifications);
+      setVipRequests(snapshot.vipRequests);
+      setRegisteredUsers(snapshot.users);
+
+      const currentUser = userRef.current;
+      if (
+        currentUser &&
+        !isDemoAccount(currentUser) &&
+        (currentUser.whatsapp || currentUser.name)
+      ) {
+        const cleanPhone = currentUser.whatsapp.replace(/\s+/g, '');
+        const cleanName = currentUser.name.trim().toLowerCase();
+
+        const matchingUserRecord = snapshot.users.find(
+          (u) =>
+            (cleanPhone && u.whatsapp.replace(/\s+/g, '') === cleanPhone) ||
+            (cleanName && u.name.trim().toLowerCase() === cleanName)
+        );
+        const matchingVipReq = snapshot.vipRequests.find(
+          (r) =>
+            (cleanPhone && r.userWhatsapp.replace(/\s+/g, '') === cleanPhone) ||
+            (cleanName && r.userName.trim().toLowerCase() === cleanName)
+        );
+
+        let nextIsVip = currentUser.isVip;
+        let nextVipStatus = currentUser.vipStatus;
+        let nextPlan = currentUser.plan;
+
+        if (matchingUserRecord?.isVip) {
+          nextIsVip = true;
+          nextVipStatus = 'approved';
+          nextPlan = matchingUserRecord.plan ?? nextPlan;
+        } else if (matchingVipReq) {
+          if (matchingVipReq.status === 'approved') {
+            nextIsVip = true;
+            nextVipStatus = 'approved';
+            nextPlan = matchingVipReq.plan;
+          } else if (matchingVipReq.status === 'rejected') {
+            nextIsVip = false;
+            nextVipStatus = 'rejected';
+          } else if (matchingVipReq.status === 'pending') {
+            nextIsVip = false;
+            nextVipStatus = 'pending';
+            nextPlan = matchingVipReq.plan;
+          }
+        }
+
+        if (
+          nextIsVip !== currentUser.isVip ||
+          nextVipStatus !== currentUser.vipStatus ||
+          nextPlan !== currentUser.plan
+        ) {
+          const syncedProfile: UserProfile = {
+            ...currentUser,
+            isVip: nextIsVip,
+            vipStatus: nextVipStatus,
+            plan: nextPlan,
+          };
+          setUser(syncedProfile);
+          sessionStore.saveUser(syncedProfile);
+        }
+      }
+    },
+    [triggerToastForNotification]
+  );
+
+  const syncFromRemote = useCallback(async () => {
+    const fetchStartedAt = Date.now();
+    const result = await remoteDb.fetchAll();
+    setSupabaseStatus(result.supabaseStatus);
+
+    if (lastMutationAtRef.current > fetchStartedAt) {
+      return result;
+    }
+
+    if (result.ok) {
+      applyRemoteSnapshot(result.snapshot);
+    }
+    return result;
+  }, [applyRemoteSnapshot]);
+
+  // Hydrate all app data directly from Supabase + real-time subscription and polling
   useEffect(() => {
     let mounted = true;
+    remoteDb.clearLegacyLocalDb();
+
+    const unsubscribeStatus = remoteDb.onStatusChange((status) => {
+      if (mounted) setSupabaseStatus(status);
+    });
 
     const loadData = async () => {
-      // First load local snapshot for instant boot
-      const snapshot = await localDb.loadSnapshot();
+      const session = sessionStore.load();
       if (!mounted) return;
-      if (snapshot.matches.length > 0) setMatches(snapshot.matches);
-      if (snapshot.coupons.length > 0) setCoupons(snapshot.coupons);
-      if (snapshot.notifications.length > 0) setNotifications(snapshot.notifications);
-      if (snapshot.vipRequests.length > 0) setVipRequests(snapshot.vipRequests);
-      if (snapshot.users.length > 0) setRegisteredUsers(snapshot.users);
-      setFavoriteMatchIds(snapshot.favoriteMatchIds);
-      setHasSeenRobotGuide(snapshot.hasSeenRobotGuide);
+      setFavoriteMatchIds(session.favoriteMatchIds);
+      setHasSeenRobotGuide(session.hasSeenRobotGuide);
 
-      if (snapshot.isAuthenticated && snapshot.user) {
-        setUser(snapshot.user);
+      if (session.isAuthenticated && session.user) {
+        userRef.current = session.user;
+        setUser(session.user);
         setIsAuthenticated(true);
       }
 
-      // Then fetch from Supabase remoteDb for universal real-time sync across all phones
+      const fetchStartedAt = Date.now();
       const remote = await remoteDb.fetchAll();
       if (!mounted) return;
-      if (remote.matches.length > 0 || remote.coupons.length > 0) {
-        setMatches(remote.matches.reverse());
-        setCoupons(remote.coupons.reverse());
-        if (remote.notifications.length > 0) setNotifications(remote.notifications.reverse());
-        if (remote.vipRequests.length > 0) setVipRequests(remote.vipRequests.reverse());
-        if (remote.users.length > 0) setRegisteredUsers(remote.users.reverse());
+      setSupabaseStatus(remote.supabaseStatus);
 
-        // Cache locally as well
-        remote.matches.forEach(m => void localDb.saveMatch(m));
-        remote.coupons.forEach(c => void localDb.saveCoupon(c));
-      }
-
-      const urlCoupon = parseSharedCouponFromUrl(remote.coupons.length > 0 ? remote.coupons : snapshot.coupons);
-      if (urlCoupon) {
-        setSharedCoupon(urlCoupon);
+      if (remote.ok && lastMutationAtRef.current <= fetchStartedAt) {
+        applyRemoteSnapshot(remote.snapshot);
+        const urlCoupon = parseSharedCouponFromUrl(remote.snapshot.coupons);
+        if (urlCoupon) {
+          setSharedCoupon(urlCoupon);
+        }
       }
     };
 
     void loadData();
 
-    // Poll Supabase every 5 seconds so any match/score/coupon posted from any admin phone immediately appears everywhere
-    const pollInterval = setInterval(async () => {
-      if (!mounted) return;
-      const remote = await remoteDb.fetchAll();
-      if (!mounted) return;
-      if (remote.matches.length > 0) {
-        setMatches(remote.matches.slice().reverse());
+    const unsubscribeRealtime = remoteDb.subscribeRealtime(() => {
+      if (mounted) {
+        void syncFromRemote();
       }
-      if (remote.coupons.length > 0) {
-        setCoupons(remote.coupons.slice().reverse());
+    });
+
+    const pollInterval = setInterval(() => {
+      if (mounted) {
+        void syncFromRemote();
       }
-      if (remote.notifications.length > 0) {
-        setNotifications(remote.notifications.slice().reverse());
+    }, 2500);
+
+    const handleVisibilityOrFocus = () => {
+      if (mounted && document.visibilityState !== 'hidden') {
+        void syncFromRemote();
       }
-      if (remote.vipRequests.length > 0) {
-        setVipRequests(remote.vipRequests.slice().reverse());
-      }
-      if (remote.users.length > 0) {
-        setRegisteredUsers(remote.users.slice().reverse());
-      }
-    }, 5000);
+    };
+    window.addEventListener('focus', handleVisibilityOrFocus);
+    document.addEventListener('visibilitychange', handleVisibilityOrFocus);
 
     return () => {
       mounted = false;
+      unsubscribeStatus();
+      unsubscribeRealtime();
       clearInterval(pollInterval);
+      window.removeEventListener('focus', handleVisibilityOrFocus);
+      document.removeEventListener('visibilitychange', handleVisibilityOrFocus);
     };
-  }, []);
+  }, [applyRemoteSnapshot, syncFromRemote]);
 
   // Automatically open WinDay Bot tour on the user's first arrival in the app
   useEffect(() => {
@@ -157,23 +306,38 @@ export default function App() {
   }, [showSplash, isAuthenticated, hasSeenRobotGuide, welcomeAuthType, isLoading]);
 
   const toggleFavorite = (matchId: string) => {
+    const isAlreadyFav = favoriteMatchIds.includes(matchId);
+    const matchObj = matches.find((m) => m.id === matchId);
+    const matchLabel = matchObj ? `${matchObj.team1} vs ${matchObj.team2}` : undefined;
     setFavoriteMatchIds(prev => {
       const next = prev.includes(matchId)
         ? prev.filter(id => id !== matchId)
         : [matchId, ...prev];
-      void localDb.saveFavorites(next);
+      sessionStore.saveFavorites(next);
       return next;
+    });
+    showToast({
+      title: isAlreadyFav ? 'Retiré des favoris' : 'Ajouté aux favoris',
+      message: matchLabel,
+      type: isAlreadyFav ? 'info' : 'success',
+      duration: 2800,
     });
   };
 
   const handleSaveSharedCoupon = (coupon: Coupon) => {
+    markMutated();
     setCoupons(prev => {
       if (prev.some(c => c.id === coupon.id)) return prev;
       return [coupon, ...prev];
     });
-    void localDb.saveCoupon(coupon);
+    void remoteDb.saveCoupon(coupon);
     setSharedCoupon(null);
     clearCouponUrlParams();
+    showToast({
+      title: 'Coupon sauvegardé !',
+      message: `${coupon.title} (${coupon.matches.length} match${coupon.matches.length > 1 ? 's' : ''})`,
+      type: 'success',
+    });
     if (isAuthenticated) {
       setCurrentTab('coupons');
     }
@@ -210,13 +374,13 @@ export default function App() {
             registeredUsers={registeredUsers}
             onLogin={(profile, authType) => {
               if (isRestrictedAccountName(profile.name)) return;
+              markMutated();
               runWithLoader(() => {
                 setUser(profile);
                 setIsAuthenticated(true);
                 setCurrentTab('accueil');
                 setWelcomeAuthType(authType);
-                void localDb.saveUser(profile);
-                void localDb.saveAuth(true);
+                sessionStore.saveAuth(true, profile);
 
                 const cleanPhone = profile.whatsapp.replace(/\s+/g, '');
                 const cleanName = profile.name.trim().toLowerCase();
@@ -252,8 +416,21 @@ export default function App() {
                         lastLoginAt: nowStr,
                         loginCount: 1,
                       };
-                  void localDb.saveRegisteredUser(updatedRecord);
+                  void remoteDb.saveRegisteredUser(updatedRecord);
                   return [updatedRecord, ...prev.filter((u) => u.id !== recordId)];
+                });
+                showToast({
+                  title:
+                    authType === 'signup'
+                      ? 'Compte créé avec succès !'
+                      : authType === 'demo'
+                      ? 'Mode Démo activé'
+                      : 'Connexion réussie !',
+                  message:
+                    authType === 'demo'
+                      ? 'Créez un compte pour débloquer tous les pronostics.'
+                      : `Bienvenue sur WinDay, ${profile.name} !`,
+                  type: authType === 'demo' ? 'info' : 'success',
                 });
               }, 'Connexion à WinDay...');
             }}
@@ -272,22 +449,38 @@ export default function App() {
     );
   }
 
-  const handleAddMatch = (matchData: Omit<Match, 'id' | 'status'>) => {
-    runWithLoader(() => {
-      const newMatchId = 'm_' + Date.now();
+  const handleAddMatch = async (
+    matchData: Omit<Match, 'id' | 'status'>
+  ): Promise<RemoteMutationResult> => {
+    markMutated();
+    setLoadingMessage('Publication sur Supabase...');
+    setIsLoading(true);
+    try {
+      const now = Date.now();
+      const newMatchId = 'm_' + now;
       const newMatch: Match = {
         ...matchData,
         id: newMatchId,
         status: 'pending',
       };
 
-      setMatches(prev => [newMatch, ...prev]);
-      void localDb.saveMatch(newMatch);
-      void remoteDb.saveMatch(newMatch);
+      const saveRes = await remoteDb.saveMatch(newMatch);
+      if (!saveRes.ok) {
+        showToast({
+          title: 'Erreur de publication',
+          message: saveRes.error || 'Impossible d’enregistrer sur Supabase.',
+          type: 'error',
+        });
+        return saveRes;
+      }
 
-      const statusLabel = newMatch.isLive ? ' [EN DIRECT]' : newMatch.isPreMatch ? ' [Avant-match]' : '';
+      const statusLabel = newMatch.isLive
+        ? ' [EN DIRECT]'
+        : newMatch.isPreMatch
+        ? ' [Avant-match]'
+        : '';
       const newNotif: AppNotification = {
-        id: 'notif_' + Date.now(),
+        id: 'notif_' + now,
         title: `Nouveau Pronostic Publié !${statusLabel}`,
         message: `${newMatch.team1} vs ${newMatch.team2} (${newMatch.league}) - Cote: ${newMatch.odds}${
           newMatch.points ? ` · ${newMatch.points} pts` : ''
@@ -296,14 +489,27 @@ export default function App() {
         read: false,
         matchId: newMatchId,
       };
+
+      seenNotificationIdsRef.current?.add(newNotif.id);
+      await remoteDb.saveNotification(newNotif);
+      const nextMatches = [newMatch, ...matches];
+      setMatches(nextMatches);
       setNotifications(prev => [newNotif, ...prev]);
-      void localDb.saveNotification(newNotif);
-      void remoteDb.saveNotification(newNotif);
-    }, 'Publication du pronostic...');
+      triggerToastForNotification(newNotif, nextMatches);
+      return { ok: true };
+    } finally {
+      setIsLoading(false);
+    }
   };
 
-  const handleAddCoupon = (title: string, draftMatches: DraftCouponMatch[]) => {
-    runWithLoader(() => {
+  const handleAddCoupon = async (
+    title: string,
+    draftMatches: DraftCouponMatch[]
+  ): Promise<RemoteMutationResult> => {
+    markMutated();
+    setLoadingMessage('Publication du combiné sur Supabase...');
+    setIsLoading(true);
+    try {
       const now = Date.now();
       const resolvedMatches: Match[] = [];
       const brandNewMatches: Match[] = [];
@@ -344,17 +550,28 @@ export default function App() {
         createdAt: new Date().toLocaleTimeString(),
       };
 
-      if (brandNewMatches.length > 0) {
-        setMatches(prev => [...brandNewMatches, ...prev]);
-        brandNewMatches.forEach(m => {
-          void localDb.saveMatch(m);
-          void remoteDb.saveMatch(m);
+      const matchResults = await Promise.all(
+        brandNewMatches.map((m) => remoteDb.saveMatch(m))
+      );
+      const failedMatch = matchResults.find((r) => !r.ok);
+      if (failedMatch) {
+        showToast({
+          title: 'Erreur de publication',
+          message: failedMatch.error || 'Impossible d’enregistrer le match.',
+          type: 'error',
         });
+        return failedMatch;
       }
 
-      setCoupons(prev => [newCoupon, ...prev]);
-      void localDb.saveCoupon(newCoupon);
-      void remoteDb.saveCoupon(newCoupon);
+      const couponRes = await remoteDb.saveCoupon(newCoupon);
+      if (!couponRes.ok) {
+        showToast({
+          title: 'Erreur de publication',
+          message: couponRes.error || 'Impossible d’enregistrer le combiné.',
+          type: 'error',
+        });
+        return couponRes;
+      }
 
       const newNotif: AppNotification = {
         id: 'notif_' + now,
@@ -363,10 +580,19 @@ export default function App() {
         time: "À l'instant",
         read: false,
       };
+      seenNotificationIdsRef.current?.add(newNotif.id);
+      await remoteDb.saveNotification(newNotif);
+
+      if (brandNewMatches.length > 0) {
+        setMatches(prev => [...brandNewMatches, ...prev]);
+      }
+      setCoupons(prev => [newCoupon, ...prev]);
       setNotifications(prev => [newNotif, ...prev]);
-      void localDb.saveNotification(newNotif);
-      void remoteDb.saveNotification(newNotif);
-    }, 'Publication du combiné...');
+      triggerToastForNotification(newNotif, matches);
+      return { ok: true };
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   const syncMatchUpdateInCoupons = (updatedMatch: Match) => {
@@ -377,7 +603,6 @@ export default function App() {
           ...coupon,
           matches: coupon.matches.map(m => (m.id === updatedMatch.id ? { ...m, ...updatedMatch } : m)),
         };
-        void localDb.saveCoupon(nextCoupon);
         void remoteDb.saveCoupon(nextCoupon);
         return nextCoupon;
       })
@@ -385,6 +610,8 @@ export default function App() {
   };
 
   const handleUpdateMatchStatus = (matchId: string, status: 'pending' | 'won' | 'lost') => {
+    markMutated();
+    const targetMatch = matches.find((m) => m.id === matchId);
     runWithLoader(() => {
       const now = new Date();
       const resolvedDate =
@@ -412,7 +639,6 @@ export default function App() {
               resolvedDate,
               resolvedTime,
             };
-            void localDb.saveMatch(updated);
             void remoteDb.saveMatch(updated);
             syncMatchUpdateInCoupons(updated);
             return updated;
@@ -420,20 +646,32 @@ export default function App() {
           return m;
         })
       );
+
+      showToast({
+        title:
+          status === 'won'
+            ? 'Pronostic marqué GAGNÉ !'
+            : status === 'lost'
+            ? 'Pronostic marqué PERDU'
+            : 'Match remis en attente',
+        message: targetMatch ? `${targetMatch.team1} vs ${targetMatch.team2}` : undefined,
+        type: status === 'won' ? 'success' : status === 'lost' ? 'warning' : 'info',
+      });
     }, 'Mise à jour du score...');
   };
 
   const handleToggleMatchLive = (matchId: string) => {
+    markMutated();
+    const targetMatch = matches.find((m) => m.id === matchId);
+    const nextLive = targetMatch ? !targetMatch.isLive : true;
     setMatches(prev =>
       prev.map(m => {
         if (m.id === matchId) {
-          const nextLive = !m.isLive;
           const updated: Match = {
             ...m,
-            isLive: nextLive,
-            isPreMatch: nextLive ? false : m.isPreMatch,
+            isLive: !m.isLive,
+            isPreMatch: !m.isLive ? false : m.isPreMatch,
           };
-          void localDb.saveMatch(updated);
           void remoteDb.saveMatch(updated);
           syncMatchUpdateInCoupons(updated);
           return updated;
@@ -441,9 +679,16 @@ export default function App() {
         return m;
       })
     );
+    showToast({
+      title: nextLive ? 'Match passé EN DIRECT' : 'Match repassé Avant-match',
+      message: targetMatch ? `${targetMatch.team1} vs ${targetMatch.team2}` : undefined,
+      type: nextLive ? 'notification' : 'info',
+    });
   };
 
   const handleUpdateMatchScore = (matchId: string, newScore: string) => {
+    markMutated();
+    const targetMatch = matches.find((m) => m.id === matchId);
     setMatches(prev =>
       prev.map(m => {
         if (m.id === matchId) {
@@ -451,7 +696,6 @@ export default function App() {
             ...m,
             score: newScore,
           };
-          void localDb.saveMatch(updated);
           void remoteDb.saveMatch(updated);
           syncMatchUpdateInCoupons(updated);
           return updated;
@@ -459,26 +703,39 @@ export default function App() {
         return m;
       })
     );
+    showToast({
+      title: `Score mis à jour : ${newScore}`,
+      message: targetMatch ? `${targetMatch.team1} vs ${targetMatch.team2}` : undefined,
+      type: 'success',
+    });
   };
 
   const handleDeleteMatch = (matchId: string) => {
+    markMutated();
     runWithLoader(() => {
       setMatches(prev => prev.filter(m => m.id !== matchId));
       setFavoriteMatchIds(prev => {
         const next = prev.filter(id => id !== matchId);
-        void localDb.saveFavorites(next);
+        sessionStore.saveFavorites(next);
         return next;
       });
-      void localDb.deleteMatch(matchId);
       void remoteDb.deleteMatch(matchId);
+      showToast({
+        title: 'Match supprimé',
+        type: 'info',
+      });
     }, 'Suppression...');
   };
 
   const handleDeleteCoupon = (couponId: string) => {
+    markMutated();
     runWithLoader(() => {
       setCoupons(prev => prev.filter(c => c.id !== couponId));
-      void localDb.deleteCoupon(couponId);
       void remoteDb.deleteCoupon(couponId);
+      showToast({
+        title: 'Coupon supprimé',
+        type: 'info',
+      });
     }, 'Suppression du coupon...');
   };
 
@@ -492,9 +749,11 @@ export default function App() {
     if (isDemoAccount(user)) {
       return;
     }
+    markMutated();
     runWithLoader(() => {
+      const now = Date.now();
       const newRequest: VipPaymentRequest = {
-        id: 'vip_' + Date.now(),
+        id: 'vip_' + now,
         userName: user.name || 'Utilisateur',
         userWhatsapp: user.whatsapp || payload.paymentPhone,
         paymentPhone: payload.paymentPhone,
@@ -507,7 +766,7 @@ export default function App() {
       };
 
       setVipRequests(prev => [newRequest, ...prev]);
-      void localDb.saveVipRequest(newRequest);
+      void remoteDb.saveVipRequest(newRequest);
 
       setUser(prev => {
         const updated: UserProfile = {
@@ -516,19 +775,21 @@ export default function App() {
           vipStatus: 'pending',
           plan: payload.plan,
         };
-        void localDb.saveUser(updated);
+        sessionStore.saveUser(updated);
         return updated;
       });
 
       const newNotif: AppNotification = {
-        id: 'notif_' + Date.now(),
+        id: 'notif_' + now,
         title: 'Preuve VIP en vérification',
         message: `Pass ${payload.plan} (${payload.amount}) via ${payload.provider}. En attente de validation Admin.`,
         time: "À l'instant",
         read: false,
       };
+      seenNotificationIdsRef.current?.add(newNotif.id);
       setNotifications(prev => [newNotif, ...prev]);
-      void localDb.saveNotification(newNotif);
+      void remoteDb.saveNotification(newNotif);
+      triggerToastForNotification(newNotif, matches);
     }, 'Envoi de la preuve...');
   };
 
@@ -536,6 +797,7 @@ export default function App() {
     const target = vipRequests.find(r => r.id === reqId);
     if (!target) return;
 
+    markMutated();
     runWithLoader(() => {
       const updatedReq: VipPaymentRequest = {
         ...target,
@@ -543,16 +805,22 @@ export default function App() {
         reviewedAt: new Date().toLocaleString('fr-FR'),
       };
       setVipRequests(prev => prev.map(r => (r.id === reqId ? updatedReq : r)));
-      void localDb.saveVipRequest(updatedReq);
+      void remoteDb.saveVipRequest(updatedReq);
 
       setUser(prev => {
+        const cleanPrevPhone = prev.whatsapp.replace(/\s+/g, '');
+        const cleanTargetPhone = target.userWhatsapp.replace(/\s+/g, '');
+        const matchesCurrent =
+          (cleanPrevPhone && cleanPrevPhone === cleanTargetPhone) ||
+          prev.name.trim().toLowerCase() === target.userName.trim().toLowerCase();
+        if (!matchesCurrent) return prev;
         const updatedUser: UserProfile = {
           ...prev,
           isVip: true,
           vipStatus: 'approved',
           plan: target.plan,
         };
-        void localDb.saveUser(updatedUser);
+        sessionStore.saveUser(updatedUser);
         return updatedUser;
       });
 
@@ -563,7 +831,7 @@ export default function App() {
           const matchesName = u.name.trim().toLowerCase() === target.userName.trim().toLowerCase();
           if (matchesPhone || matchesName) {
             const nextRec: RegisteredUserRecord = { ...u, isVip: true, plan: target.plan };
-            void localDb.saveRegisteredUser(nextRec);
+            void remoteDb.saveRegisteredUser(nextRec);
             return nextRec;
           }
           return u;
@@ -577,8 +845,10 @@ export default function App() {
         time: "À l'instant",
         read: false,
       };
+      seenNotificationIdsRef.current?.add(newNotif.id);
       setNotifications(prev => [newNotif, ...prev]);
-      void localDb.saveNotification(newNotif);
+      void remoteDb.saveNotification(newNotif);
+      triggerToastForNotification(newNotif, matches);
 
       setUnlockedPlanName(target.plan);
       setIsAdminOpen(false);
@@ -590,6 +860,7 @@ export default function App() {
     const target = vipRequests.find(r => r.id === reqId);
     if (!target) return;
 
+    markMutated();
     runWithLoader(() => {
       const updatedReq: VipPaymentRequest = {
         ...target,
@@ -597,15 +868,21 @@ export default function App() {
         reviewedAt: new Date().toLocaleString('fr-FR'),
       };
       setVipRequests(prev => prev.map(r => (r.id === reqId ? updatedReq : r)));
-      void localDb.saveVipRequest(updatedReq);
+      void remoteDb.saveVipRequest(updatedReq);
 
       setUser(prev => {
+        const cleanPrevPhone = prev.whatsapp.replace(/\s+/g, '');
+        const cleanTargetPhone = target.userWhatsapp.replace(/\s+/g, '');
+        const matchesCurrent =
+          (cleanPrevPhone && cleanPrevPhone === cleanTargetPhone) ||
+          prev.name.trim().toLowerCase() === target.userName.trim().toLowerCase();
+        if (!matchesCurrent) return prev;
         const updatedUser: UserProfile = {
           ...prev,
           isVip: false,
           vipStatus: 'rejected',
         };
-        void localDb.saveUser(updatedUser);
+        sessionStore.saveUser(updatedUser);
         return updatedUser;
       });
 
@@ -616,35 +893,58 @@ export default function App() {
         time: "À l'instant",
         read: false,
       };
+      seenNotificationIdsRef.current?.add(newNotif.id);
       setNotifications(prev => [newNotif, ...prev]);
-      void localDb.saveNotification(newNotif);
+      void remoteDb.saveNotification(newNotif);
+      triggerToastForNotification(newNotif, matches);
     }, 'Mise à jour...');
   };
 
   const handleDeleteVipRequest = (reqId: string) => {
+    markMutated();
     setVipRequests(prev => prev.filter(r => r.id !== reqId));
-    void localDb.deleteVipRequest(reqId);
+    void remoteDb.deleteVipRequest(reqId);
+    showToast({
+      title: 'Demande VIP supprimée',
+      type: 'info',
+    });
   };
 
   const handleDeleteRegisteredUser = (userId: string) => {
+    markMutated();
     setRegisteredUsers(prev => prev.filter(u => u.id !== userId));
-    void localDb.deleteRegisteredUser(userId);
+    void remoteDb.deleteRegisteredUser(userId);
+    showToast({
+      title: 'Membre supprimé',
+      type: 'info',
+    });
   };
 
   const handleMarkAllRead = () => {
+    markMutated();
     runWithLoader(() => {
       setNotifications(prev => {
         const next = prev.map(n => ({ ...n, read: true }));
-        void localDb.saveAllNotifications(next);
+        void remoteDb.saveAllNotifications(next);
         return next;
+      });
+      showToast({
+        title: 'Notifications lues',
+        message: 'Toutes vos notifications sont marquées comme lues.',
+        type: 'success',
       });
     }, 'Actualisation...');
   };
 
   const handleClearNotifications = () => {
+    markMutated();
     runWithLoader(() => {
       setNotifications([]);
-      void localDb.clearNotifications();
+      void remoteDb.clearNotifications();
+      showToast({
+        title: 'Notifications effacées',
+        type: 'info',
+      });
     }, 'Nettoyage...');
   };
 
@@ -653,7 +953,11 @@ export default function App() {
       setAuthInitialMode('signup');
       setCurrentTab('accueil');
       setIsAuthenticated(false);
-      void localDb.saveAuth(false);
+      sessionStore.saveAuth(false);
+      showToast({
+        title: 'Déconnexion réussie',
+        type: 'info',
+      });
     }, 'Déconnexion...');
   };
 
@@ -662,7 +966,7 @@ export default function App() {
       setAuthInitialMode(mode);
       setCurrentTab('accueil');
       setIsAuthenticated(false);
-      void localDb.saveAuth(false);
+      sessionStore.saveAuth(false);
     }, mode === 'signup' ? 'Ouverture inscription...' : 'Ouverture connexion...');
   };
 
@@ -735,11 +1039,35 @@ export default function App() {
             matches={visibleMatches}
             onUpdateUser={(updated) => {
               if (updated.name && isRestrictedAccountName(updated.name)) return;
+              markMutated();
               runWithLoader(() => {
                 setUser(prev => {
                   const next = { ...prev, ...updated, isDemo: prev.isDemo };
-                  void localDb.saveUser(next);
+                  sessionStore.saveUser(next);
+                  const cleanPhone = next.whatsapp.replace(/\s+/g, '');
+                  const cleanName = next.name.trim().toLowerCase();
+                  setRegisteredUsers(prevUsers =>
+                    prevUsers.map(u => {
+                      const matches =
+                        (cleanPhone && u.whatsapp.replace(/\s+/g, '') === cleanPhone) ||
+                        (cleanName && u.name.trim().toLowerCase() === cleanName);
+                      if (!matches) return u;
+                      const updatedRec: RegisteredUserRecord = {
+                        ...u,
+                        name: next.name,
+                        whatsapp: next.whatsapp,
+                        country: next.country ?? u.country,
+                        countryCode: next.countryCode ?? u.countryCode,
+                      };
+                      void remoteDb.saveRegisteredUser(updatedRec);
+                      return updatedRec;
+                    })
+                  );
                   return next;
+                });
+                showToast({
+                  title: 'Profil mis à jour !',
+                  type: 'success',
                 });
               }, 'Mise à jour du profil...');
             }}
@@ -782,6 +1110,10 @@ export default function App() {
         coupons={coupons}
         vipRequests={vipRequests}
         registeredUsers={registeredUsers}
+        supabaseStatus={supabaseStatus}
+        onRetrySync={async () => {
+          await syncFromRemote();
+        }}
         onAddMatch={handleAddMatch}
         onAddCoupon={handleAddCoupon}
         onUpdateMatchStatus={handleUpdateMatchStatus}
@@ -834,7 +1166,7 @@ export default function App() {
         onClose={() => {
           setIsRobotGuideOpen(false);
           setHasSeenRobotGuide(true);
-          void localDb.saveRobotGuideSeen(true);
+          sessionStore.saveRobotGuideSeen(true);
         }}
       />
 

@@ -11,6 +11,7 @@ import {
   isMatchDemoLocked,
 } from '../utils/demo';
 import { motion } from 'motion/react';
+import { useToast } from '../components/ToastProvider';
 
 interface CouponsTabProps {
   coupons: Coupon[];
@@ -29,6 +30,7 @@ export function CouponsTab({
 }: CouponsTabProps) {
   const [copiedState, setCopiedState] = useState<{ id: string; type: 'text' | 'link' } | null>(null);
   const [imageShareCoupon, setImageShareCoupon] = useState<Coupon | null>(null);
+  const { showToast } = useToast();
 
   const todayStr = getLocalTodayKey();
   const isDemo = isDemoAccount(user);
@@ -63,6 +65,12 @@ export function CouponsTab({
 
     await copyToClipboard(text);
     setCopiedState({ id: coupon.id, type: 'text' });
+    showToast({
+      title: 'Coupon copié !',
+      message: coupon.title,
+      type: 'success',
+      duration: 2800,
+    });
     setTimeout(() => setCopiedState(null), 2000);
   };
 
@@ -70,6 +78,12 @@ export function CouponsTab({
     const shareUrl = buildCouponShareUrl(coupon);
     await copyToClipboard(shareUrl);
     setCopiedState({ id: coupon.id, type: 'link' });
+    showToast({
+      title: 'Lien du coupon copié !',
+      message: 'Partagez ce lien avec vos amis.',
+      type: 'success',
+      duration: 2800,
+    });
     setTimeout(() => setCopiedState(null), 2000);
   };
 

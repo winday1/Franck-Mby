@@ -6,6 +6,7 @@ import { Country } from '../data/countries';
 import { CountryPickerModal } from './CountryPickerModal';
 import { OtpVerificationModal } from './OtpVerificationModal';
 import { isRestrictedAccountName, RESTRICTED_NAME_ERROR } from '../utils/restrictedNames';
+import { useToast } from './ToastProvider';
 
 interface AuthScreenProps {
   initialMode?: 'login' | 'signup';
@@ -21,6 +22,7 @@ export function AuthScreen({ initialMode = 'signup', registeredUsers = [], onLog
   const [selectedCountry, setSelectedCountry] = useState<Country | null>(null);
   const [isCountryPickerOpen, setIsCountryPickerOpen] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+  const { showToast } = useToast();
 
   const handleSelectCountry = (country: Country) => {
     setSelectedCountry(country);
@@ -40,22 +42,29 @@ export function AuthScreen({ initialMode = 'signup', registeredUsers = [], onLog
     setFormError(null);
 
     if (!name.trim()) {
-      setFormError('Veuillez entrer votre nom ou pseudo.');
+      const msg = 'Veuillez entrer votre nom ou pseudo.';
+      setFormError(msg);
+      showToast({ title: 'Nom requis', message: msg, type: 'warning' });
       return;
     }
 
     if (isRestrictedAccountName(name)) {
       setFormError(RESTRICTED_NAME_ERROR);
+      showToast({ title: 'Nom refusé', message: RESTRICTED_NAME_ERROR, type: 'error' });
       return;
     }
 
     if (authMode === 'signup' && !selectedCountry) {
-      setFormError('Veuillez sélectionner votre pays.');
+      const msg = 'Veuillez sélectionner votre pays.';
+      setFormError(msg);
+      showToast({ title: 'Pays requis', message: msg, type: 'warning' });
       return;
     }
 
     if (!whatsapp.trim()) {
-      setFormError('Veuillez remplir votre numéro WhatsApp.');
+      const msg = 'Veuillez remplir votre numéro WhatsApp.';
+      setFormError(msg);
+      showToast({ title: 'Numéro requis', message: msg, type: 'warning' });
       return;
     }
 
@@ -65,11 +74,15 @@ export function AuthScreen({ initialMode = 'signup', registeredUsers = [], onLog
     if (authMode === 'signup' && selectedCountry) {
       const dialDigits = selectedCountry.dialCode.replace(/\s+/g, '');
       if (!cleanInputPhone.startsWith(dialDigits)) {
-        setFormError(`Le numéro WhatsApp ne correspond pas à l'indicatif de votre pays (${selectedCountry.name} : ${selectedCountry.dialCode}).`);
+        const msg = `Le numéro WhatsApp ne correspond pas à l'indicatif de votre pays (${selectedCountry.name} : ${selectedCountry.dialCode}).`;
+        setFormError(msg);
+        showToast({ title: 'Pays incompatible', message: msg, type: 'error' });
         return;
       }
       if (cleanInputPhone.replace('+', '').length < 8) {
-        setFormError('Le numéro de téléphone entré est trop court ou invalide.');
+        const msg = 'Le numéro de téléphone entré est trop court ou invalide.';
+        setFormError(msg);
+        showToast({ title: 'Numéro invalide', message: msg, type: 'error' });
         return;
       }
     }
@@ -77,12 +90,16 @@ export function AuthScreen({ initialMode = 'signup', registeredUsers = [], onLog
     // 2. Check if number is already registered
     const existingUser = registeredUsers.find(u => u.whatsapp.replace(/\s+/g, '').replace(/[^+\d]/g, '') === cleanInputPhone);
     if (authMode === 'signup' && existingUser) {
-      setFormError('Ce numéro WhatsApp est déjà utilisé par un autre compte. Veuillez vous connecter.');
+      const msg = 'Ce numéro WhatsApp est déjà utilisé par un autre compte. Veuillez vous connecter.';
+      setFormError(msg);
+      showToast({ title: 'Numéro déjà utilisé', message: msg, type: 'error' });
       return;
     }
 
     if (authMode === 'login' && registeredUsers.length > 0 && !existingUser && cleanInputPhone !== '+243000000000') {
-      setFormError('Aucun compte enregistré avec ce numéro. Veuillez vérifier ou vous inscrire.');
+      const msg = 'Aucun compte enregistré avec ce numéro. Veuillez vérifier ou vous inscrire.';
+      setFormError(msg);
+      showToast({ title: 'Compte introuvable', message: msg, type: 'error' });
       return;
     }
 

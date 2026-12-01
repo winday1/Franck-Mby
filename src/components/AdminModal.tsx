@@ -18,6 +18,9 @@ import {
   Phone,
   Globe,
   UserCheck,
+  Copy,
+  RefreshCw,
+  Database,
 } from 'lucide-react';
 import {
   Match,
@@ -27,6 +30,8 @@ import {
   VipPaymentRequest,
   RegisteredUserRecord,
 } from '../types';
+import { SUPABASE_SETUP_SQL, SupabaseSyncStatus, RemoteMutationResult } from '../db/remoteDb';
+import { useToast } from './ToastProvider';
 
 export interface DraftCouponMatch extends Omit<Match, 'id' | 'status'> {
   existingId?: string;
@@ -39,8 +44,10 @@ interface AdminModalProps {
   coupons: Coupon[];
   vipRequests: VipPaymentRequest[];
   registeredUsers: RegisteredUserRecord[];
-  onAddMatch: (match: Omit<Match, 'id' | 'status'>) => void;
-  onAddCoupon: (title: string, couponMatches: DraftCouponMatch[]) => void;
+  supabaseStatus?: SupabaseSyncStatus;
+  onRetrySync?: () => Promise<void>;
+  onAddMatch: (match: Omit<Match, 'id' | 'status'>) => Promise<RemoteMutationResult>;
+  onAddCoupon: (title: string, couponMatches: DraftCouponMatch[]) => Promise<RemoteMutationResult>;
   onUpdateMatchStatus: (matchId: string, status: 'pending' | 'won' | 'lost') => void;
   onToggleMatchLive: (matchId: string) => void;
   onUpdateMatchScore: (matchId: string, newScore: string) => void;
@@ -59,6 +66,8 @@ export function AdminModal({
   coupons,
   vipRequests,
   registeredUsers,
+  supabaseStatus = 'connected',
+  onRetrySync,
   onAddMatch,
   onAddCoupon,
   onUpdateMatchStatus,
@@ -75,6 +84,10 @@ export function AdminModal({
   const [publishType, setPublishType] = useState<'simple' | 'coupon'>('simple');
   const [zoomedPhoto, setZoomedPhoto] = useState<string | null>(null);
   const [userSearch, setUserSearch] = useState('');
+  const [sqlCopied, setSqlCopied] = useState(false);
+  const [isSyncingNow, setIsSyncingNow] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const { showToast } = useToast();
 
   const getLocalTodayDate = () => {
     const now = new Date();
@@ -143,12 +156,20 @@ export function AdminModal({
 
   const handleAddToCouponDraft = () => {
     if (!team1.trim() || !team2.trim()) {
-      setFormError('Veuillez renseigner les deux équipes avant d’ajouter le match au combiné.');
+      const msg = 'Veuillez renseigner les deux équipes avant d’ajouter le match au combiné.';
+      setFormError(msg);
+      showToast({ title: 'Équipes manquantes', message: msg, type: 'warning' });
       return;
     }
     setFormError(null);
     const payload = buildCurrentMatchPayload();
     setCouponDraftMatches((prev) => [...prev, { ...payload, isCarousel: false }]);
+    showToast({
+      title: 'Match ajouté au combiné',
+      message: `${payload.team1} vs ${payload.team2}`,
+      type: 'success',
+      duration: 2400,
+    });
     resetMatchInputs();
   };
 
@@ -203,32 +224,59 @@ export function AdminModal({
           .toFixed(2)
       : '0.00';
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSubmitting) return;
     setFormError(null);
 
     if (publishType === 'simple') {
       if (!team1.trim() || !team2.trim()) {
-        setFormError('Veuillez renseigner les deux équipes.');
+        const msg = 'Veuillez renseigner les deux équipes.';
+        setFormError(msg);
+        showToast({ title: 'Équipes manquantes', message: msg, type: 'warning' });
         return;
       }
       const payload = buildCurrentMatchPayload();
-      onAddMatch(payload);
-      resetMatchInputs();
-      onClose();
+      setIsSubmitting(true);
+      try {
+        const res = await onAddMatch(payload);
+        if (!res.ok) {
+          const msg = res.error || "Erreur lors de l'envoi vers Supabase.";
+          setFormError(msg);
+          showToast({ title: 'Publication refusée', message: msg, type: 'error' });
+          return;
+        }
+        resetMatchInputs();
+        onClose();
+      } finally {
+        setIsSubmitting(false);
+      }
     } else {
-      let finalMatches = [...couponDraftMatches];
+      const finalMatches = [...couponDraftMatches];
       if (team1.trim() && team2.trim()) {
         finalMatches.push({ ...buildCurrentMatchPayload(), isCarousel: false });
       }
       if (finalMatches.length === 0) {
-        setFormError('Ajoutez au moins un match pour publier ce pari combiné.');
+        const msg = 'Ajoutez au moins un match pour publier ce pari combiné.';
+        setFormError(msg);
+        showToast({ title: 'Combiné vide', message: msg, type: 'warning' });
         return;
       }
-      onAddCoupon(couponTitle.trim() || 'Coupon Combiné WinDay', finalMatches);
-      setCouponDraftMatches([]);
-      resetMatchInputs();
-      onClose();
+      setIsSubmitting(true);
+      try {
+        const res = await onAddCoupon(couponTitle.trim() || 'Coupon Combiné WinDay', finalMatches);
+        if (!res.ok) {
+          const msg = res.error || "Erreur lors de l'envoi vers Supabase.";
+          setFormError(msg);
+          showToast({ title: 'Publication refusée', message: msg, type: 'error' });
+          return;
+        }
+        setCouponDraftMatches([]);
+        resetMatchInputs();
+        onClose();
+      } finally {
+        setIsSubmitting(false);
+      }
     }
   };
 
@@ -309,6 +357,68 @@ export function AdminModal({
 
         {/* Content */}
         <div className="flex-1 overflow-y-auto p-4 space-y-4">
+          {(supabaseStatus === 'missing_table' || supabaseStatus === 'error') && (
+            <div className="bg-amber-500/10 border border-amber-500/40 rounded-2xl p-3 space-y-2">
+              <div className="flex items-start space-x-2">
+                <Database size={16} className="text-amber-400 flex-shrink-0 mt-0.5" />
+                <div className="text-[11px] text-zinc-200 space-y-1">
+                  <p className="font-bold text-amber-300">
+                    {supabaseStatus === 'missing_table'
+                      ? 'Table Supabase winday_data introuvable'
+                      : 'Connexion Supabase interrompue'}
+                  </p>
+                  <p className="text-zinc-300 leading-relaxed">
+                    Toutes les données passent uniquement par votre Supabase. Exécutez ce script
+                    dans <span className="font-bold text-white">Supabase → SQL Editor</span> puis
+                    cliquez sur Vérifier :
+                  </p>
+                </div>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    void navigator.clipboard?.writeText(SUPABASE_SETUP_SQL);
+                    setSqlCopied(true);
+                    showToast({
+                      title: 'Script SQL copié !',
+                      message: 'Collez-le dans Supabase → SQL Editor.',
+                      type: 'success',
+                    });
+                    setTimeout(() => setSqlCopied(false), 2500);
+                  }}
+                  className="px-3 py-1.5 rounded-xl bg-amber-500 text-black text-[11px] font-bold flex items-center space-x-1.5 hover:opacity-95"
+                >
+                  {sqlCopied ? <Check size={13} /> : <Copy size={13} />}
+                  <span>{sqlCopied ? 'Script SQL copié !' : 'Copier le script SQL Supabase'}</span>
+                </button>
+                {onRetrySync && (
+                  <button
+                    type="button"
+                    disabled={isSyncingNow}
+                    onClick={async () => {
+                      setIsSyncingNow(true);
+                      try {
+                        await onRetrySync();
+                        showToast({
+                          title: 'Synchronisation vérifiée',
+                          type: 'info',
+                          duration: 2500,
+                        });
+                      } finally {
+                        setIsSyncingNow(false);
+                      }
+                    }}
+                    className="px-3 py-1.5 rounded-xl bg-zinc-800 border border-zinc-700 text-white text-[11px] font-bold flex items-center space-x-1.5 hover:border-amber-400 disabled:opacity-50"
+                  >
+                    <RefreshCw size={12} className={isSyncingNow ? 'animate-spin' : ''} />
+                    <span>Vérifier Supabase</span>
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+
           {activeTab === 'add' && (
             <form onSubmit={handleSubmit} className="space-y-4">
               {/* Type de publication */}
@@ -697,11 +807,14 @@ export function AdminModal({
 
               <button
                 type="submit"
-                className="w-full py-3 bg-gradient-to-r from-[#FF2D00] to-[#FF7A00] text-white text-xs font-bold rounded-xl shadow-lg shadow-[#FF2D00]/30 hover:opacity-95 transition-all flex items-center justify-center space-x-2"
+                disabled={isSubmitting}
+                className="w-full py-3 bg-gradient-to-r from-[#FF2D00] to-[#FF7A00] text-white text-xs font-bold rounded-xl shadow-lg shadow-[#FF2D00]/30 hover:opacity-95 disabled:opacity-60 transition-all flex items-center justify-center space-x-2"
               >
                 <Plus size={16} />
                 <span>
-                  {publishType === 'simple'
+                  {isSubmitting
+                    ? 'Envoi vers Supabase...'
+                    : publishType === 'simple'
                     ? 'Publier le Pronostic & Notifier'
                     : `Publier le Combiné (${
                         couponDraftMatches.length + (team1.trim() && team2.trim() ? 1 : 0)

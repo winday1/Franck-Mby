@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
-import { ArrowLeft, CheckCircle2, ShieldCheck, RefreshCw } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { ArrowLeft, ShieldCheck, RefreshCw } from 'lucide-react';
 import { motion } from 'motion/react';
+import { useToast } from './ToastProvider';
 
 interface OtpVerificationModalProps {
   isOpen: boolean;
@@ -22,22 +23,95 @@ export function OtpVerificationModal({
   const [isVerifying, setIsVerifying] = useState(false);
   // Generate a strictly random 4-digit code each time (never 1234 or a fixed example)
   const [sentCode] = useState(() => Math.floor(1000 + Math.random() * 9000).toString());
+  const { showToast } = useToast();
+
+  useEffect(() => {
+    if (isOpen) {
+      setCode(['', '', '', '']);
+      setError(null);
+      setIsVerifying(false);
+    }
+  }, [isOpen]);
 
   if (!isOpen) return null;
 
-  const handleChange = (index: number, value: string) => {
-    if (value.length > 1) value = value.slice(-1);
-    if (!/^\d*$/.test(value)) return;
+  const verifyEnteredCode = (entered: string) => {
+    if (isVerifying || entered.length < 4) return;
+    setIsVerifying(true);
+    setTimeout(() => {
+      setIsVerifying(false);
+      // Strictly require the exact dynamically generated code
+      if (entered === sentCode) {
+        showToast({
+          title: 'Numéro vérifié !',
+          message: 'Votre compte WinDay est validé.',
+          type: 'success',
+        });
+        onVerified();
+      } else {
+        const msg = 'Code de vérification incorrect. Veuillez vérifier le message reçu.';
+        setError(msg);
+        setCode(['', '', '', '']);
+        showToast({ title: 'Code incorrect', message: msg, type: 'error' });
+        setTimeout(() => {
+          document.getElementById('otp-input-0')?.focus();
+        }, 20);
+      }
+    }, 350);
+  };
+
+  const applyDigits = (startIndex: number, rawDigits: string, isPaste = false) => {
+    if (isVerifying) return;
+    const digitsOnly = rawDigits.replace(/\D/g, '');
+    if (!digitsOnly) {
+      if (rawDigits === '') {
+        const newCode = [...code];
+        newCode[startIndex] = '';
+        setCode(newCode);
+        setError(null);
+      }
+      return;
+    }
 
     const newCode = [...code];
-    newCode[index] = value;
+    let lastFilled = startIndex;
+
+    if (isPaste || digitsOnly.length >= 3) {
+      for (let offset = 0; offset < digitsOnly.length && startIndex + offset < 4; offset++) {
+        newCode[startIndex + offset] = digitsOnly[offset];
+        lastFilled = startIndex + offset;
+      }
+    } else {
+      const current = code[startIndex];
+      const nextDigit =
+        digitsOnly.length === 2 && current
+          ? digitsOnly.startsWith(current)
+            ? digitsOnly.slice(1)
+            : digitsOnly.slice(0, 1)
+          : digitsOnly.slice(-1);
+      newCode[startIndex] = nextDigit;
+      lastFilled = startIndex;
+    }
+
     setCode(newCode);
     setError(null);
 
-    // Auto-focus next input
-    if (value && index < 3) {
-      const nextInput = document.getElementById(`otp-input-${index + 1}`);
-      nextInput?.focus();
+    if (newCode.every((d) => d.length === 1)) {
+      verifyEnteredCode(newCode.join(''));
+    } else if (lastFilled < 3) {
+      document.getElementById(`otp-input-${lastFilled + 1}`)?.focus();
+    }
+  };
+
+  const handleChange = (index: number, value: string) => {
+    applyDigits(index, value, false);
+  };
+
+  const handlePaste = (index: number, e: React.ClipboardEvent<HTMLInputElement>) => {
+    e.preventDefault();
+    const pasted = e.clipboardData.getData('text');
+    if (pasted) {
+      applyDigits(index, pasted, true);
     }
   };
 
@@ -46,26 +120,6 @@ export function OtpVerificationModal({
       const prevInput = document.getElementById(`otp-input-${index - 1}`);
       prevInput?.focus();
     }
-  };
-
-  const handleVerify = (e: React.FormEvent) => {
-    e.preventDefault();
-    const entered = code.join('');
-    if (entered.length < 4) {
-      setError('Veuillez entrer les 4 chiffres du code de vérification.');
-      return;
-    }
-
-    setIsVerifying(true);
-    setTimeout(() => {
-      setIsVerifying(false);
-      // Strictly require the exact dynamically generated code
-      if (entered === sentCode) {
-        onVerified();
-      } else {
-        setError('Code de vérification incorrect. Veuillez vérifier le message reçu.');
-      }
-    }, 600);
   };
 
   const whatsappLink = `https://wa.me/?text=${encodeURIComponent(
@@ -118,44 +172,45 @@ export function OtpVerificationModal({
           </a>
         </div>
 
-        <form onSubmit={handleVerify} className="space-y-4">
+        <div className="space-y-4">
           <div className="flex justify-center space-x-3">
             {code.map((digit, index) => (
               <input
                 key={index}
                 id={`otp-input-${index}`}
                 type="text"
-                maxLength={1}
+                inputMode="numeric"
+                pattern="[0-9]*"
+                autoComplete={index === 0 ? 'one-time-code' : 'off'}
+                maxLength={4}
+                disabled={isVerifying}
                 value={digit}
                 onChange={(e) => handleChange(index, e.target.value)}
+                onPaste={(e) => handlePaste(index, e)}
                 onKeyDown={(e) => handleKeyDown(index, e)}
-                className="w-12 h-14 bg-zinc-900 border border-zinc-700 focus:border-[#FF2D00] text-white text-xl font-black rounded-2xl text-center outline-none tabular-nums"
+                className="w-12 h-14 bg-zinc-900 border border-zinc-700 focus:border-[#FF2D00] text-white text-xl font-black rounded-2xl text-center outline-none tabular-nums disabled:opacity-60"
                 autoFocus={index === 0}
               />
             ))}
           </div>
+
+          {isVerifying ? (
+            <div className="flex items-center justify-center space-x-2 text-xs text-[#FF7A00] font-semibold py-1">
+              <RefreshCw size={14} className="animate-spin" />
+              <span>Validation automatique...</span>
+            </div>
+          ) : (
+            <p className="text-[11px] text-[#A0A0A0]">
+              Validation automatique dès le dernier chiffre saisi
+            </p>
+          )}
 
           {error && (
             <p className="text-xs text-[#FF2D00] bg-[#FF2D00]/10 border border-[#FF2D00]/30 rounded-xl px-3 py-2 font-medium">
               {error}
             </p>
           )}
-
-          <button
-            type="submit"
-            disabled={isVerifying}
-            className="w-full py-3.5 bg-gradient-to-r from-[#FF2D00] to-[#FF7A00] text-white text-xs font-bold rounded-xl shadow-lg shadow-[#FF2D00]/40 hover:opacity-95 transition-all flex items-center justify-center space-x-2 uppercase tracking-wider"
-          >
-            {isVerifying ? (
-              <RefreshCw size={16} className="animate-spin" />
-            ) : (
-              <>
-                <CheckCircle2 size={16} />
-                <span>Valider le code</span>
-              </>
-            )}
-          </button>
-        </form>
+        </div>
       </motion.div>
     </div>
   );

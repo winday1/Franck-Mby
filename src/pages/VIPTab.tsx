@@ -20,6 +20,7 @@ import {
 import { UserProfile, VipPaymentRequest } from '../types';
 import { copyToClipboard } from '../utils/couponLink';
 import { VIP_CHANNEL_URL, compressScreenshot } from '../utils/vipChannel';
+import { useToast } from '../components/ToastProvider';
 
 interface VIPTabProps {
   user: UserProfile;
@@ -81,6 +82,7 @@ export function VIPTab({
   const [showMerchantNumber, setShowMerchantNumber] = useState(false);
   const [copiedNumber, setCopiedNumber] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const { showToast } = useToast();
   const [loading, setLoading] = useState(false);
 
   if (isDemo) {
@@ -152,6 +154,12 @@ export function VIPTab({
     if (!activeProvider.rawNumber) return;
     await copyToClipboard(activeProvider.rawNumber);
     setCopiedNumber(true);
+    showToast({
+      title: `Numéro ${paymentMethod} copié !`,
+      message: activeProvider.rawNumber,
+      type: 'success',
+      duration: 2800,
+    });
     setTimeout(() => setCopiedNumber(false), 2000);
   };
 
@@ -165,8 +173,16 @@ export function VIPTab({
         Array.from(files).slice(0, 4).map((file) => compressScreenshot(file))
       );
       setScreenshots((prev) => [...prev, ...compressedList].slice(0, 4));
+      showToast({
+        title: 'Capture ajoutée !',
+        message: `${compressedList.length} preuve(s) prête(s) à être envoyée(s).`,
+        type: 'success',
+        duration: 2600,
+      });
     } catch {
-      setErrorMsg("Impossible d'importer cette image. Veuillez réessayer.");
+      const msg = "Impossible d'importer cette image. Veuillez réessayer.";
+      setErrorMsg(msg);
+      showToast({ title: 'Erreur image', message: msg, type: 'error' });
     } finally {
       setIsProcessingImages(false);
       e.target.value = '';
@@ -196,17 +212,23 @@ export function VIPTab({
     setErrorMsg(null);
 
     if (!phone.trim()) {
-      setErrorMsg('Veuillez entrer votre numéro Mobile Money congolais (+243).');
+      const msg = 'Veuillez entrer votre numéro Mobile Money congolais (+243).';
+      setErrorMsg(msg);
+      showToast({ title: 'Numéro requis', message: msg, type: 'warning' });
       return;
     }
 
     if (!isCongolesePhone(phone)) {
-      setErrorMsg('Service réservé uniquement aux numéros congolais (RDC +243).');
+      const msg = 'Service réservé uniquement aux numéros congolais (RDC +243).';
+      setErrorMsg(msg);
+      showToast({ title: 'Numéro invalide', message: msg, type: 'error' });
       return;
     }
 
     if (screenshots.length === 0) {
-      setErrorMsg("Veuillez ajouter au moins une capture d'écran de votre paiement avant d'envoyer.");
+      const msg = "Veuillez ajouter au moins une capture d'écran de votre paiement avant d'envoyer.";
+      setErrorMsg(msg);
+      showToast({ title: 'Capture requise', message: msg, type: 'warning' });
       return;
     }
 
