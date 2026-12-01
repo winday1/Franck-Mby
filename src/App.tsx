@@ -980,21 +980,28 @@ export default function App() {
   const visibleMatches = matches;
   const visibleCoupons = coupons;
 
+  const showTopHeader = !['scores', 'coupons', 'vip'].includes(currentTab);
+
   return (
     <div className="h-[100dvh] w-full bg-[#0A0A0A] text-white font-sans relative selection:bg-[#FF2D00] selection:text-white overflow-hidden flex flex-col">
-      {/* Top Header */}
+      {/* Top Header (hidden on Scores, Coupons, VIP) */}
       <Header
         unreadCount={unreadCount}
         onOpenNotifications={() => setIsNotificationsOpen(true)}
         onTriggerAdminAccess={() => setIsAdminLoginOpen(true)}
         user={effectiveUser}
         onLogout={handleLogout}
+        visible={showTopHeader}
       />
 
       {/* Main Swipeable Tab Content */}
       <main
-        className="flex-1 w-full overflow-hidden relative"
-        style={{ paddingTop: 'calc(max(env(safe-area-inset-top, 0px), 3px) + 58px)' }}
+        className="flex-1 w-full overflow-hidden relative transition-[padding] duration-250 ease-out"
+        style={{
+          paddingTop: showTopHeader
+            ? 'calc(max(env(safe-area-inset-top, 0px), 3px) + 58px)'
+            : 'max(env(safe-area-inset-top, 0px), 6px)',
+        }}
       >
         <SwipeableTabs
           tabs={BOTTOM_TABS}

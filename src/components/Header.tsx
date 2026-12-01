@@ -9,9 +9,17 @@ interface HeaderProps {
   onTriggerAdminAccess: () => void;
   user: UserProfile;
   onLogout: () => void;
+  visible?: boolean;
 }
 
-export function Header({ unreadCount, onOpenNotifications, onTriggerAdminAccess, user, onLogout }: HeaderProps) {
+export function Header({
+  unreadCount,
+  onOpenNotifications,
+  onTriggerAdminAccess,
+  user,
+  onLogout,
+  visible = true,
+}: HeaderProps) {
   const [logoClicks, setLogoClicks] = useState(0);
 
   const handleLogoClick = () => {
@@ -26,7 +34,18 @@ export function Header({ unreadCount, onOpenNotifications, onTriggerAdminAccess,
   const isDemo = user.name === 'Utilisateur Démo';
 
   return (
-    <header className="fixed top-0 left-0 right-0 w-full bg-[#0A0A0A]/95 backdrop-blur-md border-b border-zinc-800/80 z-40">
+    <motion.header
+      initial={false}
+      animate={{
+        y: visible ? 0 : '-105%',
+        opacity: visible ? 1 : 0,
+      }}
+      transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
+      aria-hidden={!visible}
+      className={`fixed top-0 left-0 right-0 w-full bg-[#0A0A0A]/95 backdrop-blur-md border-b border-zinc-800/80 z-40 ${
+        visible ? 'pointer-events-auto' : 'pointer-events-none'
+      }`}
+    >
       <div
         className="w-full bg-gradient-to-r from-[#FF2D00] to-[#FF7A00]"
         style={{ height: 'max(env(safe-area-inset-top, 0px), 3px)' }}
@@ -105,6 +124,6 @@ export function Header({ unreadCount, onOpenNotifications, onTriggerAdminAccess,
         </button>
       </div>
       </div>
-    </header>
+    </motion.header>
   );
 }
