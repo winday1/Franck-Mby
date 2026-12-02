@@ -1,24 +1,13 @@
 // Zero-Lag Stadium Audio Engine:
 // - Soft, reduced-volume stadium crowd ambiance on an imperceptible 14s equal-power crossfade loop
+// - Subtle distant wordless crowd reactions deep in the background
 // - Realistic acoustic referee pea-whistles (trill FM/AM + air jet + stadium slapback)
 // - Realistic layered supporter hand-claps (micro-staggered palm transients + stadium echo)
-// - Realistic English live football commentator voice via Web Speech API (best natural en-GB/en-US voice)
 
-const TARGET_VOLUME = 0.22; // Reduced overall crowd & stadium mix volume
+const TARGET_VOLUME = 0.22; // Balanced soft stadium mix volume
 const LOOP_DURATION_SEC = 14.0;
 const CROSSFADE_SEC = 3.0;
 const RENDER_SAMPLE_RATE = 24000;
-
-const COMMENTARY_LINES = [
-  'What a brilliant ball through the midfield! Space opens up right down the flank!',
-  'Great challenge right on the edge of the box, and the crowd is on its feet!',
-  'He has got pace to burn here, looking for support inside the penalty area!',
-  'Oh, what a save by the goalkeeper! Fingertips right onto the crossbar!',
-  'The referee blows for a free kick in a very dangerous position now!',
-  'Quick one-two on the counterattack, this stadium is electric tonight!',
-  'Superb first touch under pressure, driving forward toward the goal!',
-  'Corner kick coming up here, big moment in the match!',
-];
 
 class StadiumAudioEngine {
   private ctx: AudioContext | null = null;
@@ -27,12 +16,6 @@ class StadiumAudioEngine {
   private cachedLoopBuffer: AudioBuffer | null = null;
   private renderPromise: Promise<AudioBuffer | null> | null = null;
   private isPausedByVisibility = false;
-
-  // English commentator state
-  private commentaryTimer: ReturnType<typeof setInterval> | null = null;
-  private commentaryLineIndex = 0;
-  private speechUnlocked = false;
-  private cachedVoice: SpeechSynthesisVoice | null = null;
 
   private createCrowdNoiseChannel(
     length: number,
@@ -455,136 +438,15 @@ class StadiumAudioEngine {
     return this.renderPromise;
   }
 
-  private resolveBestEnglishVoice(): SpeechSynthesisVoice | null {
-    if (this.cachedVoice) return this.cachedVoice;
-    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return null;
-
-    const voices = window.speechSynthesis.getVoices();
-    if (!voices || voices.length === 0) return null;
-
-    const preferredPatterns = [
-      /google uk english male/i,
-      /daniel/i,
-      /arthur/i,
-      /oliver/i,
-      /microsoft ryan/i,
-      /microsoft george/i,
-      /google us english/i,
-      /en[-_]gb/i,
-      /en[-_]us/i,
-    ];
-
-    for (const pattern of preferredPatterns) {
-      const found = voices.find(
-        (v) => pattern.test(v.name) || (v.lang && pattern.test(v.lang))
-      );
-      if (found) {
-        this.cachedVoice = found;
-        return found;
-      }
-    }
-
-    const anyEnglish = voices.find((v) => v.lang && v.lang.toLowerCase().startsWith('en'));
-    if (anyEnglish) {
-      this.cachedVoice = anyEnglish;
-      return anyEnglish;
-    }
-
-    return null;
-  }
-
-  private speakCommentaryLine(isInitialPrime = false): void {
-    if (
-      this.isPausedByVisibility ||
-      typeof window === 'undefined' ||
-      !('speechSynthesis' in window)
-    ) {
-      return;
-    }
-
-    try {
-      const synth = window.speechSynthesis;
-      if (!isInitialPrime && (synth.speaking || synth.pending)) {
-        return;
-      }
-      if (isInitialPrime) {
-        synth.cancel();
-      }
-
-      const line = isInitialPrime
-        ? 'Live from the stadium tonight, incredible atmosphere as play gets underway!'
-        : COMMENTARY_LINES[this.commentaryLineIndex % COMMENTARY_LINES.length];
-
-      if (!isInitialPrime) {
-        this.commentaryLineIndex = (this.commentaryLineIndex + 1) % COMMENTARY_LINES.length;
-      }
-
-      const utterance = new SpeechSynthesisUtterance(line);
-      const voice = this.resolveBestEnglishVoice();
-      if (voice) {
-        utterance.voice = voice;
-        utterance.lang = voice.lang || 'en-GB';
-      } else {
-        utterance.lang = 'en-GB';
-      }
-      utterance.rate = 1.12;
-      utterance.pitch = 0.98;
-      utterance.volume = 0.88;
-
-      synth.speak(utterance);
-      this.speechUnlocked = true;
-    } catch {
-      // Ignore speech synthesis errors on restricted devices
-    }
-  }
-
-  private startCommentaryLoop(): void {
-    if (this.commentaryTimer || typeof window === 'undefined') return;
-
-    if ('speechSynthesis' in window) {
-      window.speechSynthesis.onvoiceschanged = () => {
-        this.cachedVoice = null;
-        this.resolveBestEnglishVoice();
-      };
-    }
-
-    this.commentaryTimer = setInterval(() => {
-      if (!this.isPausedByVisibility && this.speechUnlocked) {
-        this.speakCommentaryLine(false);
-      }
-    }, 11500);
-  }
-
-  private stopCommentaryLoop(): void {
-    if (this.commentaryTimer) {
-      clearInterval(this.commentaryTimer);
-      this.commentaryTimer = null;
-    }
-    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-      try {
-        window.speechSynthesis.cancel();
-      } catch {
-        // Ignore
-      }
-    }
-  }
-
   public prewarm(): void {
     if (typeof window === 'undefined') return;
     if (!this.cachedLoopBuffer && !this.renderPromise) {
       void this.buildSeamlessStadiumBuffer();
     }
-    if ('speechSynthesis' in window) {
-      this.resolveBestEnglishVoice();
-    }
   }
 
-  public async unlockAndPlay(fromUserGesture = false): Promise<boolean> {
+  public async unlockAndPlay(_fromUserGesture = false): Promise<boolean> {
     if (this.isPausedByVisibility || typeof window === 'undefined') return false;
-
-    if (fromUserGesture && !this.speechUnlocked) {
-      this.speakCommentaryLine(true);
-    }
 
     const AudioCtx =
       window.AudioContext ||
@@ -625,8 +487,6 @@ class StadiumAudioEngine {
       this.masterGain.gain.cancelScheduledValues(now);
       this.masterGain.gain.setValueAtTime(this.masterGain.gain.value, now);
       this.masterGain.gain.linearRampToValueAtTime(TARGET_VOLUME, now + 0.7);
-
-      this.startCommentaryLoop();
       return true;
     } catch {
       return false;
@@ -635,7 +495,6 @@ class StadiumAudioEngine {
 
   public pauseForVisibility(): void {
     this.isPausedByVisibility = true;
-    this.stopCommentaryLoop();
     if (this.ctx && this.masterGain) {
       const now = this.ctx.currentTime;
       this.masterGain.gain.cancelScheduledValues(now);
