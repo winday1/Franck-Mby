@@ -77,6 +77,8 @@ interface AdminModalProps {
   liveFeed?: LiveFeedMatch[];
   supabaseStatus?: SupabaseSyncStatus;
   onRetrySync?: () => Promise<void>;
+  isAutoSyncing?: boolean;
+  onTriggerAutoSync?: () => Promise<{ addedCount: number; updatedCount: number }>;
   onAddMatch: (match: Omit<Match, 'id' | 'status'>) => Promise<RemoteMutationResult>;
   onAddCoupon: (
     title: string,
@@ -104,6 +106,8 @@ export function AdminModal({
   liveFeed,
   supabaseStatus = 'connected',
   onRetrySync,
+  isAutoSyncing = false,
+  onTriggerAutoSync,
   onAddMatch,
   onAddCoupon,
   onUpdateMatchStatus,
@@ -1301,6 +1305,28 @@ export function AdminModal({
 
           {activeTab === 'manage' && (
             <div className="space-y-3">
+              <div className="bg-zinc-900/90 border border-[#FF7A00]/35 rounded-2xl p-3 flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="text-[11px] font-bold text-white">
+                    Publication Automatique · BeSoccer
+                  </p>
+                  <p className="text-[10px] text-zinc-400">
+                    {matches.filter((m) => m.isAuto || m.id.startsWith('auto_')).length} match(s) auto-analysés (aujourd’hui & jours à venir)
+                  </p>
+                </div>
+                {onTriggerAutoSync && (
+                  <button
+                    type="button"
+                    disabled={isAutoSyncing}
+                    onClick={() => void onTriggerAutoSync()}
+                    className="px-3 py-1.5 rounded-xl bg-gradient-to-r from-[#FF2D00] to-[#FF7A00] text-white text-[11px] font-bold flex items-center space-x-1.5 flex-shrink-0 disabled:opacity-60 shadow"
+                  >
+                    <RefreshCw size={12} className={isAutoSyncing ? 'animate-spin' : ''} />
+                    <span>{isAutoSyncing ? 'Analyse...' : 'Synchroniser'}</span>
+                  </button>
+                )}
+              </div>
+
               {matches.length === 0 ? (
                 <p className="text-center text-xs text-[#A0A0A0] py-8">Aucun match publié pour le moment.</p>
               ) : (
@@ -1311,6 +1337,11 @@ export function AdminModal({
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
                         <div className="flex items-center flex-wrap gap-1.5">
+                          {(m.isAuto || m.id.startsWith('auto_')) && (
+                            <span className="text-[10px] bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 font-bold px-1.5 py-0.5 rounded uppercase">
+                              Auto
+                            </span>
+                          )}
                           <span className="text-[10px] bg-zinc-800 text-[#FF7A00] font-bold px-1.5 py-0.5 rounded">
                             {formatSportWithEmoji(m.sport)} · {m.league}
                           </span>

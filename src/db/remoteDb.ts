@@ -8,7 +8,7 @@ import {
   VipPaymentRequest,
 } from '../types';
 
-export type StoreKind = 'matches' | 'coupons' | 'notifications' | 'vipRequests' | 'users';
+export type StoreKind = 'matches' | 'coupons' | 'notifications' | 'vipRequests' | 'users' | 'settings';
 export type SupabaseSyncStatus = 'checking' | 'connected' | 'missing_table' | 'error';
 
 export interface RemoteDbSnapshot {
@@ -17,6 +17,7 @@ export interface RemoteDbSnapshot {
   notifications: AppNotification[];
   vipRequests: VipPaymentRequest[];
   users: RegisteredUserRecord[];
+  deletedAutoIds: string[];
 }
 
 export interface RemoteMutationResult {
@@ -67,6 +68,7 @@ const EMPTY_SNAPSHOT: RemoteDbSnapshot = {
   notifications: [],
   vipRequests: [],
   users: [],
+  deletedAutoIds: [],
 };
 
 let currentSupabaseStatus: SupabaseSyncStatus = 'checking';
@@ -234,6 +236,7 @@ export const remoteDb = {
       vipRequests: [],
       users: [],
     };
+    let deletedAutoIds: string[] = [];
 
     for (const row of rows) {
       if (!row.payload || typeof row.payload !== 'object') continue;
@@ -263,6 +266,13 @@ export const remoteDb = {
             createdAt,
           });
           break;
+        case 'settings':
+          if (row.id === 'auto_deleted_ids' && Array.isArray((row.payload as { ids?: unknown }).ids)) {
+            deletedAutoIds = ((row.payload as { ids: unknown[] }).ids).filter(
+              (v): v is string => typeof v === 'string'
+            );
+          }
+          break;
       }
     }
 
@@ -275,12 +285,40 @@ export const remoteDb = {
         notifications: sortSnapshotItems(buckets.notifications),
         vipRequests: sortSnapshotItems(buckets.vipRequests),
         users: sortSnapshotItems(buckets.users),
+        deletedAutoIds,
       },
     };
   },
 
   async saveMatch(match: Match): Promise<RemoteMutationResult> {
     return upsertRow('matches', match.id, match);
+  },
+
+  async saveMatchesBatch(matches: Match[]): Promise<RemoteMutationResult> {
+    if (matches.length === 0) return { ok: true };
+    const rows = matches.map((m) => ({
+      id: m.id,
+      kind: 'matches' as StoreKind,
+      payload: m as unknown as Record<string, unknown>,
+      created_at: extractCreatedAt(m.id),
+    }));
+
+    const { error } = await supabase.from('winday_data').upsert(rows, { onConflict: 'id' });
+    if (error) {
+      const missing = isMissingTableError(error);
+      setSupabaseStatus(missing ? 'missing_table' : 'error');
+      const errMsg = formatSupabaseError(error);
+      console.error('Supabase batch matches upsert error:', error);
+      return { ok: false, error: errMsg };
+    }
+
+    setSupabaseStatus('connected');
+    return { ok: true };
+  },
+
+  async saveDeletedAutoIds(ids: string[]): Promise<RemoteMutationResult> {
+    const unique = Array.from(new Set(ids)).slice(-300);
+    return upsertRow('settings', 'auto_deleted_ids', { ids: unique });
   },
 
   async deleteMatch(matchId: string): Promise<RemoteMutationResult> {

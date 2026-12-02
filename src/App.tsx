@@ -28,6 +28,11 @@ import {
   parseMatchTargetMs,
   useLiveMatchFeed,
 } from './utils/liveMatchSync';
+import {
+  fetchAndComputeAutoMatchUpdates,
+  loadLocalDeletedAutoIds,
+  saveLocalDeletedAutoIds,
+} from './utils/autoMatchPublisher';
 import { SplashScreen } from './components/SplashScreen';
 import { AuthScreen } from './components/AuthScreen';
 import { Header } from './components/Header';
@@ -118,9 +123,19 @@ export default function App() {
   const wonBannerTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const { showToast } = useToast();
   const userRef = useRef(user);
+  const matchesRef = useRef<Match[]>(matches);
+  const deletedAutoIdsRef = useRef<string[]>(loadLocalDeletedAutoIds());
+  const hasHydratedRemoteRef = useRef(false);
+  const autoSyncInFlightRef = useRef(false);
+  const lastAutoSyncAtRef = useRef(0);
+  const [isAutoSyncing, setIsAutoSyncing] = useState(false);
+
   useEffect(() => {
     userRef.current = user;
   }, [user]);
+  useEffect(() => {
+    matchesRef.current = matches;
+  }, [matches]);
 
   const launchWonCelebration = useCallback(() => {
     triggerHapticFeedback(100);
@@ -230,7 +245,15 @@ export default function App() {
       notifications: AppNotification[];
       vipRequests: VipPaymentRequest[];
       users: RegisteredUserRecord[];
+      deletedAutoIds?: string[];
     }) => {
+      if (snapshot.deletedAutoIds && snapshot.deletedAutoIds.length > 0) {
+        const mergedDeleted = Array.from(
+          new Set([...deletedAutoIdsRef.current, ...snapshot.deletedAutoIds])
+        );
+        deletedAutoIdsRef.current = mergedDeleted;
+        saveLocalDeletedAutoIds(mergedDeleted);
+      }
       if (seenNotificationIdsRef.current === null) {
         seenNotificationIdsRef.current = new Set(snapshot.notifications.map((n) => n.id));
       } else {
@@ -280,7 +303,12 @@ export default function App() {
         }
       }
 
-      setMatches(snapshot.matches);
+      const rawMatches = snapshot.matches;
+      const manualMatches = rawMatches.filter((m) => !m.isAuto && !m.id.startsWith('auto_'));
+      const autoMatches = rawMatches
+        .filter((m) => m.isAuto || m.id.startsWith('auto_'))
+        .sort((a, b) => `${a.date} ${a.time}`.localeCompare(`${b.date} ${b.time}`));
+      setMatches([...manualMatches, ...autoMatches]);
       setCoupons(snapshot.coupons);
       setNotifications(snapshot.notifications);
       setVipRequests(snapshot.vipRequests);
@@ -363,7 +391,83 @@ export default function App() {
     return result;
   }, [applyRemoteSnapshot]);
 
-  // Hydrate all app data directly from Supabase + real-time subscription and polling
+  const runAutoMatchSync = useCallback(
+    async (manualTrigger = false): Promise<{ addedCount: number; updatedCount: number }> => {
+      const now = Date.now();
+      if (autoSyncInFlightRef.current) {
+        return { addedCount: 0, updatedCount: 0 };
+      }
+      if (!manualTrigger && now - lastAutoSyncAtRef.current < 90_000) {
+        return { addedCount: 0, updatedCount: 0 };
+      }
+
+      autoSyncInFlightRef.current = true;
+      if (manualTrigger) setIsAutoSyncing(true);
+
+      try {
+        const diff = await fetchAndComputeAutoMatchUpdates(
+          matchesRef.current,
+          deletedAutoIdsRef.current
+        );
+        lastAutoSyncAtRef.current = Date.now();
+
+        if (diff.toUpsert.length > 0) {
+          markMutated();
+          const upsertMap = new Map(diff.toUpsert.map((m) => [m.id, m]));
+          setMatches((prev) => {
+            const updatedExisting = prev.map((m) => upsertMap.get(m.id) || m);
+            const existingIds = new Set(prev.map((m) => m.id));
+            const brandNew = diff.toUpsert.filter((m) => !existingIds.has(m.id));
+            // Keep Admin manual matches first, and sort auto matches chronologically by date + time
+            const combined = [...updatedExisting, ...brandNew];
+            const manualOnes = combined.filter((m) => !m.isAuto && !m.id.startsWith('auto_'));
+            const autoOnes = combined
+              .filter((m) => m.isAuto || m.id.startsWith('auto_'))
+              .sort((a, b) => {
+                const da = `${a.date} ${a.time}`;
+                const db = `${b.date} ${b.time}`;
+                return da.localeCompare(db);
+              });
+            return [...manualOnes, ...autoOnes];
+          });
+
+          await remoteDb.saveMatchesBatch(diff.toUpsert);
+        }
+
+        if (manualTrigger) {
+          showToast({
+            title:
+              diff.addedCount > 0 || diff.updatedCount > 0
+                ? 'Synchronisation BeSoccer terminée'
+                : 'Matchs déjà à jour',
+            message:
+              diff.addedCount > 0 || diff.updatedCount > 0
+                ? `${diff.addedCount} publié(s) · ${diff.updatedCount} mis à jour`
+                : 'Aucun nouveau match avant-match à ajouter pour le moment.',
+            type: diff.addedCount > 0 ? 'success' : 'info',
+            duration: 3200,
+          });
+        }
+
+        return { addedCount: diff.addedCount, updatedCount: diff.updatedCount };
+      } catch (err) {
+        if (manualTrigger) {
+          showToast({
+            title: 'Synchronisation impossible',
+            message: err instanceof Error ? err.message : 'Flux temporairement indisponible.',
+            type: 'warning',
+          });
+        }
+        return { addedCount: 0, updatedCount: 0 };
+      } finally {
+        autoSyncInFlightRef.current = false;
+        if (manualTrigger) setIsAutoSyncing(false);
+      }
+    },
+    [showToast]
+  );
+
+  // Hydrate all app data directly from Supabase + real-time subscription and auto match publishing
   useEffect(() => {
     let mounted = true;
     remoteDb.clearLegacyLocalDb();
@@ -391,10 +495,16 @@ export default function App() {
 
       if (remote.ok && lastMutationAtRef.current <= fetchStartedAt) {
         applyRemoteSnapshot(remote.snapshot);
+        matchesRef.current = remote.snapshot.matches;
         const urlCoupon = parseSharedCouponFromUrl(remote.snapshot.coupons);
         if (urlCoupon) {
           setSharedCoupon(urlCoupon);
         }
+      }
+
+      hasHydratedRemoteRef.current = true;
+      if (mounted) {
+        void runAutoMatchSync(false);
       }
     };
 
@@ -412,6 +522,12 @@ export default function App() {
       }
     }, 2500);
 
+    const autoPublishInterval = setInterval(() => {
+      if (mounted && hasHydratedRemoteRef.current) {
+        void runAutoMatchSync(false);
+      }
+    }, 180_000);
+
     const handleVisibilityOrFocus = () => {
       if (mounted && document.visibilityState !== 'hidden') {
         void syncFromRemote();
@@ -425,10 +541,11 @@ export default function App() {
       unsubscribeStatus();
       unsubscribeRealtime();
       clearInterval(pollInterval);
+      clearInterval(autoPublishInterval);
       window.removeEventListener('focus', handleVisibilityOrFocus);
       document.removeEventListener('visibilitychange', handleVisibilityOrFocus);
     };
-  }, [applyRemoteSnapshot, syncFromRemote]);
+  }, [applyRemoteSnapshot, syncFromRemote, runAutoMatchSync]);
 
   // Automatically open WinDay Bot tour on the user's first arrival in the app
   useEffect(() => {
@@ -847,6 +964,7 @@ export default function App() {
               isLive: status === 'pending' ? m.isLive : false,
               resolvedDate,
               resolvedTime,
+              adminEdited: true,
             };
             void remoteDb.saveMatch(updated);
             syncMatchUpdateInCoupons(updated);
@@ -880,6 +998,7 @@ export default function App() {
             ...m,
             isLive: !m.isLive,
             isPreMatch: !m.isLive ? false : m.isPreMatch,
+            adminEdited: true,
           };
           void remoteDb.saveMatch(updated);
           syncMatchUpdateInCoupons(updated);
@@ -904,6 +1023,7 @@ export default function App() {
           const updated: Match = {
             ...m,
             score: newScore,
+            adminEdited: true,
           };
           void remoteDb.saveMatch(updated);
           syncMatchUpdateInCoupons(updated);
@@ -921,6 +1041,13 @@ export default function App() {
 
   const handleDeleteMatch = (matchId: string) => {
     markMutated();
+    const targetMatch = matches.find((m) => m.id === matchId);
+    if (matchId.startsWith('auto_') || targetMatch?.isAuto) {
+      const nextDeleted = Array.from(new Set([...deletedAutoIdsRef.current, matchId]));
+      deletedAutoIdsRef.current = nextDeleted;
+      saveLocalDeletedAutoIds(nextDeleted);
+      void remoteDb.saveDeletedAutoIds(nextDeleted);
+    }
     runWithLoader(() => {
       setMatches(prev => prev.filter(m => m.id !== matchId));
       setFavoriteMatchIds(prev => {
@@ -1341,6 +1468,8 @@ export default function App() {
         onRetrySync={async () => {
           await syncFromRemote();
         }}
+        isAutoSyncing={isAutoSyncing}
+        onTriggerAutoSync={() => runAutoMatchSync(true)}
         onAddMatch={handleAddMatch}
         onAddCoupon={handleAddCoupon}
         onUpdateMatchStatus={handleUpdateMatchStatus}
@@ -1414,6 +1543,7 @@ export default function App() {
       {selectedMatch && (() => {
         const selectedTiming = computeMatchTimingState(selectedMatch, nowMs, liveFeed);
         const besoccerHref =
+          selectedMatch.besoccerUrl ||
           selectedTiming.matchedFeed?.besoccerUrl ||
           getBeSoccerLiveUrl(selectedMatch.team1, selectedMatch.team2);
 
@@ -1531,6 +1661,17 @@ export default function App() {
                 <span className="text-[#00C853] font-bold text-sm tabular-nums">{selectedMatch.confidence}%</span>
               </div>
             </div>
+
+            {selectedMatch.analysisNote && (
+              <div className="bg-zinc-900/90 border border-[#FF7A00]/30 rounded-2xl p-3 text-left space-y-1">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-[#FF7A00]">
+                  Analyse d’avant-match · BeSoccer
+                </p>
+                <p className="text-[11px] text-zinc-200 leading-relaxed">
+                  {selectedMatch.analysisNote}
+                </p>
+              </div>
+            )}
 
             <div className="grid grid-cols-2 gap-2">
               <a

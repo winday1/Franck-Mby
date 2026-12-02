@@ -131,6 +131,10 @@ export interface Match {
   resolvedDate?: string; // Date où l'admin a déclaré gagné/perdu (DD/MM/YYYY)
   resolvedTime?: string; // Heure où l'admin a déclaré gagné/perdu (HH:mm)
   isCarousel?: boolean;
+  isAuto?: boolean; // Publié et analysé automatiquement depuis les calendriers officiels / BeSoccer
+  analysisNote?: string; // Résumé d'analyse statistique d'avant-match
+  besoccerUrl?: string; // Lien direct vers la fiche du match sur BeSoccer
+  adminEdited?: boolean; // Verrouille les modifications manuelles de l'admin contre l'écrasement auto
 }
 
 export interface Coupon {
