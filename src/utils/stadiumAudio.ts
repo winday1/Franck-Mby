@@ -1,71 +1,23 @@
-// Zero-Lag Stadium Supporters "Lamine Yamal!" Chant & Crowd Ambiance Engine
-// Pre-renders a seamless stereo loop once using OfflineAudioContext so playback uses
-// only a single looping AudioBufferSourceNode (~0% CPU, zero stuttering, zero UI lag).
+// Zero-Lag Stadium Audio Engine:
+// - Soft, reduced-volume stadium crowd ambiance on an imperceptible 14s equal-power crossfade loop
+// - Realistic acoustic referee pea-whistles (trill FM/AM + air jet + stadium slapback)
+// - Realistic layered supporter hand-claps (micro-staggered palm transients + stadium echo)
+// - Realistic English live football commentator voice via Web Speech API (best natural en-GB/en-US voice)
 
-const TARGET_VOLUME = 0.24;
-const LOOP_DURATION_SEC = 9.6;
-const TAIL_WRAP_SEC = 1.4;
+const TARGET_VOLUME = 0.22; // Reduced overall crowd & stadium mix volume
+const LOOP_DURATION_SEC = 14.0;
+const CROSSFADE_SEC = 3.0;
 const RENDER_SAMPLE_RATE = 24000;
 
-type ChantSyllableKind = 'la' | 'mine' | 'ya' | 'mal' | 'oh' | 'leh';
-
-interface ChantSyllable {
-  start: number; // seconds
-  duration: number;
-  freqStart: number;
-  freqEnd: number;
-  kind: ChantSyllableKind;
-  gain: number;
-}
-
-interface FormantCurve {
-  f1: [number, number];
-  f2: [number, number];
-  f3: [number, number];
-  nasalStart?: boolean;
-}
-
-const SYLLABLE_FORMANTS: Record<ChantSyllableKind, FormantCurve> = {
-  // /l/ -> /a/ ("LA")
-  la: { f1: [390, 740], f2: [1080, 1240], f3: [2550, 2650] },
-  // /m/ -> /i/ -> /n/ ("MINE")
-  mine: { f1: [270, 320], f2: [1150, 2220], f3: [2400, 2950], nasalStart: true },
-  // /j/ glide -> /a/ ("YA")
-  ya: { f1: [330, 750], f2: [2280, 1220], f3: [2950, 2550] },
-  // /m/ -> /a/ -> /l/ ("MAL")
-  mal: { f1: [280, 730], f2: [1050, 1180], f3: [2350, 2520], nasalStart: true },
-  // Crowd cheer filler ("OH" / "LÉ")
-  oh: { f1: [390, 420], f2: [790, 840], f3: [2350, 2400] },
-  leh: { f1: [480, 520], f2: [1680, 1820], f3: [2550, 2650] },
-};
-
-// Rhythm: "LA-MINE YA-MAL! (clap clap) LA-MINE YA-MAL! (Olé!) LA-MINE YA-MAL!"
-const LAMINE_YAMAL_CHANT: ChantSyllable[] = [
-  // Chant 1: "LA - MINE  YA - MAL!"
-  { start: 0.25, duration: 0.22, freqStart: 156, freqEnd: 175, kind: 'la', gain: 0.95 },
-  { start: 0.48, duration: 0.28, freqStart: 185, freqEnd: 196, kind: 'mine', gain: 1.05 },
-  { start: 0.84, duration: 0.23, freqStart: 185, freqEnd: 196, kind: 'ya', gain: 1.0 },
-  { start: 1.08, duration: 0.68, freqStart: 220, freqEnd: 196, kind: 'mal', gain: 1.18 },
-
-  // Clap & roar break (1.85 - 2.95)
-
-  // Chant 2: "LA - MINE  YA - MAL!" (higher crowd energy)
-  { start: 3.00, duration: 0.22, freqStart: 165, freqEnd: 185, kind: 'la', gain: 1.0 },
-  { start: 3.23, duration: 0.28, freqStart: 196, freqEnd: 220, kind: 'mine', gain: 1.1 },
-  { start: 3.59, duration: 0.23, freqStart: 196, freqEnd: 220, kind: 'ya', gain: 1.05 },
-  { start: 3.83, duration: 0.72, freqStart: 247, freqEnd: 196, kind: 'mal', gain: 1.22 },
-
-  // Stadium "O-LÉ! O-LÉ!" bridge
-  { start: 4.95, duration: 0.18, freqStart: 165, freqEnd: 175, kind: 'oh', gain: 0.85 },
-  { start: 5.14, duration: 0.42, freqStart: 196, freqEnd: 220, kind: 'leh', gain: 1.0 },
-  { start: 5.75, duration: 0.18, freqStart: 165, freqEnd: 175, kind: 'oh', gain: 0.85 },
-  { start: 5.94, duration: 0.48, freqStart: 220, freqEnd: 196, kind: 'leh', gain: 1.05 },
-
-  // Chant 3: "LA - MINE  YA - MAL!" triumphant finish
-  { start: 6.85, duration: 0.22, freqStart: 165, freqEnd: 185, kind: 'la', gain: 1.0 },
-  { start: 7.08, duration: 0.28, freqStart: 196, freqEnd: 220, kind: 'mine', gain: 1.1 },
-  { start: 7.44, duration: 0.24, freqStart: 220, freqEnd: 233, kind: 'ya', gain: 1.08 },
-  { start: 7.69, duration: 0.92, freqStart: 247, freqEnd: 196, kind: 'mal', gain: 1.25 },
+const COMMENTARY_LINES = [
+  'What a brilliant ball through the midfield! Space opens up right down the flank!',
+  'Great challenge right on the edge of the box, and the crowd is on its feet!',
+  'He has got pace to burn here, looking for support inside the penalty area!',
+  'Oh, what a save by the goalkeeper! Fingertips right onto the crossbar!',
+  'The referee blows for a free kick in a very dangerous position now!',
+  'Quick one-two on the counterattack, this stadium is electric tonight!',
+  'Superb first touch under pressure, driving forward toward the goal!',
+  'Corner kick coming up here, big moment in the match!',
 ];
 
 class StadiumAudioEngine {
@@ -76,7 +28,17 @@ class StadiumAudioEngine {
   private renderPromise: Promise<AudioBuffer | null> | null = null;
   private isPausedByVisibility = false;
 
-  private createPinkNoiseData(length: number, sampleRate: number, seedOffset = 0): Float32Array {
+  // English commentator state
+  private commentaryTimer: ReturnType<typeof setInterval> | null = null;
+  private commentaryLineIndex = 0;
+  private speechUnlocked = false;
+  private cachedVoice: SpeechSynthesisVoice | null = null;
+
+  private createCrowdNoiseChannel(
+    length: number,
+    sampleRate: number,
+    phaseOffset: number
+  ): Float32Array {
     const out = new Float32Array(length);
     let b0 = 0;
     let b1 = 0;
@@ -94,17 +56,171 @@ class StadiumAudioEngine {
       b3 = 0.86650 * b3 + white * 0.3104856;
       b4 = 0.55000 * b4 + white * 0.5329522;
       b5 = -0.7616 * b5 - white * 0.0168980;
-      const pink = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + white * 0.5362) * 0.08;
+      const pink = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + white * 0.5362) * 0.10;
       b6 = white * 0.115926;
 
+      // Exact integer-period harmonic swell for seamless looping
       const t = i / sampleRate;
-      const mod = 0.84 + 0.1 * Math.sin(t * 1.15 + seedOffset) + 0.06 * Math.sin(t * 2.4);
-      out[i] = pink * mod;
+      const phase1 = (2 * Math.PI * 2 * t) / LOOP_DURATION_SEC + phaseOffset;
+      const phase2 = (2 * Math.PI * 3 * t) / LOOP_DURATION_SEC + phaseOffset * 1.6;
+      const swell = 0.80 + 0.12 * Math.sin(phase1) + 0.08 * Math.sin(phase2);
+
+      out[i] = pink * swell;
     }
     return out;
   }
 
-  private async buildSeamlessChantBuffer(targetCtx: AudioContext): Promise<AudioBuffer | null> {
+  private addRefereeWhistle(
+    offline: OfflineAudioContext,
+    dest: AudioNode,
+    noiseBuf: AudioBuffer,
+    startTime: number,
+    duration: number,
+    baseFreq = 2860
+  ): void {
+    const endTime = startTime + duration;
+    const whistleGain = offline.createGain();
+    whistleGain.gain.setValueAtTime(0.0001, startTime);
+    whistleGain.gain.linearRampToValueAtTime(0.28, startTime + 0.022);
+    whistleGain.gain.setValueAtTime(0.26, Math.max(startTime + 0.03, endTime - 0.04));
+    whistleGain.gain.exponentialRampToValueAtTime(0.0005, endTime);
+
+    const pan = offline.createStereoPanner();
+    pan.pan.value = 0.1;
+    whistleGain.connect(pan);
+    pan.connect(dest);
+
+    // Subtle stadium whistle echoes
+    [
+      { delay: 0.13, gain: 0.32, pan: -0.45 },
+      { delay: 0.27, gain: 0.18, pan: 0.45 },
+    ].forEach((echo) => {
+      const d = offline.createDelay(0.4);
+      d.delayTime.value = echo.delay;
+      const lp = offline.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.value = 2400;
+      const eg = offline.createGain();
+      eg.gain.value = echo.gain;
+      const ep = offline.createStereoPanner();
+      ep.pan.value = echo.pan;
+      whistleGain.connect(d);
+      d.connect(lp);
+      lp.connect(eg);
+      eg.connect(ep);
+      ep.connect(dest);
+    });
+
+    // Pea-whistle trill LFO (~38 Hz acoustic ball flutter)
+    const trillLfo = offline.createOscillator();
+    trillLfo.type = 'sine';
+    trillLfo.frequency.value = 38;
+
+    const pitchMod = offline.createGain();
+    pitchMod.gain.value = 75;
+    trillLfo.connect(pitchMod);
+
+    const ampMod = offline.createGain();
+    ampMod.gain.value = 0.065;
+    trillLfo.connect(ampMod);
+    ampMod.connect(whistleGain.gain);
+
+    // Primary whistle resonance + upper overtone
+    const tone1 = offline.createOscillator();
+    tone1.type = 'sine';
+    tone1.frequency.setValueAtTime(baseFreq * 0.96, startTime);
+    tone1.frequency.linearRampToValueAtTime(baseFreq, startTime + 0.035);
+    tone1.frequency.linearRampToValueAtTime(baseFreq * 0.985, endTime);
+    pitchMod.connect(tone1.frequency);
+
+    const tone2 = offline.createOscillator();
+    tone2.type = 'sine';
+    tone2.frequency.setValueAtTime(baseFreq * 1.48, startTime);
+    pitchMod.connect(tone2.frequency);
+
+    const t1Gain = offline.createGain();
+    t1Gain.gain.value = 0.72;
+    const t2Gain = offline.createGain();
+    t2Gain.gain.value = 0.20;
+
+    tone1.connect(t1Gain);
+    tone2.connect(t2Gain);
+    t1Gain.connect(whistleGain);
+    t2Gain.connect(whistleGain);
+
+    // Air-jet hiss inside the whistle mouthpiece
+    const jetSrc = offline.createBufferSource();
+    jetSrc.buffer = noiseBuf;
+    const jetBp = offline.createBiquadFilter();
+    jetBp.type = 'bandpass';
+    jetBp.frequency.value = baseFreq + 300;
+    jetBp.Q.value = 2.2;
+    const jetGain = offline.createGain();
+    jetGain.gain.value = 0.55;
+    jetSrc.connect(jetBp);
+    jetBp.connect(jetGain);
+    jetGain.connect(whistleGain);
+
+    trillLfo.start(startTime);
+    tone1.start(startTime);
+    tone2.start(startTime);
+    jetSrc.start(startTime, Math.random() * 3, duration + 0.02);
+
+    trillLfo.stop(endTime + 0.02);
+    tone1.stop(endTime + 0.02);
+    tone2.stop(endTime + 0.02);
+  }
+
+  private addHandClap(
+    offline: OfflineAudioContext,
+    dest: AudioNode,
+    noiseBuf: AudioBuffer,
+    startTime: number,
+    panValue: number,
+    intensity = 1.0
+  ): void {
+    // 5 micro-staggered hand slaps create an authentic organic supporter hand-clap
+    [0, 0.008, 0.017, 0.027, 0.036].forEach((offset, idx) => {
+      const t0 = startTime + offset;
+      const dur = 0.068 + idx * 0.008;
+
+      const src = offline.createBufferSource();
+      src.buffer = noiseBuf;
+
+      // Lower palm cup resonance (~1050 Hz) + sharp skin slap (~2200 Hz)
+      const palmBp = offline.createBiquadFilter();
+      palmBp.type = 'bandpass';
+      palmBp.frequency.value = 1020 + (idx % 3) * 140;
+      palmBp.Q.value = 1.4;
+
+      const slapBp = offline.createBiquadFilter();
+      slapBp.type = 'bandpass';
+      slapBp.frequency.value = 2250 + (idx % 2) * 280;
+      slapBp.Q.value = 1.3;
+
+      const env = offline.createGain();
+      const peak = (idx === 0 ? 0.36 : 0.24) * intensity;
+      env.gain.setValueAtTime(0.0001, t0);
+      env.gain.linearRampToValueAtTime(peak, t0 + 0.004);
+      env.gain.exponentialRampToValueAtTime(0.0005, t0 + dur);
+
+      const pan = offline.createStereoPanner();
+      pan.pan.value = Math.max(-0.9, Math.min(0.9, panValue + (idx - 2) * 0.12));
+
+      src.connect(palmBp);
+      src.connect(slapBp);
+      palmBp.connect(env);
+      slapBp.connect(env);
+      env.connect(pan);
+      pan.connect(dest);
+
+      src.start(t0, Math.random() * 5, dur + 0.02);
+    });
+  }
+
+  private async buildSeamlessStadiumBuffer(
+    sampleRateHint = RENDER_SAMPLE_RATE
+  ): Promise<AudioBuffer | null> {
     if (this.cachedLoopBuffer) return this.cachedLoopBuffer;
     if (this.renderPromise) return this.renderPromise;
 
@@ -115,240 +231,215 @@ class StadiumAudioEngine {
           (window as unknown as { webkitOfflineAudioContext?: typeof OfflineAudioContext })
             .webkitOfflineAudioContext;
 
-        const renderLen = Math.floor(RENDER_SAMPLE_RATE * (LOOP_DURATION_SEC + TAIL_WRAP_SEC));
-        const loopLen = Math.floor(RENDER_SAMPLE_RATE * LOOP_DURATION_SEC);
+        const sr = OfflineCtx ? RENDER_SAMPLE_RATE : sampleRateHint;
+        const loopLen = Math.floor(sr * LOOP_DURATION_SEC);
+        const fadeLen = Math.floor(sr * CROSSFADE_SEC);
+        const renderLen = loopLen + fadeLen;
 
         if (!OfflineCtx) {
-          const fallback = targetCtx.createBuffer(2, loopLen, targetCtx.sampleRate);
-          for (let ch = 0; ch < 2; ch++) {
-            fallback
-              .getChannelData(ch)
-              .set(this.createPinkNoiseData(loopLen, targetCtx.sampleRate, ch * 1.5));
-          }
+          const fallbackCtx = this.ctx;
+          if (!fallbackCtx) return null;
+          const fallback = fallbackCtx.createBuffer(2, loopLen, sr);
+          fallback.getChannelData(0).set(this.createCrowdNoiseChannel(loopLen, sr, 0));
+          fallback.getChannelData(1).set(this.createCrowdNoiseChannel(loopLen, sr, 1.9));
           this.cachedLoopBuffer = fallback;
           return fallback;
         }
 
-        const offline = new OfflineCtx(2, renderLen, RENDER_SAMPLE_RATE);
+        const offline = new OfflineCtx(2, renderLen, sr);
 
         const mixBus = offline.createGain();
-        mixBus.gain.value = 0.85;
+        mixBus.gain.value = 1.0;
         mixBus.connect(offline.destination);
 
-        // Lightweight 3-tap stereo stadium reflection network
-        const echoSpecs = [
-          { time: 0.072, gain: 0.28, lp: 2500 },
-          { time: 0.160, gain: 0.20, lp: 1700 },
-          { time: 0.285, gain: 0.13, lp: 1150 },
-        ];
-        echoSpecs.forEach((spec, idx) => {
-          const d = offline.createDelay(0.5);
-          d.delayTime.value = spec.time;
-          const lp = offline.createBiquadFilter();
-          lp.type = 'lowpass';
-          lp.frequency.value = spec.lp;
-          const g = offline.createGain();
-          g.gain.value = spec.gain;
-          const pan = offline.createStereoPanner();
-          pan.pan.value = idx % 2 === 0 ? -0.35 : 0.35;
+        const leftNoiseBuf = offline.createBuffer(1, renderLen, sr);
+        leftNoiseBuf.getChannelData(0).set(this.createCrowdNoiseChannel(renderLen, sr, 0));
 
-          mixBus.connect(d);
-          d.connect(lp);
-          lp.connect(g);
-          g.connect(pan);
-          pan.connect(offline.destination);
-        });
+        const rightNoiseBuf = offline.createBuffer(1, renderLen, sr);
+        rightNoiseBuf.getChannelData(0).set(this.createCrowdNoiseChannel(renderLen, sr, 2.05));
 
-        const noiseBuf = offline.createBuffer(2, renderLen, RENDER_SAMPLE_RATE);
-        noiseBuf.getChannelData(0).set(this.createPinkNoiseData(renderLen, RENDER_SAMPLE_RATE, 0));
-        noiseBuf.getChannelData(1).set(this.createPinkNoiseData(renderLen, RENDER_SAMPLE_RATE, 2.1));
+        // 1. Reduced-volume Stadium Crowd Bed (kept soft so commentator, whistles & claps stand out)
+        const crowdBus = offline.createGain();
+        crowdBus.gain.value = 0.24; // Soft background crowd level
+        crowdBus.connect(mixBus);
 
-        // 1. Continuous Stadium Crowd Roar & Cheering Bed
-        const crowdSrc = offline.createBufferSource();
-        crowdSrc.buffer = noiseBuf;
+        const connectCrowdBed = (buf: AudioBuffer, panValue: number) => {
+          const src = offline.createBufferSource();
+          src.buffer = buf;
 
-        const crowdLow = offline.createBiquadFilter();
-        crowdLow.type = 'lowpass';
-        crowdLow.frequency.value = 340;
-        const crowdLowGain = offline.createGain();
-        crowdLowGain.gain.value = 0.24;
-        crowdSrc.connect(crowdLow);
-        crowdLow.connect(crowdLowGain);
-        crowdLowGain.connect(mixBus);
+          const panner = offline.createStereoPanner();
+          panner.pan.value = panValue;
+          panner.connect(crowdBus);
 
-        const crowdMid = offline.createBiquadFilter();
-        crowdMid.type = 'bandpass';
-        crowdMid.frequency.value = 760;
-        crowdMid.Q.value = 1.3;
-        const crowdMidGain = offline.createGain();
-        crowdMidGain.gain.value = 0.22;
-        crowdSrc.connect(crowdMid);
-        crowdMid.connect(crowdMidGain);
-        crowdMidGain.connect(mixBus);
+          const low = offline.createBiquadFilter();
+          low.type = 'lowpass';
+          low.frequency.value = 260;
+          const lowGain = offline.createGain();
+          lowGain.gain.value = 0.45;
+          src.connect(low);
+          low.connect(lowGain);
+          lowGain.connect(panner);
 
-        crowdSrc.start(0);
+          const mid = offline.createBiquadFilter();
+          mid.type = 'bandpass';
+          mid.frequency.value = 620;
+          mid.Q.value = 0.85;
+          const midGain = offline.createGain();
+          midGain.gain.value = 0.68;
+          src.connect(mid);
+          mid.connect(midGain);
+          midGain.connect(panner);
 
-        // 2. Supporters Shouting & Singing "LA-MINE YA-MAL!" Together
-        const choirBus = offline.createGain();
-        choirBus.gain.value = 0.60;
-        choirBus.connect(mixBus);
+          const air = offline.createBiquadFilter();
+          air.type = 'bandpass';
+          air.frequency.value = 1750;
+          air.Q.value = 0.9;
+          const airGain = offline.createGain();
+          airGain.gain.value = 0.16;
+          src.connect(air);
+          air.connect(airGain);
+          airGain.connect(panner);
 
-        const detunes = [-30, -17, -7, 0, 8, 18, 29];
+          src.start(0);
+        };
 
-        LAMINE_YAMAL_CHANT.forEach((syl) => {
-          const end = syl.start + syl.duration;
-          const curve = SYLLABLE_FORMANTS[syl.kind];
-          const transitionPoint = syl.start + Math.min(0.08, syl.duration * 0.35);
+        connectCrowdBed(leftNoiseBuf, -0.58);
+        connectCrowdBed(rightNoiseBuf, 0.58);
 
-          const sylGain = offline.createGain();
-          sylGain.gain.setValueAtTime(0.0001, syl.start);
-          sylGain.gain.linearRampToValueAtTime(0.32 * syl.gain, syl.start + 0.04);
-          sylGain.gain.setValueAtTime(0.29 * syl.gain, Math.max(syl.start + 0.05, end - 0.06));
-          sylGain.gain.exponentialRampToValueAtTime(0.0005, end);
+        // 2. Subtle distant stadium shouts deep in the background at spaced moments
+        const distantShoutBus = offline.createGain();
+        distantShoutBus.gain.value = 0.14;
+        const distantLp = offline.createBiquadFilter();
+        distantLp.type = 'lowpass';
+        distantLp.frequency.value = 1350;
+        distantShoutBus.connect(distantLp);
+        distantLp.connect(mixBus);
 
-          // Tri-formant vocal tract filters (F1, F2, F3) articulating each syllable
-          const f1 = offline.createBiquadFilter();
-          f1.type = 'bandpass';
-          f1.Q.value = 3.6;
-          f1.frequency.setValueAtTime(curve.f1[0], syl.start);
-          f1.frequency.linearRampToValueAtTime(curve.f1[1], transitionPoint);
+        [
+          { start: 6.3, dur: 0.9, basePitch: 178, peakPitch: 232, f1: 480, f2: 900, pan: 0.45 },
+          { start: 11.4, dur: 0.95, basePitch: 198, peakPitch: 256, f1: 660, f2: 1100, pan: -0.45 },
+        ].forEach((moment, mIdx) => {
+          const mPan = offline.createStereoPanner();
+          mPan.pan.value = moment.pan;
+          mPan.connect(distantShoutBus);
 
-          const f2 = offline.createBiquadFilter();
-          f2.type = 'bandpass';
-          f2.Q.value = 4.2;
-          f2.frequency.setValueAtTime(curve.f2[0], syl.start);
-          f2.frequency.linearRampToValueAtTime(curve.f2[1], transitionPoint);
+          [-0.05, 0.03].forEach((offset, vIdx) => {
+            const t0 = moment.start + offset;
+            const tEnd = t0 + moment.dur;
+            const env = offline.createGain();
+            env.gain.setValueAtTime(0.0001, t0);
+            env.gain.linearRampToValueAtTime(0.24, t0 + moment.dur * 0.3);
+            env.gain.exponentialRampToValueAtTime(0.0005, tEnd);
 
-          const f3 = offline.createBiquadFilter();
-          f3.type = 'bandpass';
-          f3.Q.value = 4.5;
-          f3.frequency.setValueAtTime(curve.f3[0], syl.start);
-          f3.frequency.linearRampToValueAtTime(curve.f3[1], transitionPoint);
+            const f1 = offline.createBiquadFilter();
+            f1.type = 'bandpass';
+            f1.frequency.value = moment.f1;
+            f1.Q.value = 3.2;
 
-          const f1Gain = offline.createGain();
-          f1Gain.gain.value = 0.95;
-          const f2Gain = offline.createGain();
-          f2Gain.gain.value = 0.72;
-          const f3Gain = offline.createGain();
-          f3Gain.gain.value = 0.35;
+            const f2 = offline.createBiquadFilter();
+            f2.type = 'bandpass';
+            f2.frequency.value = moment.f2;
+            f2.Q.value = 3.6;
 
-          f1.connect(f1Gain);
-          f2.connect(f2Gain);
-          f3.connect(f3Gain);
-          f1Gain.connect(sylGain);
-          f2Gain.connect(sylGain);
-          f3Gain.connect(sylGain);
-          sylGain.connect(choirBus);
+            f1.connect(env);
+            f2.connect(env);
+            env.connect(mPan);
 
-          // Optional nasal /m/ murmur onset for "MINE" & "MAL"
-          if (curve.nasalStart) {
-            const nasalOsc = offline.createOscillator();
-            nasalOsc.type = 'sine';
-            nasalOsc.frequency.setValueAtTime(syl.freqStart, syl.start);
-            const nasalGain = offline.createGain();
-            nasalGain.gain.setValueAtTime(0.001, syl.start);
-            nasalGain.gain.linearRampToValueAtTime(0.24 * syl.gain, syl.start + 0.02);
-            nasalGain.gain.exponentialRampToValueAtTime(0.001, syl.start + 0.065);
-            nasalOsc.connect(nasalGain);
-            nasalGain.connect(choirBus);
-            nasalOsc.start(syl.start);
-            nasalOsc.stop(syl.start + 0.07);
-          }
-
-          // 7 unison stadium crowd voices (baritone + upper octave shouts)
-          detunes.forEach((cents, vIdx) => {
             const osc = offline.createOscillator();
-            osc.type = vIdx % 2 === 0 ? 'sawtooth' : 'triangle';
-            const octMult = vIdx >= 5 ? 2 : 1;
-            osc.frequency.setValueAtTime(syl.freqStart * octMult, syl.start);
-            osc.frequency.linearRampToValueAtTime(syl.freqEnd * octMult, end);
-            osc.detune.setValueAtTime(cents, syl.start);
+            osc.type = 'sawtooth';
+            const scale = 1 + (vIdx - 0.5) * 0.08;
+            osc.frequency.setValueAtTime(moment.basePitch * scale, t0);
+            osc.frequency.linearRampToValueAtTime(moment.peakPitch * scale, t0 + moment.dur * 0.35);
+            osc.frequency.linearRampToValueAtTime(moment.basePitch * 0.9 * scale, tEnd);
 
-            const vGain = offline.createGain();
-            vGain.gain.value = vIdx >= 5 ? 0.09 : 0.16;
+            const og = offline.createGain();
+            og.gain.value = 0.22;
+            osc.connect(og);
+            og.connect(f1);
+            og.connect(f2);
+            osc.start(t0);
+            osc.stop(tEnd + 0.02);
 
-            osc.connect(vGain);
-            vGain.connect(f1);
-            vGain.connect(f2);
-            vGain.connect(f3);
-
-            osc.start(syl.start);
-            osc.stop(end + 0.02);
+            const airSrc = offline.createBufferSource();
+            airSrc.buffer = mIdx % 2 === 0 ? leftNoiseBuf : rightNoiseBuf;
+            const ag = offline.createGain();
+            ag.gain.value = 0.55;
+            airSrc.connect(ag);
+            ag.connect(f1);
+            ag.connect(f2);
+            airSrc.start(t0, Math.random() * 4, moment.dur + 0.02);
           });
-
-          // Aspirated crowd shout noise through the same formants
-          const breathSrc = offline.createBufferSource();
-          breathSrc.buffer = noiseBuf;
-          const breathGain = offline.createGain();
-          breathGain.gain.setValueAtTime(0.46, syl.start);
-          breathSrc.connect(breathGain);
-          breathGain.connect(f1);
-          breathGain.connect(f2);
-          breathGain.connect(f3);
-          breathSrc.start(syl.start, Math.random() * 4, syl.duration + 0.02);
         });
 
-        // 3. Steady Stadium Terrace Drum + Supporters Clapping Together (every 0.6s)
-        for (let beat = 0.0; beat < LOOP_DURATION_SEC - 0.15; beat += 0.6) {
-          const isDownbeat = Math.round(beat / 0.6) % 2 === 0;
+        // 3. Realistic Referee Whistles ("coups de sifflet") inside [3.5s .. 13.0s]
+        // Double whistle (pip! peeeep!) around 3.85s
+        this.addRefereeWhistle(offline, mixBus, leftNoiseBuf, 3.85, 0.16, 2890);
+        this.addRefereeWhistle(offline, mixBus, leftNoiseBuf, 4.12, 0.48, 2840);
+        // Sharp match play whistle around 10.35s
+        this.addRefereeWhistle(offline, mixBus, rightNoiseBuf, 10.35, 0.42, 2870);
 
-          const drum = offline.createOscillator();
-          const drumGain = offline.createGain();
-          drum.type = 'sine';
-          drum.frequency.setValueAtTime(isDownbeat ? 84 : 70, beat);
-          drum.frequency.exponentialRampToValueAtTime(38, beat + 0.15);
+        // 4. Realistic Supporters Hand Claps ("tape main") inside [3.5s .. 13.2s]
+        const clapBus = offline.createGain();
+        clapBus.gain.value = 0.92;
+        clapBus.connect(mixBus);
 
-          drumGain.gain.setValueAtTime(0.001, beat);
-          drumGain.gain.linearRampToValueAtTime(isDownbeat ? 0.24 : 0.14, beat + 0.01);
-          drumGain.gain.exponentialRampToValueAtTime(0.001, beat + 0.20);
+        // Stadium echo for hand-claps
+        const clapEcho = offline.createDelay(0.4);
+        clapEcho.delayTime.value = 0.14;
+        const clapEchoLp = offline.createBiquadFilter();
+        clapEchoLp.type = 'lowpass';
+        clapEchoLp.frequency.value = 1800;
+        const clapEchoGain = offline.createGain();
+        clapEchoGain.gain.value = 0.26;
+        clapBus.connect(clapEcho);
+        clapEcho.connect(clapEchoLp);
+        clapEchoLp.connect(clapEchoGain);
+        clapEchoGain.connect(mixBus);
 
-          drum.connect(drumGain);
-          drumGain.connect(mixBus);
-          drum.start(beat);
-          drum.stop(beat + 0.22);
-
-          [0, 0.012, 0.026].forEach((offset) => {
-            const clapSrc = offline.createBufferSource();
-            clapSrc.buffer = noiseBuf;
-            const clapBp = offline.createBiquadFilter();
-            clapBp.type = 'bandpass';
-            clapBp.frequency.value = 1580;
-            clapBp.Q.value = 1.5;
-
-            const clapGain = offline.createGain();
-            const t = beat + offset;
-            clapGain.gain.setValueAtTime(0.001, t);
-            clapGain.gain.linearRampToValueAtTime(isDownbeat ? 0.15 : 0.09, t + 0.008);
-            clapGain.gain.exponentialRampToValueAtTime(0.001, t + 0.085);
-
-            clapSrc.connect(clapBp);
-            clapBp.connect(clapGain);
-            clapGain.connect(mixBus);
-            clapSrc.start(t, Math.random() * 5, 0.1);
-          });
-        }
+        // Sequence 1: Rhythmic 4-clap supporter encouragement (5.25s)
+        [5.25, 5.68, 6.11, 6.54].forEach((t, i) => {
+          this.addHandClap(offline, clapBus, i % 2 === 0 ? leftNoiseBuf : rightNoiseBuf, t, i % 2 === 0 ? -0.35 : 0.35, 0.95);
+        });
+        // Sequence 2: Enthusiastic quick claps (7.85s)
+        [7.85, 8.22, 8.59, 8.82, 9.05].forEach((t, i) => {
+          this.addHandClap(offline, clapBus, i % 2 === 0 ? rightNoiseBuf : leftNoiseBuf, t, (i % 3 - 1) * 0.35, 1.05);
+        });
+        // Sequence 3: Applause clap finish (12.0s)
+        [12.0, 12.36, 12.72, 13.08].forEach((t, i) => {
+          this.addHandClap(offline, clapBus, i % 2 === 0 ? leftNoiseBuf : rightNoiseBuf, t, (i % 2 === 0 ? -0.28 : 0.28), 0.9);
+        });
 
         const rendered = await offline.startRendering();
 
-        // Circular tail wrap + edge micro-fade -> 100% seamless loop
-        const finalBuf = targetCtx.createBuffer(2, loopLen, RENDER_SAMPLE_RATE);
-        const tailLen = rendered.length - loopLen;
-        const microFade = Math.floor(RENDER_SAMPLE_RATE * 0.02);
+        // Equal-power overlap-add crossfade over CROSSFADE_SEC -> imperceptible seamless loop
+        const finalBuf = offline.createBuffer(2, loopLen, sr);
+        let maxAbs = 0.001;
 
         for (let ch = 0; ch < 2; ch++) {
           const src = rendered.getChannelData(ch);
           const dst = finalBuf.getChannelData(ch);
+
           for (let i = 0; i < loopLen; i++) {
-            let sample = src[i];
-            if (i < tailLen) {
-              sample += src[loopLen + i];
+            let sample: number;
+            if (i < fadeLen) {
+              const ratio = i / fadeLen;
+              const fadeIn = Math.sin(ratio * Math.PI * 0.5);
+              const fadeOut = Math.cos(ratio * Math.PI * 0.5);
+              sample = src[i] * fadeIn + src[loopLen + i] * fadeOut;
+            } else {
+              sample = src[i];
             }
-            if (i < microFade) {
-              sample *= i / microFade;
-            } else if (i > loopLen - microFade) {
-              sample *= (loopLen - i) / microFade;
-            }
-            dst[i] = Math.max(-0.98, Math.min(0.98, sample));
+            dst[i] = sample;
+            const abs = Math.abs(sample);
+            if (abs > maxAbs) maxAbs = abs;
+          }
+        }
+
+        const normScale = Math.min(2.2, 0.78 / maxAbs);
+        for (let ch = 0; ch < 2; ch++) {
+          const dst = finalBuf.getChannelData(ch);
+          for (let i = 0; i < loopLen; i++) {
+            dst[i] = Math.max(-0.95, Math.min(0.95, dst[i] * normScale));
           }
         }
 
@@ -364,8 +455,136 @@ class StadiumAudioEngine {
     return this.renderPromise;
   }
 
-  public async unlockAndPlay(): Promise<boolean> {
+  private resolveBestEnglishVoice(): SpeechSynthesisVoice | null {
+    if (this.cachedVoice) return this.cachedVoice;
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return null;
+
+    const voices = window.speechSynthesis.getVoices();
+    if (!voices || voices.length === 0) return null;
+
+    const preferredPatterns = [
+      /google uk english male/i,
+      /daniel/i,
+      /arthur/i,
+      /oliver/i,
+      /microsoft ryan/i,
+      /microsoft george/i,
+      /google us english/i,
+      /en[-_]gb/i,
+      /en[-_]us/i,
+    ];
+
+    for (const pattern of preferredPatterns) {
+      const found = voices.find(
+        (v) => pattern.test(v.name) || (v.lang && pattern.test(v.lang))
+      );
+      if (found) {
+        this.cachedVoice = found;
+        return found;
+      }
+    }
+
+    const anyEnglish = voices.find((v) => v.lang && v.lang.toLowerCase().startsWith('en'));
+    if (anyEnglish) {
+      this.cachedVoice = anyEnglish;
+      return anyEnglish;
+    }
+
+    return null;
+  }
+
+  private speakCommentaryLine(isInitialPrime = false): void {
+    if (
+      this.isPausedByVisibility ||
+      typeof window === 'undefined' ||
+      !('speechSynthesis' in window)
+    ) {
+      return;
+    }
+
+    try {
+      const synth = window.speechSynthesis;
+      if (!isInitialPrime && (synth.speaking || synth.pending)) {
+        return;
+      }
+      if (isInitialPrime) {
+        synth.cancel();
+      }
+
+      const line = isInitialPrime
+        ? 'Live from the stadium tonight, incredible atmosphere as play gets underway!'
+        : COMMENTARY_LINES[this.commentaryLineIndex % COMMENTARY_LINES.length];
+
+      if (!isInitialPrime) {
+        this.commentaryLineIndex = (this.commentaryLineIndex + 1) % COMMENTARY_LINES.length;
+      }
+
+      const utterance = new SpeechSynthesisUtterance(line);
+      const voice = this.resolveBestEnglishVoice();
+      if (voice) {
+        utterance.voice = voice;
+        utterance.lang = voice.lang || 'en-GB';
+      } else {
+        utterance.lang = 'en-GB';
+      }
+      utterance.rate = 1.12;
+      utterance.pitch = 0.98;
+      utterance.volume = 0.88;
+
+      synth.speak(utterance);
+      this.speechUnlocked = true;
+    } catch {
+      // Ignore speech synthesis errors on restricted devices
+    }
+  }
+
+  private startCommentaryLoop(): void {
+    if (this.commentaryTimer || typeof window === 'undefined') return;
+
+    if ('speechSynthesis' in window) {
+      window.speechSynthesis.onvoiceschanged = () => {
+        this.cachedVoice = null;
+        this.resolveBestEnglishVoice();
+      };
+    }
+
+    this.commentaryTimer = setInterval(() => {
+      if (!this.isPausedByVisibility && this.speechUnlocked) {
+        this.speakCommentaryLine(false);
+      }
+    }, 11500);
+  }
+
+  private stopCommentaryLoop(): void {
+    if (this.commentaryTimer) {
+      clearInterval(this.commentaryTimer);
+      this.commentaryTimer = null;
+    }
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      try {
+        window.speechSynthesis.cancel();
+      } catch {
+        // Ignore
+      }
+    }
+  }
+
+  public prewarm(): void {
+    if (typeof window === 'undefined') return;
+    if (!this.cachedLoopBuffer && !this.renderPromise) {
+      void this.buildSeamlessStadiumBuffer();
+    }
+    if ('speechSynthesis' in window) {
+      this.resolveBestEnglishVoice();
+    }
+  }
+
+  public async unlockAndPlay(fromUserGesture = false): Promise<boolean> {
     if (this.isPausedByVisibility || typeof window === 'undefined') return false;
+
+    if (fromUserGesture && !this.speechUnlocked) {
+      this.speakCommentaryLine(true);
+    }
 
     const AudioCtx =
       window.AudioContext ||
@@ -376,10 +595,13 @@ class StadiumAudioEngine {
       if (!this.ctx) {
         this.ctx = new AudioCtx();
       }
-      if (this.ctx.state === 'suspended') {
-        await this.ctx.resume();
-      }
-      if (this.ctx.state !== 'running') {
+      const resumePromise =
+        this.ctx.state === 'suspended' ? this.ctx.resume().catch(() => {}) : Promise.resolve();
+
+      const loopBuffer = await this.buildSeamlessStadiumBuffer(this.ctx.sampleRate);
+      await resumePromise;
+
+      if (!this.ctx || this.ctx.state !== 'running' || !loopBuffer || this.isPausedByVisibility) {
         return false;
       }
 
@@ -391,16 +613,6 @@ class StadiumAudioEngine {
       }
 
       if (!this.sourceNode) {
-        const loopBuffer = await this.buildSeamlessChantBuffer(this.ctx);
-        if (
-          !loopBuffer ||
-          !this.ctx ||
-          !this.masterGain ||
-          this.isPausedByVisibility ||
-          this.sourceNode
-        ) {
-          return Boolean(this.sourceNode);
-        }
         const src = this.ctx.createBufferSource();
         src.buffer = loopBuffer;
         src.loop = true;
@@ -412,7 +624,9 @@ class StadiumAudioEngine {
       const now = this.ctx.currentTime;
       this.masterGain.gain.cancelScheduledValues(now);
       this.masterGain.gain.setValueAtTime(this.masterGain.gain.value, now);
-      this.masterGain.gain.linearRampToValueAtTime(TARGET_VOLUME, now + 0.9);
+      this.masterGain.gain.linearRampToValueAtTime(TARGET_VOLUME, now + 0.7);
+
+      this.startCommentaryLoop();
       return true;
     } catch {
       return false;
@@ -421,6 +635,7 @@ class StadiumAudioEngine {
 
   public pauseForVisibility(): void {
     this.isPausedByVisibility = true;
+    this.stopCommentaryLoop();
     if (this.ctx && this.masterGain) {
       const now = this.ctx.currentTime;
       this.masterGain.gain.cancelScheduledValues(now);
@@ -434,7 +649,7 @@ class StadiumAudioEngine {
 
   public resumeFromVisibility(): void {
     this.isPausedByVisibility = false;
-    void this.unlockAndPlay();
+    void this.unlockAndPlay(false);
   }
 }
 

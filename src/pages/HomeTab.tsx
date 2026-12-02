@@ -4,7 +4,6 @@ import {
   Search,
   Trophy,
   Lock,
-  Zap,
   Target,
   Flame,
   Heart,
@@ -713,7 +712,7 @@ export function HomeTab({
           <div className="space-y-2.5">
             <div className="flex justify-between items-center drop-shadow-[0_2px_6px_rgba(0,0,0,0.9)]">
               <h3 className="text-xs font-bold text-zinc-200 uppercase tracking-wider flex items-center space-x-1.5">
-                <Zap size={14} className="text-[#FF7A00]" />
+                <Trophy size={14} className="text-[#FF7A00]" />
                 <span>À la Une / Top Matchs</span>
               </h3>
               <span className="text-[10px] text-[#FF7A00] font-semibold tabular-nums">

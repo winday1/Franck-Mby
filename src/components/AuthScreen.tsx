@@ -184,24 +184,6 @@ export function AuthScreen({ initialMode = 'signup', registeredUsers = [], onLog
                 Day
               </motion.span>
             </h1>
-
-            {/* Little character holding lamp lighting up the WinDay name */}
-            <motion.div
-              initial={{ x: 30, y: 12, opacity: 0, scale: 0.5 }}
-              animate={{ x: 0, y: -6, opacity: 1, scale: 1 }}
-              transition={{ duration: 0.5, delay: 0.45, type: 'spring' }}
-              className="ml-2 relative flex items-center"
-              title="Électricien WinDay"
-            >
-              <div className="w-6 h-6 rounded-full bg-gradient-to-tr from-[#FF2D00] to-[#FF7A00] border border-white flex items-center justify-center text-[10px] font-black shadow-lg shadow-[#FF2D00]/80">
-                ⚡
-              </div>
-              <motion.div
-                animate={{ opacity: [0.55, 1, 0.55], scale: [0.95, 1.08, 0.95] }}
-                transition={{ repeat: Infinity, duration: 1.8 }}
-                className="absolute -left-14 -top-4 w-16 h-10 bg-amber-300/30 rounded-full blur-xl pointer-events-none"
-              />
-            </motion.div>
           </div>
 
           <motion.p

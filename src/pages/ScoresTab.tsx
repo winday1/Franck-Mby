@@ -19,6 +19,7 @@ import {
   isMatchDemoLocked,
 } from '../utils/demo';
 import { motion } from 'motion/react';
+import { PlayersBackdrop } from '../components/PlayersBackdrop';
 
 interface ScoresTabProps {
   matches: Match[];
@@ -89,14 +90,17 @@ export function ScoresTab({
   });
 
   return (
-    <div className="pb-24 pt-3 px-4 sm:px-6 w-full space-y-4">
-      <h2 className="text-lg font-bold text-white flex items-center space-x-2">
-        <Trophy className="text-[#FF2D00]" size={22} />
-        <span>Scores & Pronostics Live</span>
-      </h2>
+    <div className="relative h-full w-full overflow-hidden">
+      <PlayersBackdrop startIndex={0} />
+      <div className="relative z-10 h-full w-full overflow-y-auto overscroll-y-contain scrollbar-none">
+        <div className="pb-24 pt-3 px-4 sm:px-6 w-full space-y-4">
+          <h2 className="text-lg font-bold text-white flex items-center space-x-2 drop-shadow-[0_2px_6px_rgba(0,0,0,0.9)]">
+            <Trophy className="text-[#FF2D00]" size={22} />
+            <span>Scores & Pronostics Live</span>
+          </h2>
 
-      {/* Date Selector */}
-      <div className="grid grid-cols-4 gap-1.5 bg-[#1A1A1A] p-1.5 rounded-2xl border border-zinc-800">
+          {/* Date Selector */}
+          <div className="grid grid-cols-4 gap-1.5 bg-[#121212]/68 backdrop-blur-md p-1.5 rounded-2xl border border-white/12">
         <button
           onClick={() => setSelectedDateFilter('passes')}
           className={`py-2 text-xs font-bold rounded-xl transition-all ${
@@ -140,7 +144,7 @@ export function ScoresTab({
             className={`px-3.5 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-all flex items-center space-x-1 ${
               typeFilter === filter
                 ? 'bg-[#FF2D00] text-white shadow-md shadow-[#FF2D00]/30'
-                : 'bg-zinc-900 text-[#A0A0A0] border border-zinc-800 hover:text-white'
+                : 'bg-zinc-900/70 backdrop-blur-md text-zinc-200 border border-white/12 hover:text-white'
             }`}
           >
             {filter === 'En direct' && <Radio size={11} className="animate-pulse" />}
@@ -156,10 +160,10 @@ export function ScoresTab({
       {/* Matches List */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
         {filteredMatches.length === 0 ? (
-          <div className="md:col-span-2 bg-[#1A1A1A] border border-zinc-800 rounded-2xl p-8 text-center space-y-3">
-            <Trophy size={36} className="mx-auto text-zinc-600" />
+          <div className="md:col-span-2 bg-[#121212]/68 backdrop-blur-md border border-white/12 rounded-2xl p-8 text-center space-y-3">
+            <Trophy size={36} className="mx-auto text-zinc-400" />
             <p className="text-sm font-bold text-white">Aucun match disponible</p>
-            <p className="text-xs text-[#A0A0A0]">Aucun pronostic ne correspond à vos filtres pour le moment.</p>
+            <p className="text-xs text-zinc-300">Aucun pronostic ne correspond à vos filtres pour le moment.</p>
           </div>
         ) : (
           filteredMatches.map((match) => {
@@ -182,16 +186,16 @@ export function ScoresTab({
                     onSelectMatch(match);
                   }
                 }}
-                className={`p-4 rounded-2xl border cursor-pointer transition-all relative overflow-hidden ${
+                className={`p-4 rounded-2xl border backdrop-blur-md cursor-pointer transition-all relative overflow-hidden ${
                   demoLocked
-                    ? 'bg-[#1A1A1A] border-zinc-700'
+                    ? 'bg-[#121212]/68 border-zinc-700/80'
                     : isWon
-                    ? 'bg-[#00C853]/10 border-[#00C853]'
+                    ? 'bg-[#00C853]/18 border-[#00C853]'
                     : isLost
-                    ? 'bg-[#FF2D00]/10 border-[#FF2D00]/50'
+                    ? 'bg-[#FF2D00]/18 border-[#FF2D00]/55'
                     : match.isVip
-                    ? 'bg-[#1A1A1A] border-amber-500/40'
-                    : 'bg-[#1A1A1A] border-zinc-800 hover:border-zinc-700'
+                    ? 'bg-[#121212]/68 border-amber-500/45'
+                    : 'bg-[#121212]/68 border-white/14 hover:border-white/25'
                 }`}
               >
                 <div className={demoLocked ? 'blur-[7px] select-none pointer-events-none opacity-45' : ''}>
@@ -360,6 +364,8 @@ export function ScoresTab({
             );
           })
         )}
+      </div>
+        </div>
       </div>
     </div>
   );

@@ -130,17 +130,17 @@ export default function App() {
   useEffect(() => {
     let unlocked = false;
 
-    const tryStartAudio = async () => {
+    const tryStartAudio = async (fromUserGesture: boolean) => {
       if (unlocked) return;
-      const started = await stadiumAudio.unlockAndPlay();
-      if (started) {
+      const started = await stadiumAudio.unlockAndPlay(fromUserGesture);
+      if (started && fromUserGesture) {
         unlocked = true;
         cleanupGestureListeners();
       }
     };
 
     const handleUserGesture = () => {
-      void tryStartAudio();
+      void tryStartAudio(true);
     };
 
     const cleanupGestureListeners = () => {
@@ -158,7 +158,8 @@ export default function App() {
       }
     };
 
-    void tryStartAudio();
+    stadiumAudio.prewarm();
+    void tryStartAudio(false);
     window.addEventListener('pointerdown', handleUserGesture, { capture: true, passive: true });
     window.addEventListener('touchstart', handleUserGesture, { capture: true, passive: true });
     window.addEventListener('click', handleUserGesture, { capture: true, passive: true });
@@ -1134,7 +1135,7 @@ export default function App() {
           tabs={BOTTOM_TABS}
           currentTab={currentTab}
           onTabChange={setCurrentTab}
-          selfScrollingIndices={[0, 3]}
+          selfScrollingIndices={[0, 1, 2, 3]}
         >
           <HomeTab
             matches={visibleMatches}

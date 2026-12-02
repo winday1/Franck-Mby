@@ -14,6 +14,7 @@ import {
 } from '../utils/demo';
 import { motion } from 'motion/react';
 import { useToast } from '../components/ToastProvider';
+import { PlayersBackdrop } from '../components/PlayersBackdrop';
 
 interface CouponsTabProps {
   coupons: Coupon[];
@@ -101,33 +102,36 @@ export function CouponsTab({
   };
 
   return (
-    <div className="pb-24 pt-3 px-4 sm:px-6 w-full space-y-4">
-      <div className="flex justify-between items-center">
-        <h2 className="text-lg font-bold text-white flex items-center space-x-2">
-          <Ticket className="text-[#FF2D00]" size={22} />
-          <span>Coupons & Combinés Admin</span>
-        </h2>
-      </div>
+    <div className="relative h-full w-full overflow-hidden">
+      <PlayersBackdrop startIndex={3} />
+      <div className="relative z-10 h-full w-full overflow-y-auto overscroll-y-contain scrollbar-none">
+        <div className="pb-24 pt-3 px-4 sm:px-6 w-full space-y-4">
+          <div className="flex justify-between items-center drop-shadow-[0_2px_6px_rgba(0,0,0,0.9)]">
+            <h2 className="text-lg font-bold text-white flex items-center space-x-2">
+              <Ticket className="text-[#FF2D00]" size={22} />
+              <span>Coupons & Combinés Admin</span>
+            </h2>
+          </div>
 
-      {coupons.length === 0 ? (
-        <div className="bg-[#1A1A1A] border border-zinc-800 rounded-2xl p-8 text-center space-y-3">
-          <Ticket size={36} className="mx-auto text-zinc-600" />
-          <p className="text-sm font-bold text-white">Aucun coupon pour le moment</p>
-          <p className="text-xs text-[#A0A0A0]">L'Admin publiera des coupons combinés exclusifs très bientôt.</p>
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {coupons.map((coupon) => {
-            const isTextCopied = copiedState?.id === coupon.id && copiedState.type === 'text';
-            const isLinkCopied = copiedState?.id === coupon.id && copiedState.type === 'link';
-            const hasVipLocked = coupon.matches.some((m) => m.isVip) && !user.isVip;
-            const totalPts = getCouponTotalPoints(coupon);
+          {coupons.length === 0 ? (
+            <div className="bg-[#121212]/68 backdrop-blur-md border border-white/12 rounded-2xl p-8 text-center space-y-3">
+              <Ticket size={36} className="mx-auto text-zinc-400" />
+              <p className="text-sm font-bold text-white">Aucun coupon pour le moment</p>
+              <p className="text-xs text-zinc-300">L'Admin publiera des coupons combinés exclusifs très bientôt.</p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {coupons.map((coupon) => {
+                const isTextCopied = copiedState?.id === coupon.id && copiedState.type === 'text';
+                const isLinkCopied = copiedState?.id === coupon.id && copiedState.type === 'link';
+                const hasVipLocked = coupon.matches.some((m) => m.isVip) && !user.isVip;
+                const totalPts = getCouponTotalPoints(coupon);
 
-            return (
-              <div
-                key={coupon.id}
-                className="bg-[#1A1A1A] border border-zinc-800 rounded-2xl p-4 space-y-3 shadow-xl relative overflow-hidden"
-              >
+                return (
+                  <div
+                    key={coupon.id}
+                    className="bg-[#121212]/68 backdrop-blur-md border border-white/14 rounded-2xl p-4 space-y-3 shadow-xl relative overflow-hidden"
+                  >
                 {/* Gradient top bar */}
                 <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-[#FF2D00] to-[#FF7A00]" />
 
@@ -164,7 +168,7 @@ export function CouponsTab({
                 </div>
 
                 {/* Matches list inside coupon */}
-                <div className="space-y-2 bg-zinc-900/60 rounded-xl p-2.5 border border-zinc-800/80">
+                <div className="space-y-2 bg-zinc-900/50 rounded-xl p-2.5 border border-white/10">
                   {coupon.matches.map((m, idx) => {
                     const demoLocked = isMatchDemoLocked(m, isDemo, demoUnlockedIds, todayStr);
                     const isLocked = !demoLocked && m.isVip && !user.isVip;
@@ -359,6 +363,8 @@ export function CouponsTab({
         demoUnlockedIds={demoUnlockedIds}
         onClose={() => setImageShareCoupon(null)}
       />
+        </div>
+      </div>
     </div>
   );
 }
