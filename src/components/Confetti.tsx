@@ -6,6 +6,16 @@ const WINDAY_CONFETTI_COLORS = ['#FF2D00', '#FFFFFF', '#FFD600', '#00C853'];
 
 let activeRafId: number | null = null;
 
+export function triggerHapticFeedback(durationMs = 100) {
+  try {
+    if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+      navigator.vibrate(durationMs);
+    }
+  } catch {
+    // Ignore unsupported or blocked vibration API
+  }
+}
+
 export function triggerConfetti() {
   if (activeRafId !== null) {
     cancelAnimationFrame(activeRafId);

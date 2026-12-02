@@ -4,6 +4,7 @@ import { motion, AnimatePresence } from 'motion/react';
 import { Coupon, formatSportWithEmoji, getCouponNumber } from '../types';
 import { TeamLogo } from './TeamLogo';
 import { LeagueLogo } from './LeagueLogo';
+import { MatchCountdown } from './MatchCountdown';
 import { CouponImageShareModal } from './CouponImageShareModal';
 import { buildCouponShareUrl, copyToClipboard } from '../utils/couponLink';
 import { useToast } from './ToastProvider';
@@ -150,9 +151,7 @@ export function SharedCouponModal({
                         <LeagueLogo leagueName={m.league} sport={m.sport} size="w-4 h-4" />
                         <p className="text-[10px] text-[#A0A0A0] truncate tabular-nums">
                           {formatSportWithEmoji(m.sport)} · {m.league} ·{' '}
-                          {(m.status === 'won' || m.status === 'lost') && m.resolvedDate && m.resolvedTime
-                            ? `${m.resolvedDate} • ${m.resolvedTime}`
-                            : m.time}
+                          <MatchCountdown match={m} />
                         </p>
                       </div>
                     </div>

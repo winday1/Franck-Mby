@@ -11,6 +11,7 @@ import {
 } from '../types';
 import { TeamLogo } from '../components/TeamLogo';
 import { LeagueLogo } from '../components/LeagueLogo';
+import { MatchCountdown } from '../components/MatchCountdown';
 import { FavoriteHeartButton } from '../components/FavoriteHeartButton';
 import {
   getDemoUnlockedMatchIds,
@@ -231,13 +232,11 @@ export function ScoresTab({
                           <span>VIP</span>
                         </span>
                       )}
-                      <span className="text-[#A0A0A0] font-medium tabular-nums">
-                        {demoLocked
-                          ? '--:--'
-                          : (isWon || isLost) && match.resolvedDate && match.resolvedTime
-                          ? `${match.resolvedDate} • ${match.resolvedTime}`
-                          : match.time}
-                      </span>
+                      <MatchCountdown
+                        match={match}
+                        demoLocked={demoLocked}
+                        className="text-[#A0A0A0] font-medium"
+                      />
                       {!demoLocked && (
                         <FavoriteHeartButton
                           isFavorite={isFavorite}

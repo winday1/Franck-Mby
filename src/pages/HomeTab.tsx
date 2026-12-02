@@ -28,6 +28,7 @@ import {
 } from '../types';
 import { TeamLogo } from '../components/TeamLogo';
 import { LeagueLogo } from '../components/LeagueLogo';
+import { MatchCountdown } from '../components/MatchCountdown';
 import { FavoriteHeartButton } from '../components/FavoriteHeartButton';
 import {
   getDemoUnlockedMatchIds,
@@ -341,13 +342,11 @@ export function HomeTab({
                   <span>VIP</span>
                 </span>
               )}
-              <span className="text-[#A0A0A0] font-medium tabular-nums">
-                {demoLocked
-                  ? '--:--'
-                  : (isWon || isLost) && match.resolvedDate && match.resolvedTime
-                  ? `${match.resolvedDate} • ${match.resolvedTime}`
-                  : match.time}
-              </span>
+              <MatchCountdown
+                match={match}
+                demoLocked={demoLocked}
+                className="text-[#A0A0A0] font-medium"
+              />
               {!demoLocked && (
                 <FavoriteHeartButton
                   isFavorite={isFavorite}
@@ -746,35 +745,40 @@ export function HomeTab({
                       className="cursor-pointer space-y-3 relative"
                     >
                       <div className={demoLocked ? 'blur-[7px] select-none pointer-events-none opacity-45 space-y-3' : 'space-y-3'}>
-                        <div className="flex justify-between items-center text-[11px] gap-1.5">
-                          <div className="flex items-center space-x-1.5 min-w-0 flex-wrap gap-y-1">
+                        <div className="flex justify-between items-start text-[11px] gap-2">
+                          <div className="flex items-center space-x-2.5 min-w-0">
                             <LeagueLogo
                               leagueName={demoLocked ? '' : match.league}
                               sport={match.sport}
-                              size="w-6 h-6"
+                              size="w-14 h-14"
+                              className="!rounded-2xl !p-1.5 shadow-lg text-2xl"
                             />
-                            <span className="bg-zinc-800 text-[#FF7A00] font-bold px-2 py-0.5 rounded-lg truncate">
-                              {formatSportWithEmoji(match.sport)} · {demoLocked ? 'Compétition' : match.league}
-                            </span>
-                            <span className="bg-zinc-900 border border-zinc-700 text-zinc-300 font-bold px-1.5 py-0.5 rounded-md tabular-nums flex-shrink-0 text-[10px]">
-                              {demoLocked ? 'Nº***********' : `Nº${getMatchBetNumber(match)}`}
-                            </span>
-                            {!demoLocked && match.isLive && (
-                              <span className="bg-[#FF2D00]/20 border border-[#FF2D00]/50 text-[#FF2D00] font-bold px-1.5 py-0.5 rounded-md inline-flex items-center space-x-1 flex-shrink-0 text-[10px]">
-                                <Radio size={9} className="animate-pulse" />
-                                <span>EN DIRECT</span>
+                            <div className="flex items-center flex-wrap gap-1.5 min-w-0">
+                              <span className="bg-zinc-800 text-[#FF7A00] font-bold px-2 py-0.5 rounded-lg truncate">
+                                {formatSportWithEmoji(match.sport)} · {demoLocked ? 'Compétition' : match.league}
                               </span>
-                            )}
-                            {!demoLocked && !match.isLive && match.isPreMatch && (
-                              <span className="bg-zinc-800 text-zinc-300 font-semibold px-1.5 py-0.5 rounded-md flex-shrink-0 text-[10px]">
-                                Avant-match
+                              <span className="bg-zinc-900 border border-zinc-700 text-zinc-300 font-bold px-1.5 py-0.5 rounded-md tabular-nums flex-shrink-0 text-[10px]">
+                                {demoLocked ? 'Nº***********' : `Nº${getMatchBetNumber(match)}`}
                               </span>
-                            )}
+                              {!demoLocked && match.isLive && (
+                                <span className="bg-[#FF2D00]/20 border border-[#FF2D00]/50 text-[#FF2D00] font-bold px-1.5 py-0.5 rounded-md inline-flex items-center space-x-1 flex-shrink-0 text-[10px]">
+                                  <Radio size={9} className="animate-pulse" />
+                                  <span>EN DIRECT</span>
+                                </span>
+                              )}
+                              {!demoLocked && !match.isLive && match.isPreMatch && (
+                                <span className="bg-zinc-800 text-zinc-300 font-semibold px-1.5 py-0.5 rounded-md flex-shrink-0 text-[10px]">
+                                  Avant-match
+                                </span>
+                              )}
+                            </div>
                           </div>
-                          <div className="flex items-center space-x-2 flex-shrink-0">
-                            <span className="text-[#A0A0A0] font-medium tabular-nums">
-                              {demoLocked ? '--:--' : `${match.date} • ${match.time}`}
-                            </span>
+                          <div className="flex items-center space-x-2 flex-shrink-0 pt-0.5">
+                            <MatchCountdown
+                              match={match}
+                              demoLocked={demoLocked}
+                              className="text-[#A0A0A0] font-medium"
+                            />
                             {!demoLocked && (
                               <FavoriteHeartButton
                                 isFavorite={isFavorite}
@@ -972,9 +976,11 @@ export function HomeTab({
                           <span className="bg-zinc-900/95 border border-zinc-700 text-zinc-300 font-bold px-1.5 py-0.5 rounded-md tabular-nums">
                             {demoLocked ? 'Nº***********' : `Nº${getMatchBetNumber(match)}`}
                           </span>
-                          <span className="text-[#A0A0A0] font-medium tabular-nums">
-                            {demoLocked ? '--:--' : `${match.date} • ${match.time}`}
-                          </span>
+                          <MatchCountdown
+                            match={match}
+                            demoLocked={demoLocked}
+                            className="text-[#A0A0A0] font-medium"
+                          />
                         </div>
 
                         <div className="flex items-center justify-between pt-0.5">

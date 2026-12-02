@@ -3,6 +3,7 @@ import { Ticket, Copy, Share2, Check, Link2, Lock, Award, Radio, Image as ImageI
 import { Coupon, Match, UserProfile, formatSportWithEmoji, getCouponNumber } from '../types';
 import { TeamLogo } from '../components/TeamLogo';
 import { LeagueLogo } from '../components/LeagueLogo';
+import { MatchCountdown } from '../components/MatchCountdown';
 import { CouponImageShareModal } from '../components/CouponImageShareModal';
 import { buildCouponShareUrl, copyToClipboard } from '../utils/couponLink';
 import {
@@ -204,9 +205,11 @@ export function CouponsTab({
                                     <span>EN DIRECT</span>
                                   </span>
                                 ) : (
-                                  <span className="text-[10px] text-[#A0A0A0] tabular-nums flex-shrink-0">
-                                    {demoLocked ? '--:--' : m.time}
-                                  </span>
+                                  <MatchCountdown
+                                    match={m}
+                                    demoLocked={demoLocked}
+                                    className="text-[10px] text-[#A0A0A0] flex-shrink-0"
+                                  />
                                 )}
                                 {!demoLocked && (
                                   <LeagueLogo leagueName={m.league} sport={m.sport} size="w-4 h-4" />

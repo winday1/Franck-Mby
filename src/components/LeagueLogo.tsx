@@ -7,9 +7,10 @@ interface LeagueLogoProps {
   leagueName: string;
   sport?: string;
   size?: string; // e.g. "w-6 h-6"
+  className?: string;
 }
 
-export function LeagueLogo({ leagueName, sport, size = 'w-6 h-6' }: LeagueLogoProps) {
+export function LeagueLogo({ leagueName, sport, size = 'w-6 h-6', className = '' }: LeagueLogoProps) {
   const [logoUrl, setLogoUrl] = useState<string>('');
   const [error, setError] = useState<boolean>(false);
   const [triedApiFallback, setTriedApiFallback] = useState<boolean>(false);
@@ -62,9 +63,9 @@ export function LeagueLogo({ leagueName, sport, size = 'w-6 h-6' }: LeagueLogoPr
     return (
       <div
         title={leagueName || 'Compétition'}
-        className={`${size} rounded-lg bg-zinc-900/95 border border-zinc-700/80 flex items-center justify-center flex-shrink-0 text-[11px] shadow`}
+        className={`${size} rounded-lg bg-zinc-900/95 border border-zinc-700/80 flex items-center justify-center flex-shrink-0 text-[11px] shadow ${className}`}
       >
-        {sport ? <span>{getSportEmoji(sport)}</span> : <Trophy size={12} className="text-[#FF7A00]" />}
+        {sport ? <span>{getSportEmoji(sport)}</span> : <Trophy size={14} className="text-[#FF7A00]" />}
       </div>
     );
   }
@@ -72,7 +73,7 @@ export function LeagueLogo({ leagueName, sport, size = 'w-6 h-6' }: LeagueLogoPr
   return (
     <div
       title={leagueName}
-      className={`${size} rounded-lg bg-white/95 border border-white/80 flex items-center justify-center p-0.5 flex-shrink-0 overflow-hidden shadow-md`}
+      className={`${size} rounded-lg bg-white/95 border border-white/80 flex items-center justify-center p-0.5 flex-shrink-0 overflow-hidden shadow-md ${className}`}
     >
       <img
         src={logoUrl}

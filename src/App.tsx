@@ -20,6 +20,7 @@ import {
 import { parseSharedCouponFromUrl, clearCouponUrlParams } from './utils/couponLink';
 import { isDemoAccount } from './utils/demo';
 import { isRestrictedAccountName } from './utils/restrictedNames';
+import { stadiumAudio } from './utils/stadiumAudio';
 import { SplashScreen } from './components/SplashScreen';
 import { AuthScreen } from './components/AuthScreen';
 import { Header } from './components/Header';
@@ -33,10 +34,15 @@ import { GlobalLoader } from './components/GlobalLoader';
 import { FavoriteHeartButton } from './components/FavoriteHeartButton';
 import { LeagueLogo } from './components/LeagueLogo';
 import { TeamLogo } from './components/TeamLogo';
+import { MatchCountdown } from './components/MatchCountdown';
 import { DemoAuthPromptModal } from './components/DemoAuthPromptModal';
 import { WelcomeModal } from './components/WelcomeModal';
 import { RobotGuideModal } from './components/RobotGuideModal';
-import { triggerConfetti, WonCelebrationBanner } from './components/Confetti';
+import {
+  triggerConfetti,
+  triggerHapticFeedback,
+  WonCelebrationBanner,
+} from './components/Confetti';
 import { useToast } from './components/ToastProvider';
 import { HomeTab } from './pages/HomeTab';
 import { ScoresTab } from './pages/ScoresTab';
@@ -100,6 +106,7 @@ export default function App() {
   }, [user]);
 
   const launchWonCelebration = useCallback(() => {
+    triggerHapticFeedback(100);
     triggerConfetti();
     setShowWonBanner(true);
     if (wonBannerTimeoutRef.current) {
@@ -116,6 +123,51 @@ export default function App() {
       if (wonBannerTimeoutRef.current) {
         clearTimeout(wonBannerTimeoutRef.current);
       }
+    };
+  }, []);
+
+  // Background stadium supporters ambiance (auto-starts when permitted or on first tap/click)
+  useEffect(() => {
+    let unlocked = false;
+
+    const tryStartAudio = async () => {
+      if (unlocked) return;
+      const started = await stadiumAudio.unlockAndPlay();
+      if (started) {
+        unlocked = true;
+        cleanupGestureListeners();
+      }
+    };
+
+    const handleUserGesture = () => {
+      void tryStartAudio();
+    };
+
+    const cleanupGestureListeners = () => {
+      window.removeEventListener('pointerdown', handleUserGesture, true);
+      window.removeEventListener('touchstart', handleUserGesture, true);
+      window.removeEventListener('click', handleUserGesture, true);
+      window.removeEventListener('keydown', handleUserGesture, true);
+    };
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') {
+        stadiumAudio.pauseForVisibility();
+      } else {
+        stadiumAudio.resumeFromVisibility();
+      }
+    };
+
+    void tryStartAudio();
+    window.addEventListener('pointerdown', handleUserGesture, { capture: true, passive: true });
+    window.addEventListener('touchstart', handleUserGesture, { capture: true, passive: true });
+    window.addEventListener('click', handleUserGesture, { capture: true, passive: true });
+    window.addEventListener('keydown', handleUserGesture, { capture: true, passive: true });
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+
+    return () => {
+      cleanupGestureListeners();
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
     };
   }, []);
 
@@ -1293,11 +1345,7 @@ export default function App() {
             <div className="text-center space-y-2 py-2">
               <div className="flex items-center justify-center flex-wrap gap-2">
                 <p className="text-xs text-[#A0A0A0] tabular-nums">
-                  {(selectedMatch.status === 'won' || selectedMatch.status === 'lost') &&
-                  selectedMatch.resolvedDate &&
-                  selectedMatch.resolvedTime
-                    ? `${selectedMatch.resolvedDate} • ${selectedMatch.resolvedTime}`
-                    : `${selectedMatch.date} • ${selectedMatch.time}`}
+                  <MatchCountdown match={selectedMatch} />
                 </p>
                 {(selectedMatch.status === 'won' || selectedMatch.status === 'lost') && (
                   <span className="text-[10px] bg-zinc-800 border border-zinc-600 text-white font-bold px-2 py-0.5 rounded-full uppercase">
