@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { AnimatePresence } from 'motion/react';
+import { ExternalLink, PauseCircle, Radio } from 'lucide-react';
 import {
   Match,
   Coupon,
@@ -21,20 +22,27 @@ import { parseSharedCouponFromUrl, clearCouponUrlParams } from './utils/couponLi
 import { isDemoAccount } from './utils/demo';
 import { isRestrictedAccountName } from './utils/restrictedNames';
 import { stadiumAudio } from './utils/stadiumAudio';
+import {
+  computeMatchTimingState,
+  getBeSoccerLiveUrl,
+  parseMatchTargetMs,
+  useLiveMatchFeed,
+} from './utils/liveMatchSync';
 import { SplashScreen } from './components/SplashScreen';
 import { AuthScreen } from './components/AuthScreen';
 import { Header } from './components/Header';
 import { Navbar } from './components/Navbar';
 import { NotificationsModal } from './components/NotificationsModal';
-import { AdminModal, DraftCouponMatch } from './components/AdminModal';
+import { AdminModal, DraftCouponMatch, CouponPublishMetadata } from './components/AdminModal';
 import { AdminLoginModal } from './components/AdminLoginModal';
 import { VIPUnlockModal } from './components/VIPUnlockModal';
 import { SharedCouponModal } from './components/SharedCouponModal';
+import { LiveBeSoccerModal } from './components/LiveBeSoccerModal';
 import { GlobalLoader } from './components/GlobalLoader';
 import { FavoriteHeartButton } from './components/FavoriteHeartButton';
 import { LeagueLogo } from './components/LeagueLogo';
 import { TeamLogo } from './components/TeamLogo';
-import { MatchCountdown } from './components/MatchCountdown';
+import { MatchCountdown, useSharedNowMs } from './components/MatchCountdown';
 import { DemoAuthPromptModal } from './components/DemoAuthPromptModal';
 import { WelcomeModal } from './components/WelcomeModal';
 import { RobotGuideModal } from './components/RobotGuideModal';
@@ -84,6 +92,7 @@ export default function App() {
   const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
   const [isVipModalOpen, setIsVipModalOpen] = useState(false);
   const [isDemoAuthModalOpen, setIsDemoAuthModalOpen] = useState(false);
+  const [isBeSoccerModalOpen, setIsBeSoccerModalOpen] = useState(false);
   const [welcomeAuthType, setWelcomeAuthType] = useState<'signup' | 'login' | 'demo' | null>(null);
   const [hasSeenRobotGuide, setHasSeenRobotGuide] = useState(true);
   const [isRobotGuideOpen, setIsRobotGuideOpen] = useState(false);
@@ -92,6 +101,14 @@ export default function App() {
   const [supabaseStatus, setSupabaseStatus] = useState<SupabaseSyncStatus>(() =>
     remoteDb.getSupabaseStatus()
   );
+
+  const {
+    liveFeed,
+    isRefreshing: isLiveFeedRefreshing,
+    refresh: refreshLiveFeed,
+  } = useLiveMatchFeed(isAuthenticated);
+  const nowMs = useSharedNowMs(isAuthenticated);
+  const autoPromotedLiveIdsRef = useRef<Set<string>>(new Set());
 
   const lastMutationAtRef = useRef(0);
   const seenNotificationIdsRef = useRef<Set<string> | null>(null);
@@ -426,6 +443,51 @@ export default function App() {
     }
   }, [showSplash, isAuthenticated, hasSeenRobotGuide, welcomeAuthType, isLoading]);
 
+  // Automatically promote Pre-Match -> EN DIRECT when countdown hits 00:00 and trigger live feed sync
+  useEffect(() => {
+    if (!isAuthenticated || matches.length === 0) return;
+
+    const toPromote: Match[] = [];
+    for (const m of matches) {
+      if (m.status !== 'pending' || m.isLive || autoPromotedLiveIdsRef.current.has(m.id)) {
+        continue;
+      }
+      const targetMs = parseMatchTargetMs(m.date, m.time);
+      if (targetMs !== null && targetMs <= nowMs) {
+        autoPromotedLiveIdsRef.current.add(m.id);
+        toPromote.push({
+          ...m,
+          isLive: true,
+          isPreMatch: false,
+        });
+      }
+    }
+
+    if (toPromote.length === 0) return;
+
+    const promotedMap = new Map(toPromote.map((m) => [m.id, m]));
+    setMatches((prev) => prev.map((m) => promotedMap.get(m.id) || m));
+    setCoupons((prev) =>
+      prev.map((coupon) => {
+        if (!coupon.matches.some((cm) => promotedMap.has(cm.id))) return coupon;
+        const nextCoupon: Coupon = {
+          ...coupon,
+          matches: coupon.matches.map((cm) => {
+            const p = promotedMap.get(cm.id);
+            return p ? { ...cm, ...p } : cm;
+          }),
+        };
+        void remoteDb.saveCoupon(nextCoupon);
+        return nextCoupon;
+      })
+    );
+
+    toPromote.forEach((updated) => {
+      void remoteDb.saveMatch(updated);
+    });
+    void refreshLiveFeed();
+  }, [isAuthenticated, matches, nowMs, refreshLiveFeed]);
+
   const toggleFavorite = (matchId: string) => {
     const isAlreadyFav = favoriteMatchIds.includes(matchId);
     const matchObj = matches.find((m) => m.id === matchId);
@@ -627,10 +689,11 @@ export default function App() {
 
   const handleAddCoupon = async (
     title: string,
-    draftMatches: DraftCouponMatch[]
+    draftMatches: DraftCouponMatch[],
+    metadata?: CouponPublishMetadata
   ): Promise<RemoteMutationResult> => {
     markMutated();
-    setLoadingMessage('Publication du combiné sur Supabase...');
+    setLoadingMessage('Publication du coupon sur Supabase...');
     setIsLoading(true);
     try {
       const now = Date.now();
@@ -660,15 +723,27 @@ export default function App() {
         brandNewMatches.push(created);
       });
 
-      const totalPoints = resolvedMatches.reduce((sum, m) => sum + (Number(m.points) || 0), 0);
-      const totalOdds = resolvedMatches
-        .reduce((prod, m) => prod * (parseFloat(m.odds.replace(',', '.')) || 1), 1)
-        .toFixed(2);
+      const totalPoints =
+        metadata?.totalPointsOverride !== undefined
+          ? metadata.totalPointsOverride
+          : resolvedMatches.reduce((sum, m) => sum + (Number(m.points) || 0), 0);
+      const totalOdds =
+        metadata?.totalOddsOverride ||
+        (resolvedMatches.length > 0
+          ? resolvedMatches
+              .reduce((prod, m) => prod * (parseFloat(m.odds.replace(',', '.')) || 1), 1)
+              .toFixed(2)
+          : '1.00');
 
       const newCoupon: Coupon = {
         id: 'c_' + now,
         couponNumber: generateReferenceNumber(),
         title,
+        bookingCode: metadata?.bookingCode,
+        bookmaker: metadata?.bookmaker,
+        description: metadata?.description,
+        isVip: metadata?.isVip,
+        date: metadata?.date,
         matches: resolvedMatches,
         totalOdds,
         totalPoints,
@@ -692,16 +767,19 @@ export default function App() {
       if (!couponRes.ok) {
         showToast({
           title: 'Erreur de publication',
-          message: couponRes.error || 'Impossible d’enregistrer le combiné.',
+          message: couponRes.error || 'Impossible d’enregistrer le coupon.',
           type: 'error',
         });
         return couponRes;
       }
 
+      const isCodeCoupon = resolvedMatches.length === 0 && Boolean(newCoupon.bookingCode);
       const newNotif: AppNotification = {
         id: 'notif_' + now,
-        title: 'Nouveau Pari Combiné Publié !',
-        message: `${newCoupon.title} (${resolvedMatches.length} matchs · ${totalPoints} pts · Cote ${totalOdds})`,
+        title: isCodeCoupon ? 'Nouveau Code de Pari Publié !' : 'Nouveau Pari Combiné Publié !',
+        message: isCodeCoupon
+          ? `${newCoupon.title} (${newCoupon.bookmaker || 'Code'} : ${newCoupon.bookingCode})`
+          : `${newCoupon.title} (${resolvedMatches.length} matchs · ${totalPoints} pts · Cote ${totalOdds})`,
         time: "À l'instant",
         read: false,
       };
@@ -1108,6 +1186,11 @@ export default function App() {
   const visibleMatches = matches;
   const visibleCoupons = coupons;
 
+  const liveMatchCount = matches.filter(
+    (m) => m.status === 'pending' && computeMatchTimingState(m, nowMs, liveFeed).isLiveNow
+  ).length;
+  const hasLiveMatch = liveMatchCount > 0;
+
   const showTopHeader = !['scores', 'coupons', 'vip'].includes(currentTab);
 
   return (
@@ -1120,6 +1203,8 @@ export default function App() {
         user={effectiveUser}
         onLogout={handleLogout}
         visible={showTopHeader}
+        hasLiveMatch={hasLiveMatch}
+        liveMatchCount={liveMatchCount}
       />
 
       {/* Main Swipeable Tab Content */}
@@ -1140,25 +1225,30 @@ export default function App() {
           <HomeTab
             matches={visibleMatches}
             coupons={visibleCoupons}
+            liveFeed={liveFeed}
             user={effectiveUser}
             favoriteMatchIds={favoriteMatchIds}
             onToggleFavorite={toggleFavorite}
             onSelectMatch={(match) => setSelectedMatch(match)}
             onGoToVip={() => setCurrentTab('vip')}
             onDemoLockedClick={() => setIsDemoAuthModalOpen(true)}
+            onOpenBeSoccerLive={() => setIsBeSoccerModalOpen(true)}
           />
           <ScoresTab
             matches={visibleMatches}
+            liveFeed={liveFeed}
             user={effectiveUser}
             favoriteMatchIds={favoriteMatchIds}
             onToggleFavorite={toggleFavorite}
             onGoToVip={() => setCurrentTab('vip')}
             onSelectMatch={(match) => setSelectedMatch(match)}
             onDemoLockedClick={() => setIsDemoAuthModalOpen(true)}
+            onOpenBeSoccerLive={() => setIsBeSoccerModalOpen(true)}
           />
           <CouponsTab
             coupons={visibleCoupons}
             allMatches={visibleMatches}
+            liveFeed={liveFeed}
             user={effectiveUser}
             onGoToVip={() => setCurrentTab('vip')}
             onDemoLockedClick={() => setIsDemoAuthModalOpen(true)}
@@ -1246,6 +1336,7 @@ export default function App() {
         coupons={coupons}
         vipRequests={vipRequests}
         registeredUsers={registeredUsers}
+        liveFeed={liveFeed}
         supabaseStatus={supabaseStatus}
         onRetrySync={async () => {
           await syncFromRemote();
@@ -1278,6 +1369,16 @@ export default function App() {
         alreadySaved={sharedCoupon ? coupons.some(c => c.id === sharedCoupon.id) : false}
         userIsVip={effectiveUser.isVip}
         authorName={effectiveUser.name}
+        liveFeed={liveFeed}
+      />
+
+      {/* Live Matchs Modal connected to BeSoccer */}
+      <LiveBeSoccerModal
+        isOpen={isBeSoccerModalOpen}
+        onClose={() => setIsBeSoccerModalOpen(false)}
+        liveFeed={liveFeed}
+        isRefreshing={isLiveFeedRefreshing}
+        onRefresh={refreshLiveFeed}
       />
 
       {/* Demo Locked Match Auth Prompt Modal */}
@@ -1310,7 +1411,13 @@ export default function App() {
       <GlobalLoader isLoading={isLoading} message={loadingMessage} />
 
       {/* Match Detail Modal if clicked */}
-      {selectedMatch && (
+      {selectedMatch && (() => {
+        const selectedTiming = computeMatchTimingState(selectedMatch, nowMs, liveFeed);
+        const besoccerHref =
+          selectedTiming.matchedFeed?.besoccerUrl ||
+          getBeSoccerLiveUrl(selectedMatch.team1, selectedMatch.team2);
+
+        return (
         <div className="fixed inset-0 bg-black/85 backdrop-blur-md z-[60] flex items-center justify-center p-4">
           <div className="bg-[#161616] border border-zinc-800 w-full max-w-sm rounded-3xl p-5 space-y-4 shadow-2xl relative">
             <div className="flex justify-between items-center border-b border-zinc-800 pb-3 gap-2">
@@ -1346,20 +1453,26 @@ export default function App() {
             <div className="text-center space-y-2 py-2">
               <div className="flex items-center justify-center flex-wrap gap-2">
                 <p className="text-xs text-[#A0A0A0] tabular-nums">
-                  <MatchCountdown match={selectedMatch} />
+                  <MatchCountdown match={selectedMatch} liveFeed={liveFeed} />
                 </p>
                 {(selectedMatch.status === 'won' || selectedMatch.status === 'lost') && (
                   <span className="text-[10px] bg-zinc-800 border border-zinc-600 text-white font-bold px-2 py-0.5 rounded-full uppercase">
                     Fin
                   </span>
                 )}
-                {selectedMatch.isLive && selectedMatch.status === 'pending' && (
+                {selectedTiming.isHalfTime && selectedMatch.status === 'pending' && (
+                  <span className="text-[10px] bg-amber-500/20 border border-amber-500/50 text-amber-300 font-black px-2 py-0.5 rounded-md inline-flex items-center space-x-1">
+                    <PauseCircle size={11} />
+                    <span>Half-time</span>
+                  </span>
+                )}
+                {selectedTiming.isLiveNow && !selectedTiming.isHalfTime && selectedMatch.status === 'pending' && (
                   <span className="text-[10px] bg-[#FF2D00]/20 text-[#FF2D00] font-bold px-2 py-0.5 rounded-full inline-flex items-center space-x-1">
-                    <span className="w-1.5 h-1.5 rounded-full bg-[#FF2D00] animate-ping" />
+                    <Radio size={10} className="animate-pulse" />
                     <span>EN DIRECT</span>
                   </span>
                 )}
-                {!selectedMatch.isLive && selectedMatch.status === 'pending' && (
+                {!selectedTiming.isLiveNow && selectedMatch.status === 'pending' && (
                   <span className="text-[10px] bg-zinc-800 text-zinc-300 font-semibold px-2 py-0.5 rounded-full">
                     Avant-match
                   </span>
@@ -1389,6 +1502,11 @@ export default function App() {
               <div className="text-2xl font-black text-transparent bg-clip-text bg-gradient-to-r from-[#FF2D00] to-[#FF7A00]">
                 {selectedMatch.prediction || selectedMatch.score}
               </div>
+              {selectedTiming.liveScore && selectedTiming.isLiveNow && selectedMatch.status === 'pending' && (
+                <p className="text-xs text-[#00C853] font-black tabular-nums">
+                  Score en direct : {selectedTiming.liveScore}
+                </p>
+              )}
               {selectedMatch.prediction && selectedMatch.score && selectedMatch.score !== selectedMatch.prediction && selectedMatch.score !== 'À venir' && (
                 <p className="text-xs text-zinc-400">
                   {selectedMatch.isPreMatch && selectedMatch.status === 'pending' ? 'Score exact' : 'Score'} :{' '}
@@ -1414,15 +1532,27 @@ export default function App() {
               </div>
             </div>
 
-            <button
-              onClick={() => setSelectedMatch(null)}
-              className="w-full py-3 bg-gradient-to-r from-[#FF2D00] to-[#FF7A00] text-white text-xs font-bold rounded-xl shadow-lg"
-            >
-              Fermer
-            </button>
+            <div className="grid grid-cols-2 gap-2">
+              <a
+                href={besoccerHref}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="py-3 bg-zinc-900 border border-[#FF7A00]/50 hover:border-[#FF7A00] text-[#FF7A00] text-xs font-bold rounded-xl flex items-center justify-center space-x-1.5 transition-colors"
+              >
+                <span>BeSoccer</span>
+                <ExternalLink size={13} />
+              </a>
+              <button
+                onClick={() => setSelectedMatch(null)}
+                className="py-3 bg-gradient-to-r from-[#FF2D00] to-[#FF7A00] text-white text-xs font-bold rounded-xl shadow-lg"
+              >
+                Fermer
+              </button>
+            </div>
           </div>
         </div>
-      )}
+        );
+      })()}
       <WonCelebrationBanner visible={showWonBanner} />
     </div>
   );

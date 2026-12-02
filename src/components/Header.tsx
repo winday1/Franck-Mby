@@ -10,6 +10,8 @@ interface HeaderProps {
   user: UserProfile;
   onLogout: () => void;
   visible?: boolean;
+  hasLiveMatch?: boolean;
+  liveMatchCount?: number;
 }
 
 function resolveFrenchCountryName(code: string, apiName?: string): string {
@@ -32,6 +34,8 @@ export function Header({
   user,
   onLogout,
   visible = true,
+  hasLiveMatch = false,
+  liveMatchCount = 0,
 }: HeaderProps) {
   const [logoClicks, setLogoClicks] = useState(0);
   const [countryCode, setCountryCode] = useState('cd');
@@ -120,14 +124,31 @@ export function Header({
         <div
           onClick={handleLogoClick}
           className="flex items-center space-x-2 cursor-pointer select-none"
-          title="WinDay"
+          title={hasLiveMatch ? `WinDay · ${liveMatchCount || 1} match en direct` : 'WinDay'}
         >
-          <div className="w-8 h-8 rounded-lg overflow-hidden border border-[#FF2D00]/50 shadow-md shadow-[#FF2D00]/20 flex-shrink-0">
-            <img
-              src="/assets/aistudio/IMG-20261130-WA1460_cdd03570.jpg"
-              alt="WinDay Logo"
-              className="w-full h-full object-cover"
-            />
+          <div className="relative flex-shrink-0">
+            <div
+              className={`w-8 h-8 rounded-lg overflow-hidden shadow-md flex-shrink-0 transition-all ${
+                hasLiveMatch
+                  ? 'border border-[#FF2D00] ring-2 ring-[#FF2D00]/45 shadow-[#FF2D00]/40'
+                  : 'border border-[#FF2D00]/50 shadow-[#FF2D00]/20'
+              }`}
+            >
+              <img
+                src="/assets/aistudio/IMG-20261130-WA1460_cdd03570.jpg"
+                alt="WinDay Logo"
+                className="w-full h-full object-cover"
+              />
+            </div>
+            {hasLiveMatch && (
+              <span
+                aria-label="Match en direct"
+                className="absolute -bottom-1.5 left-1/2 -translate-x-1/2 bg-[#FF2D00] text-white text-[7px] font-black uppercase tracking-wider px-1.5 py-[1px] rounded border border-[#0A0A0A] shadow-md shadow-[#FF2D00]/60 inline-flex items-center space-x-0.5 whitespace-nowrap z-10"
+              >
+                <span className="w-1 h-1 rounded-full bg-white animate-ping" />
+                <span>DIRECT</span>
+              </span>
+            )}
           </div>
           <div>
             <div className="overflow-hidden py-0.5">

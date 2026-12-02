@@ -14,6 +14,9 @@ import {
   ChevronRight,
   Ticket,
   X,
+  PauseCircle,
+  Copy,
+  Check,
 } from 'lucide-react';
 import {
   Match,
@@ -27,7 +30,10 @@ import {
 } from '../types';
 import { TeamLogo } from '../components/TeamLogo';
 import { LeagueLogo } from '../components/LeagueLogo';
-import { MatchCountdown } from '../components/MatchCountdown';
+import { MatchCountdown, useSharedNowMs } from '../components/MatchCountdown';
+import { LiveFeedMatch, computeMatchTimingState } from '../utils/liveMatchSync';
+import { copyToClipboard } from '../utils/couponLink';
+import { useToast } from '../components/ToastProvider';
 import { FavoriteHeartButton } from '../components/FavoriteHeartButton';
 import {
   getDemoUnlockedMatchIds,
@@ -39,12 +45,14 @@ import { motion, AnimatePresence } from 'motion/react';
 interface HomeTabProps {
   matches: Match[];
   coupons: Coupon[];
+  liveFeed?: LiveFeedMatch[];
   user: UserProfile;
   favoriteMatchIds: string[];
   onToggleFavorite: (matchId: string) => void;
   onSelectMatch: (match: Match) => void;
   onGoToVip: () => void;
   onDemoLockedClick?: () => void;
+  onOpenBeSoccerLive?: () => void;
 }
 
 const STADIUM_BACKDROPS = [
@@ -85,18 +93,23 @@ const STADIUM_BACKDROPS = [
 export function HomeTab({
   matches,
   coupons,
+  liveFeed,
   user,
   favoriteMatchIds,
   onToggleFavorite,
   onSelectMatch,
   onGoToVip,
   onDemoLockedClick,
+  onOpenBeSoccerLive,
 }: HomeTabProps) {
   const [searchQuery, setSearchQuery] = useState('');
   const [carouselIndex, setCarouselIndex] = useState(0);
   const [backdropIndex, setBackdropIndex] = useState(0);
   const [selectedCouponId, setSelectedCouponId] = useState<string | null>(null);
+  const [copiedCodeCouponId, setCopiedCodeCouponId] = useState<string | null>(null);
   const exactScoresTrackRef = React.useRef<HTMLDivElement | null>(null);
+  const nowMs = useSharedNowMs(true);
+  const { showToast } = useToast();
 
   const getLocalTodayStr = () => {
     const now = new Date();
@@ -213,6 +226,8 @@ export function HomeTab({
     const q = searchQuery.trim().toLowerCase();
     if (!q) return true;
     if (c.title.toLowerCase().includes(q)) return true;
+    if (c.bookingCode?.toLowerCase().includes(q)) return true;
+    if (c.bookmaker?.toLowerCase().includes(q)) return true;
     if (getCouponNumber(c).toLowerCase().includes(q)) return true;
     return c.matches.some((m) => matchesSearch(m));
   };
@@ -247,6 +262,9 @@ export function HomeTab({
 
   const filteredCoupons = resolvedCoupons.filter((c) => {
     if (!couponMatchesSearch(c)) return false;
+    if (c.matches.length === 0) {
+      return !c.date || c.date === selectedDate;
+    }
     if (isViewingToday) {
       return !isCouponFinished(c) && c.matches.some((m) => m.date === todayStr);
     }
@@ -275,6 +293,7 @@ export function HomeTab({
     const isWon = match.status === 'won';
     const isLost = match.status === 'lost';
     const isFavorite = favoriteMatchIds.includes(match.id);
+    const timing = computeMatchTimingState(match, nowMs, liveFeed);
 
     return (
       <motion.div
@@ -322,13 +341,19 @@ export function HomeTab({
                   Fin
                 </span>
               )}
-              {!demoLocked && match.isLive && match.status === 'pending' && (
+              {!demoLocked && timing.isHalfTime && match.status === 'pending' && (
+                <span className="bg-amber-500/20 border border-amber-500/50 text-amber-300 font-black px-1.5 py-0.5 rounded-md inline-flex items-center space-x-1 flex-shrink-0">
+                  <PauseCircle size={9} />
+                  <span>Half-time</span>
+                </span>
+              )}
+              {!demoLocked && timing.isLiveNow && !timing.isHalfTime && match.status === 'pending' && (
                 <span className="bg-[#FF2D00]/20 border border-[#FF2D00]/50 text-[#FF2D00] font-bold px-1.5 py-0.5 rounded-md inline-flex items-center space-x-1 flex-shrink-0">
                   <Radio size={9} className="animate-pulse" />
                   <span>EN DIRECT</span>
                 </span>
               )}
-              {!demoLocked && !match.isLive && match.isPreMatch && match.status === 'pending' && (
+              {!demoLocked && !timing.isLiveNow && match.isPreMatch && match.status === 'pending' && (
                 <span className="bg-zinc-800/90 text-zinc-300 font-semibold px-1.5 py-0.5 rounded-md flex-shrink-0">
                   Avant-match
                 </span>
@@ -343,6 +368,7 @@ export function HomeTab({
               )}
               <MatchCountdown
                 match={match}
+                liveFeed={liveFeed}
                 demoLocked={demoLocked}
                 className="text-[#A0A0A0] font-medium"
               />
@@ -389,6 +415,11 @@ export function HomeTab({
               >
                 {demoLocked ? '?-?' : isLocked ? '🔒' : match.prediction || match.score}
               </div>
+              {!demoLocked && !isLocked && timing.liveScore && timing.isLiveNow && match.status === 'pending' && (
+                <span className="text-[9px] text-[#00C853] font-black block mt-0.5 tabular-nums">
+                  Direct : {timing.liveScore}
+                </span>
+              )}
               {!demoLocked && !isLocked && match.prediction && match.score && match.score !== match.prediction && match.score !== 'À venir' && (
                 <span className="text-[9px] text-zinc-300 font-semibold block mt-0.5 tabular-nums">
                   {match.isPreMatch && match.status === 'pending' ? `Score exact : ${match.score}` : match.score}
@@ -445,12 +476,16 @@ export function HomeTab({
   };
 
   const renderCouponCard = (coupon: Coupon, keyPrefix: string) => {
+    const isCodeOnly = coupon.matches.length === 0;
     const allDemoLocked =
       isDemo &&
-      coupon.matches.length > 0 &&
-      coupon.matches.every((m) => isMatchDemoLocked(m, isDemo, demoUnlockedIds, todayStr));
-    const hasVip = coupon.matches.some((m) => m.isVip);
-    const hasLive = coupon.matches.some((m) => m.isLive && m.status === 'pending');
+      (isCodeOnly ||
+        coupon.matches.every((m) => isMatchDemoLocked(m, isDemo, demoUnlockedIds, todayStr)));
+    const hasVip = Boolean(coupon.isVip) || coupon.matches.some((m) => m.isVip);
+    const hasVipLocked = hasVip && !user.isVip;
+    const hasLive = coupon.matches.some(
+      (m) => computeMatchTimingState(m, nowMs, liveFeed).isLiveNow && m.status === 'pending'
+    );
     const allWon = coupon.matches.length > 0 && coupon.matches.every((m) => m.status === 'won');
     const hasLost = coupon.matches.some((m) => m.status === 'lost');
     const totalPts =
@@ -458,6 +493,7 @@ export function HomeTab({
     const uniqueSportEmojis = Array.from(
       new Set(coupon.matches.map((m) => getSportEmoji(m.sport)))
     ).slice(0, 4);
+    const isCodeCopied = copiedCodeCouponId === coupon.id;
 
     return (
       <motion.div
@@ -487,14 +523,16 @@ export function HomeTab({
             <div className="flex items-center space-x-1.5 min-w-0 flex-wrap gap-y-1">
               <span className="bg-gradient-to-r from-[#FF2D00] to-[#FF7A00] text-white font-black text-[10px] px-2 py-0.5 rounded-md inline-flex items-center space-x-1 flex-shrink-0">
                 <Ticket size={11} />
-                <span>COMBINÉ</span>
+                <span>{isCodeOnly ? coupon.bookmaker || 'CODE PARI' : 'COMBINÉ'}</span>
               </span>
               <span className="bg-zinc-950/90 border border-[#FF7A00]/40 text-[#FF7A00] font-bold text-[10px] px-2 py-0.5 rounded-md tabular-nums flex-shrink-0">
                 {allDemoLocked ? 'Coupon Nº***********' : `Coupon Nº${getCouponNumber(coupon)}`}
               </span>
-              <span className="bg-zinc-900/90 border border-zinc-700 text-zinc-200 font-bold text-[10px] px-2 py-0.5 rounded-md tabular-nums">
-                {coupon.matches.length} match{coupon.matches.length > 1 ? 's' : ''}
-              </span>
+              {!isCodeOnly && (
+                <span className="bg-zinc-900/90 border border-zinc-700 text-zinc-200 font-bold text-[10px] px-2 py-0.5 rounded-md tabular-nums">
+                  {coupon.matches.length} match{coupon.matches.length > 1 ? 's' : ''}
+                </span>
+              )}
               {hasLive && (
                 <span className="bg-[#FF2D00]/20 border border-[#FF2D00]/50 text-[#FF2D00] font-bold px-1.5 py-0.5 rounded-md inline-flex items-center space-x-1 flex-shrink-0 text-[10px]">
                   <Radio size={9} className="animate-pulse" />
@@ -513,15 +551,53 @@ export function HomeTab({
           </div>
 
           <div className="flex items-center justify-between gap-3 py-1">
-            <div className="min-w-0">
+            <div className="min-w-0 flex-1">
               <h4 className="text-sm font-black text-white truncate">{coupon.title}</h4>
-              <p className="text-[11px] text-zinc-300 mt-0.5">
-                Appuyez pour afficher les {coupon.matches.length} matchs du combiné
-              </p>
+              {coupon.bookingCode && !allDemoLocked ? (
+                <div className="flex items-center space-x-2 mt-1">
+                  <span className="text-xs font-mono font-black tracking-wider text-[#FF7A00] bg-zinc-950/90 border border-[#FF7A00]/40 px-2 py-0.5 rounded-md">
+                    {hasVipLocked ? '••••••' : coupon.bookingCode}
+                  </span>
+                  {coupon.description && (
+                    <span className="text-[10px] text-zinc-300 truncate">{coupon.description}</span>
+                  )}
+                </div>
+              ) : (
+                <p className="text-[11px] text-zinc-300 mt-0.5">
+                  Appuyez pour afficher les {coupon.matches.length} matchs du combiné
+                </p>
+              )}
             </div>
-            <div className="w-8 h-8 rounded-xl bg-zinc-900/90 border border-zinc-700 flex items-center justify-center text-[#FF7A00] flex-shrink-0">
-              <ChevronRight size={16} />
-            </div>
+
+            {coupon.bookingCode && !allDemoLocked && !hasVipLocked ? (
+              <button
+                type="button"
+                onClick={async (e) => {
+                  e.stopPropagation();
+                  await copyToClipboard(coupon.bookingCode!);
+                  setCopiedCodeCouponId(coupon.id);
+                  showToast({
+                    title: 'Code de pari copié !',
+                    message: `${coupon.bookmaker ? `${coupon.bookmaker} · ` : ''}${coupon.bookingCode}`,
+                    type: 'success',
+                    duration: 2400,
+                  });
+                  setTimeout(() => setCopiedCodeCouponId(null), 2000);
+                }}
+                className={`px-2.5 py-1.5 rounded-xl text-[11px] font-bold flex items-center space-x-1 flex-shrink-0 transition-colors ${
+                  isCodeCopied
+                    ? 'bg-[#00C853] text-white'
+                    : 'bg-gradient-to-r from-[#FF2D00] to-[#FF7A00] text-white shadow'
+                }`}
+              >
+                {isCodeCopied ? <Check size={12} /> : <Copy size={12} />}
+                <span>{isCodeCopied ? 'Copié' : 'Copier'}</span>
+              </button>
+            ) : (
+              <div className="w-8 h-8 rounded-xl bg-zinc-900/90 border border-zinc-700 flex items-center justify-center text-[#FF7A00] flex-shrink-0">
+                <ChevronRight size={16} />
+              </div>
+            )}
           </div>
 
           <div className="flex justify-between items-center mt-2.5 pt-2 border-t border-zinc-800/70 text-[11px] tabular-nums">
@@ -539,7 +615,9 @@ export function HomeTab({
             ) : hasLost ? (
               <span className="text-[#FF2D00] font-bold text-[10px]">❌ PERDU</span>
             ) : (
-              <span className="text-[#FF7A00] font-bold text-[10px]">Voir les cartes →</span>
+              <span className="text-[#FF7A00] font-bold text-[10px]">
+                {isCodeOnly ? 'Voir le code →' : 'Voir les cartes →'}
+              </span>
             )}
           </div>
         </div>
@@ -549,9 +627,9 @@ export function HomeTab({
             <div className="w-9 h-9 rounded-full bg-zinc-900/95 border border-[#FF7A00]/60 flex items-center justify-center text-[#FF7A00] shadow-lg mb-1.5">
               <Lock size={16} />
             </div>
-            <p className="text-xs font-extrabold text-white drop-shadow">Combiné verrouillé</p>
+            <p className="text-xs font-extrabold text-white drop-shadow">Coupon verrouillé</p>
             <p className="text-[10px] text-zinc-200 font-medium mt-0.5">
-              Créez un compte pour voir ce combiné
+              Créez un compte pour voir ce coupon
             </p>
           </div>
         )}
@@ -589,10 +667,17 @@ export function HomeTab({
             <p className="text-xs text-zinc-200">Bonjour 👋</p>
             <h2 className="text-lg font-bold text-white">{user.name || 'Parieur Pro'}</h2>
           </div>
-          <div className="flex items-center space-x-1.5 bg-zinc-900/70 backdrop-blur-md border border-white/15 px-3 py-1.5 rounded-full">
+          <button
+            type="button"
+            onClick={() => onOpenBeSoccerLive?.()}
+            className="flex items-center space-x-1.5 bg-zinc-900/75 backdrop-blur-md border border-white/15 hover:border-[#FF2D00]/60 px-3 py-1.5 rounded-xl transition-colors"
+          >
             <Flame size={14} className="text-[#FF2D00]" />
             <span className="text-xs font-bold text-white">WinDay Live</span>
-          </div>
+            {liveFeed && liveFeed.some((f) => f.state === 'in') && (
+              <span className="w-2 h-2 rounded-full bg-[#FF2D00] animate-ping" />
+            )}
+          </button>
         </div>
 
         {/* Search Bar */}
@@ -727,6 +812,7 @@ export function HomeTab({
                   const demoLocked = isMatchDemoLocked(match, isDemo, demoUnlockedIds, todayStr);
                   const isLocked = !demoLocked && match.isVip && !user.isVip;
                   const isFavorite = favoriteMatchIds.includes(match.id);
+                  const timing = computeMatchTimingState(match, nowMs, liveFeed);
 
                   return (
                     <motion.div
@@ -759,13 +845,19 @@ export function HomeTab({
                               <span className="bg-zinc-900 border border-zinc-700 text-zinc-300 font-bold px-1.5 py-0.5 rounded-md tabular-nums flex-shrink-0 text-[10px]">
                                 {demoLocked ? 'Nº***********' : `Nº${getMatchBetNumber(match)}`}
                               </span>
-                              {!demoLocked && match.isLive && (
+                              {!demoLocked && timing.isHalfTime && (
+                                <span className="bg-amber-500/20 border border-amber-500/50 text-amber-300 font-black px-1.5 py-0.5 rounded-md inline-flex items-center space-x-1 flex-shrink-0 text-[10px]">
+                                  <PauseCircle size={9} />
+                                  <span>Half-time</span>
+                                </span>
+                              )}
+                              {!demoLocked && timing.isLiveNow && !timing.isHalfTime && (
                                 <span className="bg-[#FF2D00]/20 border border-[#FF2D00]/50 text-[#FF2D00] font-bold px-1.5 py-0.5 rounded-md inline-flex items-center space-x-1 flex-shrink-0 text-[10px]">
                                   <Radio size={9} className="animate-pulse" />
                                   <span>EN DIRECT</span>
                                 </span>
                               )}
-                              {!demoLocked && !match.isLive && match.isPreMatch && (
+                              {!demoLocked && !timing.isLiveNow && match.isPreMatch && (
                                 <span className="bg-zinc-800 text-zinc-300 font-semibold px-1.5 py-0.5 rounded-md flex-shrink-0 text-[10px]">
                                   Avant-match
                                 </span>
@@ -775,6 +867,7 @@ export function HomeTab({
                           <div className="flex items-center space-x-2 flex-shrink-0 pt-0.5">
                             <MatchCountdown
                               match={match}
+                              liveFeed={liveFeed}
                               demoLocked={demoLocked}
                               className="text-[#A0A0A0] font-medium"
                             />
@@ -977,6 +1070,7 @@ export function HomeTab({
                           </span>
                           <MatchCountdown
                             match={match}
+                            liveFeed={liveFeed}
                             demoLocked={demoLocked}
                             className="text-[#A0A0A0] font-medium"
                           />
@@ -1197,6 +1291,61 @@ export function HomeTab({
             </div>
 
             <div className="p-4 overflow-y-auto overscroll-y-contain space-y-3">
+              {selectedCoupon.bookingCode && (
+                <div className="bg-zinc-900 border border-[#FF7A00]/45 rounded-2xl p-3 flex items-center justify-between gap-2">
+                  <div>
+                    <span className="text-[10px] font-bold text-[#FF7A00] uppercase tracking-wider block">
+                      Code de Pari · {selectedCoupon.bookmaker || 'Bookmaker'}
+                    </span>
+                    <span className="text-base font-mono font-black tracking-widest text-white">
+                      {selectedCoupon.isVip && !user.isVip ? '••••••' : selectedCoupon.bookingCode}
+                    </span>
+                    {selectedCoupon.description && (
+                      <p className="text-[11px] text-zinc-400 mt-0.5">{selectedCoupon.description}</p>
+                    )}
+                  </div>
+                  {selectedCoupon.isVip && !user.isVip ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedCouponId(null);
+                        onGoToVip();
+                      }}
+                      className="px-3 py-2 rounded-xl bg-amber-500/20 border border-amber-500/40 text-amber-300 text-xs font-bold flex items-center space-x-1"
+                    >
+                      <Lock size={13} />
+                      <span>VIP</span>
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        await copyToClipboard(selectedCoupon.bookingCode!);
+                        setCopiedCodeCouponId(selectedCoupon.id);
+                        showToast({
+                          title: 'Code de pari copié !',
+                          message: selectedCoupon.bookingCode,
+                          type: 'success',
+                          duration: 2400,
+                        });
+                        setTimeout(() => setCopiedCodeCouponId(null), 2000);
+                      }}
+                      className={`px-3 py-2 rounded-xl text-xs font-bold flex items-center space-x-1.5 transition-colors ${
+                        copiedCodeCouponId === selectedCoupon.id
+                          ? 'bg-[#00C853] text-white'
+                          : 'bg-gradient-to-r from-[#FF2D00] to-[#FF7A00] text-white shadow'
+                      }`}
+                    >
+                      {copiedCodeCouponId === selectedCoupon.id ? (
+                        <Check size={14} />
+                      ) : (
+                        <Copy size={14} />
+                      )}
+                      <span>{copiedCodeCouponId === selectedCoupon.id ? 'Copié !' : 'Copier code'}</span>
+                    </button>
+                  )}
+                </div>
+              )}
               {selectedCoupon.matches.map((match) => renderMatchCard(match, 'coupon-detail'))}
             </div>
           </motion.div>

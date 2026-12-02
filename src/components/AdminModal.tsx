@@ -22,6 +22,8 @@ import {
   RefreshCw,
   Database,
   Target,
+  Ticket,
+  PauseCircle,
 } from 'lucide-react';
 import {
   Match,
@@ -37,10 +39,33 @@ import {
 } from '../types';
 import { SUPABASE_SETUP_SQL, SupabaseSyncStatus, RemoteMutationResult } from '../db/remoteDb';
 import { useToast } from './ToastProvider';
+import { LiveFeedMatch, computeMatchTimingState } from '../utils/liveMatchSync';
+import { useSharedNowMs } from './MatchCountdown';
+import { copyToClipboard } from '../utils/couponLink';
 
 export interface DraftCouponMatch extends Omit<Match, 'id' | 'status'> {
   existingId?: string;
 }
+
+export interface CouponPublishMetadata {
+  bookingCode?: string;
+  bookmaker?: string;
+  description?: string;
+  isVip?: boolean;
+  totalOddsOverride?: string;
+  totalPointsOverride?: number;
+  date?: string;
+}
+
+const BOOKMAKERS = [
+  '1xBet',
+  'Betwinner',
+  'Melbet',
+  'PremierBet',
+  'Megapari',
+  '22Bet',
+  'Autre',
+] as const;
 
 interface AdminModalProps {
   isOpen: boolean;
@@ -49,10 +74,15 @@ interface AdminModalProps {
   coupons: Coupon[];
   vipRequests: VipPaymentRequest[];
   registeredUsers: RegisteredUserRecord[];
+  liveFeed?: LiveFeedMatch[];
   supabaseStatus?: SupabaseSyncStatus;
   onRetrySync?: () => Promise<void>;
   onAddMatch: (match: Omit<Match, 'id' | 'status'>) => Promise<RemoteMutationResult>;
-  onAddCoupon: (title: string, couponMatches: DraftCouponMatch[]) => Promise<RemoteMutationResult>;
+  onAddCoupon: (
+    title: string,
+    couponMatches: DraftCouponMatch[],
+    metadata?: CouponPublishMetadata
+  ) => Promise<RemoteMutationResult>;
   onUpdateMatchStatus: (matchId: string, status: 'pending' | 'won' | 'lost') => void;
   onToggleMatchLive: (matchId: string) => void;
   onUpdateMatchScore: (matchId: string, newScore: string) => void;
@@ -71,6 +101,7 @@ export function AdminModal({
   coupons,
   vipRequests,
   registeredUsers,
+  liveFeed,
   supabaseStatus = 'connected',
   onRetrySync,
   onAddMatch,
@@ -85,7 +116,7 @@ export function AdminModal({
   onDeleteVipRequest,
   onDeleteRegisteredUser,
 }: AdminModalProps) {
-  const [activeTab, setActiveTab] = useState<'add' | 'manage' | 'vip' | 'users'>('add');
+  const [activeTab, setActiveTab] = useState<'add' | 'codes' | 'manage' | 'vip' | 'users'>('add');
   const [publishType, setPublishType] = useState<'simple' | 'coupon'>('simple');
   const [zoomedPhoto, setZoomedPhoto] = useState<string | null>(null);
   const [userSearch, setUserSearch] = useState('');
@@ -120,12 +151,29 @@ export function AdminModal({
 
   // Coupon (Combiné) fields
   const [couponTitle, setCouponTitle] = useState('Super Combiné du Jour');
+  const [couponBookingCode, setCouponBookingCode] = useState('');
+  const [couponBookmaker, setCouponBookmaker] = useState<string>('1xBet');
   const [couponDraftMatches, setCouponDraftMatches] = useState<DraftCouponMatch[]>([]);
   const [formError, setFormError] = useState<string | null>(null);
+
+  // Standalone Coupon & Bet Code fields ('codes' tab)
+  const [codeTitle, setCodeTitle] = useState('Coupon Code du Jour');
+  const [codeValue, setCodeValue] = useState('');
+  const [codeBookmaker, setCodeBookmaker] = useState<string>('1xBet');
+  const [codeCustomBookmaker, setCodeCustomBookmaker] = useState('');
+  const [codeOdds, setCodeOdds] = useState('');
+  const [codePoints, setCodePoints] = useState('30');
+  const [codeDate, setCodeDate] = useState(getLocalTodayDate);
+  const [codeDescription, setCodeDescription] = useState('');
+  const [codeIsVip, setCodeIsVip] = useState(false);
+  const [codeFormError, setCodeFormError] = useState<string | null>(null);
+  const [copiedCodeId, setCopiedCodeId] = useState<string | null>(null);
 
   // Manage tab inline score editing
   const [editingScoreId, setEditingScoreId] = useState<string | null>(null);
   const [editingScoreVal, setEditingScoreVal] = useState('');
+
+  const manageNowMs = useSharedNowMs(isOpen && activeTab === 'manage');
 
   if (!isOpen) return null;
 
@@ -291,7 +339,18 @@ export function AdminModal({
       }
       setIsSubmitting(true);
       try {
-        const res = await onAddCoupon(couponTitle.trim() || 'Coupon Combiné WinDay', finalMatches);
+        const cleanCode = couponBookingCode.trim().toUpperCase();
+        const res = await onAddCoupon(
+          couponTitle.trim() || 'Coupon Combiné WinDay',
+          finalMatches,
+          cleanCode
+            ? {
+                bookingCode: cleanCode,
+                bookmaker: couponBookmaker,
+                date,
+              }
+            : { date }
+        );
         if (!res.ok) {
           const msg = res.error || "Erreur lors de l'envoi vers Supabase.";
           setFormError(msg);
@@ -299,6 +358,7 @@ export function AdminModal({
           return;
         }
         setCouponDraftMatches([]);
+        setCouponBookingCode('');
         resetMatchInputs();
         onClose();
       } finally {
@@ -306,6 +366,63 @@ export function AdminModal({
       }
     }
   };
+
+  const handlePublishCodeCoupon = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (isSubmitting) return;
+    setCodeFormError(null);
+
+    const cleanCode = codeValue.trim().toUpperCase();
+    if (!cleanCode) {
+      const msg = 'Veuillez saisir un code de pari à publier (ex: XK84P).';
+      setCodeFormError(msg);
+      showToast({ title: 'Code de pari manquant', message: msg, type: 'warning' });
+      return;
+    }
+
+    const resolvedBookmaker =
+      codeBookmaker === 'Autre'
+        ? codeCustomBookmaker.trim() || 'Bookmaker'
+        : codeBookmaker;
+
+    setIsSubmitting(true);
+    try {
+      const res = await onAddCoupon(
+        codeTitle.trim() || `Coupon ${resolvedBookmaker}`,
+        [],
+        {
+          bookingCode: cleanCode,
+          bookmaker: resolvedBookmaker,
+          description: codeDescription.trim() || undefined,
+          isVip: codeIsVip,
+          totalOddsOverride: codeOdds.trim() || undefined,
+          totalPointsOverride: Math.max(0, Number(codePoints) || 0),
+          date: codeDate || getLocalTodayDate(),
+        }
+      );
+
+      if (!res.ok) {
+        const msg = res.error || "Erreur lors de l'envoi vers Supabase.";
+        setCodeFormError(msg);
+        showToast({ title: 'Publication refusée', message: msg, type: 'error' });
+        return;
+      }
+
+      setCodeValue('');
+      setCodeOdds('');
+      setCodeDescription('');
+      setCodeIsVip(false);
+      showToast({
+        title: 'Code de pari publié !',
+        message: `${resolvedBookmaker} · ${cleanCode}`,
+        type: 'success',
+      });
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const codeCoupons = coupons.filter((c) => Boolean(c.bookingCode) || c.matches.length === 0);
 
   const pendingImportableMatches = matches.filter(
     (m) => m.status === 'pending' && !couponDraftMatches.some((d) => d.existingId === m.id)
@@ -346,6 +463,16 @@ export function AdminModal({
             }`}
           >
             Publier
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('codes')}
+            className={`flex-1 py-2.5 px-2 text-[11px] font-bold border-b-2 transition-colors flex items-center justify-center space-x-1 whitespace-nowrap ${
+              activeTab === 'codes' ? 'border-[#FF2D00] text-[#FF7A00]' : 'border-transparent text-[#A0A0A0]'
+            }`}
+          >
+            <Ticket size={12} />
+            <span>Codes ({codeCoupons.length})</span>
           </button>
           <button
             type="button"
@@ -494,6 +621,35 @@ export function AdminModal({
                       placeholder="Ex: Combiné Champions League"
                       required
                     />
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="text-[11px] text-[#A0A0A0] block mb-1">
+                        Code de pari (optionnel)
+                      </label>
+                      <input
+                        type="text"
+                        value={couponBookingCode}
+                        onChange={(e) => setCouponBookingCode(e.target.value.toUpperCase())}
+                        className="w-full bg-zinc-900 border border-zinc-700 text-white rounded-xl p-2 text-xs font-mono font-bold uppercase focus:border-[#FF7A00] outline-none"
+                        placeholder="Ex: XK84P"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-[11px] text-[#A0A0A0] block mb-1">Bookmaker</label>
+                      <select
+                        value={couponBookmaker}
+                        onChange={(e) => setCouponBookmaker(e.target.value)}
+                        className="w-full bg-zinc-900 border border-zinc-700 text-white rounded-xl p-2 text-xs focus:border-[#FF7A00] outline-none"
+                      >
+                        {BOOKMAKERS.filter((b) => b !== 'Autre').map((bk) => (
+                          <option key={bk} value={bk}>
+                            {bk}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
                   </div>
 
                   {/* Quick import from existing matches */}
@@ -905,12 +1061,252 @@ export function AdminModal({
             </form>
           )}
 
+          {activeTab === 'codes' && (
+            <div className="space-y-4">
+              <form
+                onSubmit={handlePublishCodeCoupon}
+                className="bg-zinc-900/50 border border-zinc-800 rounded-2xl p-3.5 space-y-3"
+              >
+                <div className="flex items-center space-x-2">
+                  <div className="p-2 rounded-xl bg-gradient-to-r from-[#FF2D00]/20 to-[#FF7A00]/20 text-[#FF7A00]">
+                    <Ticket size={16} />
+                  </div>
+                  <div>
+                    <h3 className="text-xs font-black text-white">
+                      Publier un Coupon & Code de Pari
+                    </h3>
+                    <p className="text-[10px] text-[#A0A0A0]">
+                      Les utilisateurs pourront copier le code en un clic
+                    </p>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="text-[11px] text-[#FF7A00] font-bold block mb-1">
+                    Code de Pari *
+                  </label>
+                  <input
+                    type="text"
+                    value={codeValue}
+                    onChange={(e) => setCodeValue(e.target.value.toUpperCase())}
+                    className="w-full bg-zinc-950 border border-[#FF7A00]/60 text-white rounded-xl p-3 text-base font-mono font-black tracking-widest uppercase focus:border-[#FF2D00] outline-none"
+                    placeholder="EX: X8K4P"
+                    required
+                  />
+                </div>
+
+                <div>
+                  <label className="text-[11px] text-[#A0A0A0] block mb-1.5">
+                    Bookmaker / Plateforme
+                  </label>
+                  <div className="flex flex-wrap gap-1.5">
+                    {BOOKMAKERS.map((bk) => (
+                      <button
+                        key={bk}
+                        type="button"
+                        onClick={() => setCodeBookmaker(bk)}
+                        className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold border transition-all ${
+                          codeBookmaker === bk
+                            ? 'bg-gradient-to-r from-[#FF2D00] to-[#FF7A00] border-transparent text-white shadow'
+                            : 'bg-zinc-900 border-zinc-700 text-zinc-300 hover:border-zinc-500'
+                        }`}
+                      >
+                        {bk}
+                      </button>
+                    ))}
+                  </div>
+                  {codeBookmaker === 'Autre' && (
+                    <input
+                      type="text"
+                      value={codeCustomBookmaker}
+                      onChange={(e) => setCodeCustomBookmaker(e.target.value)}
+                      className="mt-2 w-full bg-zinc-900 border border-zinc-700 text-white rounded-xl p-2 text-xs focus:border-[#FF2D00] outline-none"
+                      placeholder="Nom du bookmaker..."
+                    />
+                  )}
+                </div>
+
+                <div>
+                  <label className="text-[11px] text-[#A0A0A0] block mb-1">Titre du Coupon</label>
+                  <input
+                    type="text"
+                    value={codeTitle}
+                    onChange={(e) => setCodeTitle(e.target.value)}
+                    className="w-full bg-zinc-900 border border-zinc-700 text-white rounded-xl p-2.5 text-xs focus:border-[#FF2D00] outline-none"
+                    placeholder="Ex: Coupon Code VIP Cote 10+"
+                  />
+                </div>
+
+                <div className="grid grid-cols-3 gap-2">
+                  <div>
+                    <label className="text-[11px] text-[#A0A0A0] block mb-1">Date</label>
+                    <input
+                      type="date"
+                      value={codeDate}
+                      onChange={(e) => setCodeDate(e.target.value)}
+                      className="w-full bg-zinc-900 border border-zinc-700 text-white rounded-xl p-2 text-xs focus:border-[#FF2D00] outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[11px] text-[#A0A0A0] block mb-1">Cote (opt.)</label>
+                    <input
+                      type="text"
+                      value={codeOdds}
+                      onChange={(e) => setCodeOdds(e.target.value)}
+                      className="w-full bg-zinc-900 border border-zinc-700 text-white rounded-xl p-2 text-xs tabular-nums focus:border-[#FF2D00] outline-none"
+                      placeholder="Ex: 12.50"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[11px] text-[#FF7A00] font-semibold block mb-1">
+                      Points
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      value={codePoints}
+                      onChange={(e) => setCodePoints(e.target.value)}
+                      className="w-full bg-zinc-900 border border-[#FF7A00]/50 text-white rounded-xl p-2 text-xs font-bold tabular-nums focus:border-[#FF2D00] outline-none"
+                      placeholder="30"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="text-[11px] text-[#A0A0A0] block mb-1">
+                    Notes / Instructions (optionnel)
+                  </label>
+                  <input
+                    type="text"
+                    value={codeDescription}
+                    onChange={(e) => setCodeDescription(e.target.value)}
+                    className="w-full bg-zinc-900 border border-zinc-700 text-white rounded-xl p-2.5 text-xs focus:border-[#FF2D00] outline-none"
+                    placeholder="Ex: 5 sélections · Valable avant 20h00"
+                  />
+                </div>
+
+                <div className="flex items-center space-x-3 bg-zinc-900/70 p-2.5 rounded-xl border border-zinc-800">
+                  <input
+                    type="checkbox"
+                    id="codeIsVip"
+                    checked={codeIsVip}
+                    onChange={(e) => setCodeIsVip(e.target.checked)}
+                    className="w-4 h-4 accent-[#FF2D00] rounded cursor-pointer"
+                  />
+                  <label htmlFor="codeIsVip" className="text-xs text-white font-medium cursor-pointer">
+                    🔒 Code réservé aux abonnés VIP
+                  </label>
+                </div>
+
+                {codeFormError && (
+                  <p className="text-xs text-[#FF2D00] bg-[#FF2D00]/10 border border-[#FF2D00]/30 rounded-xl px-3 py-2 font-medium">
+                    {codeFormError}
+                  </p>
+                )}
+
+                <button
+                  type="submit"
+                  disabled={isSubmitting}
+                  className="w-full py-3 bg-gradient-to-r from-[#FF2D00] to-[#FF7A00] text-white text-xs font-bold rounded-xl shadow-lg shadow-[#FF2D00]/30 hover:opacity-95 disabled:opacity-60 transition-all flex items-center justify-center space-x-2"
+                >
+                  <Plus size={16} />
+                  <span>
+                    {isSubmitting ? 'Publication sur Supabase...' : 'Publier le Code de Pari'}
+                  </span>
+                </button>
+              </form>
+
+              {/* Liste des coupons codes publiés */}
+              <div className="space-y-2.5">
+                <h4 className="text-[11px] font-bold text-[#A0A0A0] uppercase tracking-wider">
+                  Codes de Pari Publiés ({codeCoupons.length})
+                </h4>
+                {codeCoupons.length === 0 ? (
+                  <p className="text-center text-xs text-[#A0A0A0] py-6 bg-zinc-900/40 rounded-2xl border border-zinc-800/70">
+                    Aucun code de pari publié pour le moment.
+                  </p>
+                ) : (
+                  codeCoupons.map((c) => {
+                    const isCopied = copiedCodeId === c.id;
+                    return (
+                      <div
+                        key={c.id}
+                        className="bg-zinc-900 border border-zinc-800 rounded-2xl p-3 flex items-center justify-between gap-2"
+                      >
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center flex-wrap gap-1.5">
+                            {c.bookmaker && (
+                              <span className="text-[10px] bg-[#FF7A00]/20 border border-[#FF7A00]/40 text-[#FF7A00] font-black px-2 py-0.5 rounded-md">
+                                {c.bookmaker}
+                              </span>
+                            )}
+                            {c.isVip && (
+                              <span className="text-[10px] bg-amber-500/20 text-amber-400 font-bold px-1.5 py-0.5 rounded">
+                                VIP
+                              </span>
+                            )}
+                            <span className="text-[10px] text-zinc-400 tabular-nums">
+                              Coupon Nº{getCouponNumber(c)}
+                            </span>
+                          </div>
+                          <p className="text-xs font-bold text-white truncate mt-1">{c.title}</p>
+                          {c.bookingCode && (
+                            <p className="text-sm font-mono font-black text-[#FF7A00] tracking-wider mt-0.5">
+                              {c.bookingCode}
+                            </p>
+                          )}
+                        </div>
+
+                        <div className="flex items-center space-x-1.5 flex-shrink-0">
+                          {c.bookingCode && (
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                await copyToClipboard(c.bookingCode!);
+                                setCopiedCodeId(c.id);
+                                showToast({
+                                  title: 'Code copié !',
+                                  message: c.bookingCode,
+                                  type: 'success',
+                                  duration: 2400,
+                                });
+                                setTimeout(() => setCopiedCodeId(null), 2000);
+                              }}
+                              className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold flex items-center space-x-1 transition-colors ${
+                                isCopied
+                                  ? 'bg-[#00C853] text-white'
+                                  : 'bg-zinc-800 border border-zinc-700 text-white hover:border-[#FF7A00]'
+                              }`}
+                            >
+                              {isCopied ? <Check size={12} /> : <Copy size={12} />}
+                              <span>{isCopied ? 'Copié' : 'Copier'}</span>
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => onDeleteCoupon(c.id)}
+                            className="p-1.5 bg-zinc-800 border border-zinc-700 text-red-400 rounded-lg hover:bg-red-500/20"
+                            title="Supprimer ce coupon"
+                          >
+                            <Trash2 size={15} />
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+            </div>
+          )}
+
           {activeTab === 'manage' && (
             <div className="space-y-3">
               {matches.length === 0 ? (
                 <p className="text-center text-xs text-[#A0A0A0] py-8">Aucun match publié pour le moment.</p>
               ) : (
-                matches.map((m) => (
+                matches.map((m) => {
+                  const timing = computeMatchTimingState(m, manageNowMs, liveFeed);
+                  return (
                   <div key={m.id} className="bg-zinc-900 border border-zinc-800 p-3 rounded-2xl space-y-2">
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
@@ -936,15 +1332,21 @@ export function AdminModal({
                               Fin
                             </span>
                           )}
-                          {m.isLive && m.status === 'pending' && (
-                            <span className="text-[10px] bg-[#FF2D00]/20 text-[#FF2D00] font-bold px-1.5 py-0.5 rounded flex items-center space-x-1">
-                              <Radio size={10} className="animate-pulse" />
-                              <span>EN DIRECT</span>
+                          {timing.isHalfTime && m.status === 'pending' && (
+                            <span className="text-[10px] bg-amber-500/20 border border-amber-500/50 text-amber-300 font-black px-1.5 py-0.5 rounded inline-flex items-center space-x-1">
+                              <PauseCircle size={10} />
+                              <span>Half-time</span>
                             </span>
                           )}
-                          {!m.isLive && m.status === 'pending' && (
-                            <span className="text-[10px] bg-zinc-800 text-zinc-300 font-semibold px-1.5 py-0.5 rounded">
-                              Avant-match
+                          {timing.isLiveNow && !timing.isHalfTime && m.status === 'pending' && (
+                            <span className="text-[10px] bg-[#FF2D00]/20 text-[#FF2D00] font-bold px-1.5 py-0.5 rounded inline-flex items-center space-x-1 tabular-nums">
+                              <Radio size={10} className="animate-pulse" />
+                              <span>EN DIRECT · {timing.displayClock}</span>
+                            </span>
+                          )}
+                          {!timing.isLiveNow && m.status === 'pending' && (
+                            <span className="text-[10px] bg-zinc-800 text-zinc-300 font-semibold px-1.5 py-0.5 rounded tabular-nums">
+                              Avant-match · {timing.displayClock}
                             </span>
                           )}
                         </div>
@@ -955,7 +1357,7 @@ export function AdminModal({
 
                         <p className="text-[10px] text-[#A0A0A0] tabular-nums">
                           {m.prediction ? `Prono: ${m.prediction} · ` : ''}
-                          {m.isPreMatch && m.status === 'pending' ? 'Score exact' : 'Score'}: {m.score} | Cote: {m.odds}
+                          {m.isPreMatch && m.status === 'pending' ? 'Score exact' : 'Score'}: {timing.liveScore || m.score} | Cote: {m.odds}
                           {m.points !== undefined ? ` | ${m.points} pts` : ''} |{' '}
                           <span className="uppercase font-semibold text-white">
                             {m.status === 'won' ? 'GAGNÉ' : m.status === 'lost' ? 'PERDU' : m.status}
@@ -1052,7 +1454,8 @@ export function AdminModal({
                       </div>
                     )}
                   </div>
-                ))
+                  );
+                })
               )}
 
               {coupons.length > 0 && (

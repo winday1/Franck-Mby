@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Lock, Trophy, Radio } from 'lucide-react';
+import { Lock, Trophy, Radio, PauseCircle } from 'lucide-react';
 import {
   Match,
   UserProfile,
@@ -11,7 +11,8 @@ import {
 } from '../types';
 import { TeamLogo } from '../components/TeamLogo';
 import { LeagueLogo } from '../components/LeagueLogo';
-import { MatchCountdown } from '../components/MatchCountdown';
+import { MatchCountdown, useSharedNowMs } from '../components/MatchCountdown';
+import { LiveFeedMatch, computeMatchTimingState } from '../utils/liveMatchSync';
 import { FavoriteHeartButton } from '../components/FavoriteHeartButton';
 import {
   getDemoUnlockedMatchIds,
@@ -23,25 +24,30 @@ import { PlayersBackdrop } from '../components/PlayersBackdrop';
 
 interface ScoresTabProps {
   matches: Match[];
+  liveFeed?: LiveFeedMatch[];
   user: UserProfile;
   favoriteMatchIds: string[];
   onToggleFavorite: (matchId: string) => void;
   onGoToVip: () => void;
   onSelectMatch: (match: Match) => void;
   onDemoLockedClick?: () => void;
+  onOpenBeSoccerLive?: () => void;
 }
 
 export function ScoresTab({
   matches,
+  liveFeed,
   user,
   favoriteMatchIds,
   onToggleFavorite,
   onGoToVip,
   onSelectMatch,
   onDemoLockedClick,
+  onOpenBeSoccerLive,
 }: ScoresTabProps) {
   const [selectedDateFilter, setSelectedDateFilter] = useState<'passes' | 'hier' | 'aujourdhui' | 'demain'>('aujourdhui');
   const [typeFilter, setTypeFilter] = useState<'Tous' | 'En direct' | 'Gratuit' | 'VIP' | SportType>('Tous');
+  const nowMs = useSharedNowMs(true);
 
   const getLocalDateKey = (offsetDays: number) => {
     const d = new Date();
@@ -62,6 +68,11 @@ export function ScoresTab({
     [isDemo, matches, todayKey]
   );
 
+  const liveFeedInProgressCount = useMemo(
+    () => (liveFeed ? liveFeed.filter((f) => f.state === 'in').length : 0),
+    [liveFeed]
+  );
+
   // Filter matches by selected date/status (Passés / Hier / Aujourd'hui / Demain) and type/sport
   const filteredMatches = matches.filter((m) => {
     if (selectedDateFilter === 'passes') {
@@ -75,7 +86,8 @@ export function ScoresTab({
       if (m.date !== todayKey || m.status !== 'pending') return false;
     }
 
-    if (typeFilter === 'En direct' && !(m.isLive && m.status === 'pending')) return false;
+    const timing = computeMatchTimingState(m, nowMs, liveFeed);
+    if (typeFilter === 'En direct' && !(timing.isLiveNow && m.status === 'pending')) return false;
     if (typeFilter === 'Gratuit' && m.isVip) return false;
     if (typeFilter === 'VIP' && !m.isVip) return false;
     if (
@@ -94,10 +106,28 @@ export function ScoresTab({
       <PlayersBackdrop startIndex={0} />
       <div className="relative z-10 h-full w-full overflow-y-auto overscroll-y-contain scrollbar-none">
         <div className="pb-24 pt-3 px-4 sm:px-6 w-full space-y-4">
-          <h2 className="text-lg font-bold text-white flex items-center space-x-2 drop-shadow-[0_2px_6px_rgba(0,0,0,0.9)]">
-            <Trophy className="text-[#FF2D00]" size={22} />
-            <span>Scores & Pronostics Live</span>
-          </h2>
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-lg font-bold text-white flex items-center space-x-2 drop-shadow-[0_2px_6px_rgba(0,0,0,0.9)]">
+              <Trophy className="text-[#FF2D00]" size={22} />
+              <span>Scores & Pronostics Live</span>
+            </h2>
+
+            {onOpenBeSoccerLive && (
+              <button
+                type="button"
+                onClick={onOpenBeSoccerLive}
+                className="px-2.5 py-1.5 rounded-xl bg-[#121212]/80 backdrop-blur-md border border-[#FF2D00]/50 text-white text-[11px] font-bold flex items-center space-x-1.5 hover:border-[#FF7A00] transition-colors flex-shrink-0 shadow"
+              >
+                <Radio size={12} className="text-[#FF2D00] animate-pulse" />
+                <span>BeSoccer Direct</span>
+                {liveFeedInProgressCount > 0 && (
+                  <span className="bg-[#FF2D00] text-white text-[9px] font-black px-1.5 py-0.2 rounded tabular-nums">
+                    {liveFeedInProgressCount}
+                  </span>
+                )}
+              </button>
+            )}
+          </div>
 
           {/* Date Selector */}
           <div className="grid grid-cols-4 gap-1.5 bg-[#121212]/68 backdrop-blur-md p-1.5 rounded-2xl border border-white/12">
@@ -172,6 +202,7 @@ export function ScoresTab({
             const isWon = match.status === 'won';
             const isLost = match.status === 'lost';
             const isFavorite = favoriteMatchIds.includes(match.id);
+            const timing = computeMatchTimingState(match, nowMs, liveFeed);
 
             return (
               <motion.div
@@ -217,13 +248,19 @@ export function ScoresTab({
                           Fin
                         </span>
                       )}
-                      {!demoLocked && match.isLive && match.status === 'pending' && (
+                      {!demoLocked && timing.isHalfTime && match.status === 'pending' && (
+                        <span className="bg-amber-500/20 border border-amber-500/50 text-amber-300 font-black px-1.5 py-0.5 rounded-md inline-flex items-center space-x-1 flex-shrink-0">
+                          <PauseCircle size={9} />
+                          <span>Half-time</span>
+                        </span>
+                      )}
+                      {!demoLocked && timing.isLiveNow && !timing.isHalfTime && match.status === 'pending' && (
                         <span className="bg-[#FF2D00]/20 border border-[#FF2D00]/50 text-[#FF2D00] font-bold px-1.5 py-0.5 rounded-md inline-flex items-center space-x-1 flex-shrink-0">
                           <Radio size={9} className="animate-pulse" />
                           <span>EN DIRECT</span>
                         </span>
                       )}
-                      {!demoLocked && !match.isLive && match.isPreMatch && match.status === 'pending' && (
+                      {!demoLocked && !timing.isLiveNow && match.isPreMatch && match.status === 'pending' && (
                         <span className="bg-zinc-800 text-zinc-300 font-semibold px-1.5 py-0.5 rounded-md flex-shrink-0">
                           Avant-match
                         </span>
@@ -238,6 +275,7 @@ export function ScoresTab({
                       )}
                       <MatchCountdown
                         match={match}
+                        liveFeed={liveFeed}
                         demoLocked={demoLocked}
                         className="text-[#A0A0A0] font-medium"
                       />
@@ -292,6 +330,11 @@ export function ScoresTab({
                           >
                             {match.prediction || match.score}
                           </div>
+                          {timing.liveScore && timing.isLiveNow && match.status === 'pending' && (
+                            <span className="text-[10px] text-[#00C853] font-black block mt-0.5 tabular-nums">
+                              Direct : {timing.liveScore}
+                            </span>
+                          )}
                           {match.prediction && match.score && match.score !== match.prediction && match.score !== 'À venir' && (
                             <span className="text-[10px] text-zinc-300 font-semibold block mt-0.5 tabular-nums">
                               {match.isPreMatch && match.status === 'pending' ? `Score exact : ${match.score}` : match.score}

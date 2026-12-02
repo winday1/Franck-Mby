@@ -317,14 +317,21 @@ export async function renderCouponToCanvas(
 
   const kpis = [
     {
-      label: 'SÉLECTIONS',
-      value: `${matchCount} Match${matchCount > 1 ? 's' : ''}`,
+      label: matchCount > 0 ? 'SÉLECTIONS' : 'BOOKMAKER',
+      value:
+        matchCount > 0
+          ? `${matchCount} Match${matchCount > 1 ? 's' : ''}`
+          : coupon.bookmaker || 'Code Pari',
       color: '#FFFFFF',
       highlight: false,
     },
     {
-      label: 'TOTAL POINTS',
-      value: `${totalPoints} pts`,
+      label: coupon.bookingCode ? 'CODE DE PARI' : 'TOTAL POINTS',
+      value: coupon.bookingCode
+        ? coupon.isVip && !options.userIsVip
+          ? 'VIP'
+          : coupon.bookingCode
+        : `${totalPoints} pts`,
       color: '#FF7A00',
       highlight: false,
     },
@@ -364,8 +371,42 @@ export async function renderCouponToCanvas(
     ctx.fillText(truncateText(ctx, kpi.value, kpiWidth - 44), kx + 22, y + 48);
   });
 
-  // 4. Match Cards
+  // 4. Match Cards or Code-Only Banner
   y += kpiHeight + 28;
+
+  if (matchCount === 0) {
+    const codeCardH = 166;
+    ctx.fillStyle = '#161619';
+    ctx.strokeStyle = 'rgba(255, 122, 0, 0.5)';
+    ctx.lineWidth = 1.5;
+    drawRoundedRect(ctx, paddingX, y, contentWidth, codeCardH, 22);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#FF7A00';
+    ctx.font = '800 18px system-ui, -apple-system, sans-serif';
+    ctx.fillText(
+      `CODE DE PARI · ${(coupon.bookmaker || 'WINDAY').toUpperCase()}`,
+      width / 2,
+      y + 44
+    );
+
+    ctx.fillStyle = '#FFFFFF';
+    ctx.font = '900 44px system-ui, -apple-system, sans-serif';
+    const shownCode =
+      coupon.isVip && !options.userIsVip
+        ? 'RÉSERVÉ VIP'
+        : coupon.bookingCode || `Coupon Nº${getCouponNumber(coupon)}`;
+    ctx.fillText(truncateText(ctx, shownCode, contentWidth - 80), width / 2, y + 102);
+
+    if (coupon.description) {
+      ctx.fillStyle = '#A1A1AA';
+      ctx.font = '600 17px system-ui, -apple-system, sans-serif';
+      ctx.fillText(truncateText(ctx, coupon.description, contentWidth - 80), width / 2, y + 142);
+    }
+  }
 
   coupon.matches.forEach((match, idx) => {
     const cy = y + idx * (matchCardHeight + matchGap);

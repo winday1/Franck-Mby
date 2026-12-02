@@ -137,6 +137,11 @@ export interface Coupon {
   id: string;
   couponNumber?: string; // Numéro unique du coupon combiné (ex: 23444366787)
   title: string;
+  bookingCode?: string; // Code de pari directement copiable (ex: XK84P)
+  bookmaker?: string; // Plateforme de pari (ex: 1xBet, Betwinner, Melbet...)
+  description?: string; // Notes / détails du coupon code
+  isVip?: boolean; // Réservé aux abonnés VIP (pour coupons code uniquement)
+  date?: string; // YYYY-MM-DD
   matches: Match[];
   totalOdds: string;
   totalPoints?: number;
