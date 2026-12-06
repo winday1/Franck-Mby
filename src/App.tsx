@@ -478,7 +478,7 @@ export default function App() {
       if (mounted) {
         void syncFromRemote();
       }
-    }, 2500);
+    }, 1500);
 
     const autoPublishInterval = setInterval(() => {
       if (mounted && hasHydratedRemoteRef.current) {
@@ -1322,11 +1322,13 @@ export default function App() {
         </SwipeableTabs>
       </main>
 
-      {/* Bottom Navigation */}
-      <Navbar
-        currentTab={currentTab}
-        onTabChange={setCurrentTab}
-      />
+      {/* Bottom Navigation (Hidden in Chat Tab) */}
+      {currentTab !== 'chat' && (
+        <Navbar
+          currentTab={currentTab}
+          onTabChange={setCurrentTab}
+        />
+      )}
 
       {/* Notifications Modal */}
       <NotificationsModal

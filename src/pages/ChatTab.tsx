@@ -69,7 +69,7 @@ export function ChatTab({ currentUser, registeredUsers, messages, onSendMessage 
   const isTyping = inputText.trim().length > 0;
 
   return (
-    <div className="h-[100dvh] w-full bg-[#F8FAFC] text-slate-900 pb-24 pt-3 px-4 max-w-2xl mx-auto flex flex-col relative overflow-hidden">
+    <div className="h-[100dvh] w-full bg-[#F8FAFC] text-slate-900 pb-6 pt-3 px-4 max-w-2xl mx-auto flex flex-col relative overflow-hidden">
       {/* WhatsApp-style emoji watermark background pattern in gray */}
       <div className="absolute inset-0 pointer-events-none overflow-hidden opacity-[0.14] text-slate-400 select-none flex flex-wrap gap-12 p-8 text-2xl justify-around items-center z-0">
         {Array.from({ length: 50 }).map((_, i) => (
