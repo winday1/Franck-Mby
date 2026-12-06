@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   Activity,
@@ -6,19 +6,32 @@ import {
   ArrowLeftRight,
   BarChart3,
   Clock,
+  Flame,
+  Lock,
   MessageSquare,
   PauseCircle,
   Radio,
   Send,
   ShieldAlert,
+  Sparkles,
+  Swords,
   Target,
+  Star,
+  Shield,
+  Award,
+  CheckCircle2,
 } from 'lucide-react';
 import {
+  FaceOffChallenge,
+  LineupPlayer,
+  LockedPrediction,
   Match,
   MatchComment,
   MatchEventItem,
   MatchLineupsResponse,
   MatchStatRow,
+  PlayerRatingVote,
+  RegisteredUserRecord,
   UserProfile,
   formatSportWithEmoji,
   getMatchBetNumber,
@@ -31,6 +44,22 @@ import { MatchCountdown, useSharedNowMs } from './MatchCountdown';
 import { LiveFeedMatch, computeMatchTimingState } from '../utils/liveMatchSync';
 import { isDemoAccount } from '../utils/demo';
 import {
+  canLockPredictionForMatch,
+  getEffectiveUserIdentity,
+  parseScorePair,
+} from '../utils/predictionsAndChallenges';
+import {
+  buildDeterministicPlayerVoteId,
+  computePlayerAggregatedStats,
+  extractMatchClockMinute,
+  normalizeEntityKey,
+} from '../utils/ratingsAndCards';
+import { LockedPredictionCard } from './LockedPredictionCard';
+import { LockPredictionModal } from './LockPredictionModal';
+import { ChallengeModal } from './ChallengeModal';
+import { PlayerTargetDescriptor } from './PlayerProfileModal';
+import { ClubTargetDescriptor } from './ClubProfileModal';
+import {
   MatchLineupsPitch,
   fetchMatchLineupsWithCache,
   getCachedMatchLineups,
@@ -41,10 +70,37 @@ interface MatchDetailPageProps {
   match: Match | null;
   liveFeed?: LiveFeedMatch[];
   user: UserProfile;
+  registeredUsers?: RegisteredUserRecord[];
   isFavorite: boolean;
   comments: MatchComment[];
+  matchLockedPredictions?: LockedPrediction[];
+  allLockedPredictions?: LockedPrediction[];
+  challenges?: FaceOffChallenge[];
   onToggleFavorite: (matchId: string) => void;
   onAddComment: (matchId: string, text: string) => Promise<boolean>;
+  onLockPrediction?: (params: {
+    match: Match;
+    homeScore: number;
+    awayScore: number;
+    rawText: string;
+    contextMatchId?: string;
+  }) => Promise<LockedPrediction | null>;
+  onCreateChallenge?: (params: {
+    opponent: Pick<RegisteredUserRecord, 'id' | 'name' | 'avatar'>;
+    match: Match;
+    homeScore: number;
+    awayScore: number;
+    penaltyType: 'jersey' | 'pseudo';
+    tauntText: string;
+    recipientId?: string;
+    contextMatchId?: string;
+  }) => Promise<FaceOffChallenge | null>;
+  onOpenTribuneLive?: (matchId: string) => void;
+  allPlayerVotes?: PlayerRatingVote[];
+  currentUserId?: string;
+  onQuickPlayerVote?: (vote: PlayerRatingVote) => Promise<boolean>;
+  onOpenPlayerPage?: (player: PlayerTargetDescriptor) => void;
+  onOpenClubPage?: (club: ClubTargetDescriptor) => void;
   onDemoLockedClick?: () => void;
   onClose: () => void;
 }
@@ -206,15 +262,33 @@ export function MatchDetailPage({
   match,
   liveFeed,
   user,
+  registeredUsers = [],
   isFavorite,
   comments,
+  matchLockedPredictions = [],
+  allLockedPredictions = [],
+  challenges = [],
   onToggleFavorite,
   onAddComment,
+  onLockPrediction,
+  onCreateChallenge,
+  onOpenTribuneLive,
+  allPlayerVotes = [],
+  currentUserId = '',
+  onQuickPlayerVote,
+  onOpenPlayerPage,
+  onOpenClubPage,
   onDemoLockedClick,
   onClose,
 }: MatchDetailPageProps) {
   const [commentText, setCommentText] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isLockModalOpen, setIsLockModalOpen] = useState(false);
+  const [quickPromptIdx, setQuickPromptIdx] = useState(0);
+  const [challengeOpponent, setChallengeOpponent] = useState<Pick<
+    RegisteredUserRecord,
+    'id' | 'name' | 'avatar'
+  > | null>(null);
   const nowMs = useSharedNowMs(Boolean(match));
 
   const cacheKey = match ? getMatchLineupsCacheKey(match) : '';
@@ -404,12 +478,30 @@ export function MatchDetailPage({
 
             {/* Center Matchup */}
             <div className="relative z-10 grid grid-cols-3 items-center gap-3 py-4">
-              <div className="flex flex-col items-center text-center space-y-2.5 min-w-0">
+              <button
+                type="button"
+                onClick={() =>
+                  onOpenClubPage?.({
+                    name: match.team1,
+                    league: match.league,
+                    sport: match.sport,
+                    matchId: match.id,
+                  })
+                }
+                className="flex flex-col items-center text-center space-y-2 min-w-0 hover:opacity-85 transition-opacity group"
+                title={`Ouvrir la Page Club de ${match.team1}`}
+              >
                 <TeamLogo teamName={match.team1} size="w-14 h-14 sm:w-16 sm:h-16" />
-                <h2 className="text-sm sm:text-base font-bold text-white leading-tight line-clamp-2">
+                <h2 className="text-sm sm:text-base font-bold text-white leading-tight line-clamp-2 group-hover:text-[#38BDF8]">
                   {match.team1}
                 </h2>
-              </div>
+                {onOpenClubPage && (
+                  <span className="text-[10px] font-bold text-[#7DD3FC] inline-flex items-center space-x-1">
+                    <Shield size={10} />
+                    <span>Page Club</span>
+                  </span>
+                )}
+              </button>
 
               <div className="flex flex-col items-center justify-center text-center space-y-1.5">
                 {isEnded ? (
@@ -433,12 +525,30 @@ export function MatchDetailPage({
                 </div>
               </div>
 
-              <div className="flex flex-col items-center text-center space-y-2.5 min-w-0">
+              <button
+                type="button"
+                onClick={() =>
+                  onOpenClubPage?.({
+                    name: match.team2,
+                    league: match.league,
+                    sport: match.sport,
+                    matchId: match.id,
+                  })
+                }
+                className="flex flex-col items-center text-center space-y-2 min-w-0 hover:opacity-85 transition-opacity group"
+                title={`Ouvrir la Page Club de ${match.team2}`}
+              >
                 <TeamLogo teamName={match.team2} size="w-14 h-14 sm:w-16 sm:h-16" />
-                <h2 className="text-sm sm:text-base font-bold text-white leading-tight line-clamp-2">
+                <h2 className="text-sm sm:text-base font-bold text-white leading-tight line-clamp-2 group-hover:text-[#38BDF8]">
                   {match.team2}
                 </h2>
-              </div>
+                {onOpenClubPage && (
+                  <span className="text-[10px] font-bold text-[#7DD3FC] inline-flex items-center space-x-1">
+                    <Shield size={10} />
+                    <span>Page Club</span>
+                  </span>
+                )}
+              </button>
             </div>
 
             {/* Bottom caption with quick cards / subs / VAR counters */}
@@ -473,6 +583,36 @@ export function MatchDetailPage({
               </div>
             </div>
           </section>
+
+          {/* Tribune Live Banner when match is live */}
+          {timing.isLiveNow && !isEnded && onOpenTribuneLive && (
+            <button
+              type="button"
+              onClick={() => {
+                const targetId = match.id;
+                onClose();
+                onOpenTribuneLive(targetId);
+              }}
+              className="w-full min-h-[52px] rounded-2xl bg-gradient-to-r from-rose-600 via-orange-500 to-amber-500 p-3.5 flex items-center justify-between gap-3 text-white shadow-lg shadow-orange-500/20 hover:brightness-105 transition-all"
+            >
+              <div className="flex items-center space-x-2.5 text-left min-w-0">
+                <div className="w-9 h-9 rounded-full bg-white/20 flex items-center justify-center flex-shrink-0">
+                  <Flame size={19} className="animate-pulse" />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-xs sm:text-sm font-black truncate">
+                    Entrer dans la Tribune Live (Style TikTok)
+                  </p>
+                  <p className="text-[11px] text-white/90 truncate">
+                    🔥 BUT ! · 😤 ARBITRE ! · 💪 QUEL JOUEUR ! &amp; Jauge d&apos;ambiance
+                  </p>
+                </div>
+              </div>
+              <span className="text-xs font-black px-3 py-1.5 rounded-xl bg-black/25 whitespace-nowrap shrink-0">
+                Rejoindre
+              </span>
+            </button>
+          )}
 
           {/* 2. Chronologie des Temps Forts (Buts, Cartons, Remplacements & VAR) */}
           {(matchEvents.length > 0 || hasVar) && (
@@ -538,11 +678,256 @@ export function MatchDetailPage({
             </section>
           )}
 
+          {/* 60th-minute Quick Live Star Prompt ("Note [Joueur] en direct ?" in 2 seconds!) */}
+          {(() => {
+            const clockNum = extractMatchClockMinute(lineupData?.matchClock || timing.displayClock);
+            const allStarters: Array<{ player: LineupPlayer; clubName: string }> = [
+              ...(lineupData?.home.starters || []).map((p) => ({
+                player: p,
+                clubName: lineupData?.home.teamName || match.team1,
+              })),
+              ...(lineupData?.away.starters || []).map((p) => ({
+                player: p,
+                clubName: lineupData?.away.teamName || match.team2,
+              })),
+            ].sort(
+              (a, b) =>
+                (b.player.goals * 3 + b.player.rating) -
+                (a.player.goals * 3 + a.player.rating)
+            );
+
+            if (allStarters.length === 0) return null;
+
+            const showLivePrompt = timing.isLiveNow && !isEnded && onQuickPlayerVote;
+            const targetEntry = allStarters[quickPromptIdx % allStarters.length];
+            const liveVoteId = buildDeterministicPlayerVoteId(
+              'live60',
+              match.id,
+              targetEntry.player.name,
+              currentUserId
+            );
+            const existingLiveVote = allPlayerVotes.find((v) => v.id === liveVoteId);
+
+            return (
+              <>
+                {showLivePrompt && (
+                  <section className="rounded-2xl bg-gradient-to-r from-amber-500/20 via-orange-500/15 to-sky-500/15 border border-amber-400/50 p-4 space-y-3 shadow-lg">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center space-x-2 min-w-0">
+                        <Star size={16} className="text-amber-400 fill-amber-400 shrink-0" />
+                        <p className="text-xs sm:text-sm font-black text-white truncate">
+                          {clockNum >= 60 ? `⚡ ${clockNum}e min · ` : 'En direct · '}
+                          Note {targetEntry.player.shortName} en direct ?
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setQuickPromptIdx((prev) => prev + 1)}
+                        className="text-[11px] font-bold text-amber-300 hover:text-amber-200 whitespace-nowrap shrink-0"
+                      >
+                        Autre joueur ↻
+                      </button>
+                    </div>
+
+                    {existingLiveVote ? (
+                      <div className="flex items-center justify-between text-xs text-emerald-300 font-bold">
+                        <span className="inline-flex items-center space-x-1.5">
+                          <CheckCircle2 size={14} />
+                          <span>
+                            Noté {existingLiveVote.liveStars || 4} ★ (
+                            {existingLiveVote.overallScore}/10) en direct !
+                          </span>
+                        </span>
+                        {onOpenPlayerPage && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onOpenPlayerPage({
+                                id: targetEntry.player.id,
+                                name: targetEntry.player.name,
+                                clubName: targetEntry.clubName,
+                                league: match.league,
+                                sport: match.sport,
+                                position: targetEntry.player.position,
+                                jersey: targetEntry.player.jersey,
+                                photoUrl: targetEntry.player.photoUrl,
+                                fallbackRating: targetEntry.player.rating,
+                                lineupPlayer: targetEntry.player,
+                                match,
+                              })
+                            }
+                            className="text-sky-300 underline font-bold"
+                          >
+                            Voir sa fiche
+                          </button>
+                        )}
+                      </div>
+                    ) : (
+                      <div className="flex items-center gap-2">
+                        {[1, 2, 3, 4, 5].map((stars) => (
+                          <button
+                            key={stars}
+                            type="button"
+                            onClick={() => {
+                              if (isDemo) {
+                                onDemoLockedClick?.();
+                                return;
+                              }
+                              const now = Date.now();
+                              void onQuickPlayerVote({
+                                id: liveVoteId,
+                                matchId: match.id,
+                                matchLabel: `${match.team1} vs ${match.team2}`,
+                                matchDate: match.date,
+                                playerKey: normalizeEntityKey(targetEntry.player.name),
+                                playerName: targetEntry.player.name,
+                                clubName: targetEntry.clubName,
+                                position: targetEntry.player.position,
+                                jersey: targetEntry.player.jersey,
+                                photoUrl: targetEntry.player.photoUrl,
+                                phase: 'live60',
+                                userId: currentUserId,
+                                userName: user.name || 'Supporter',
+                                userAvatar: user.avatar,
+                                overallScore: stars * 2,
+                                liveStars: stars,
+                                createdAt: new Date(now).toLocaleTimeString('fr-FR', {
+                                  hour: '2-digit',
+                                  minute: '2-digit',
+                                }),
+                                createdAtMs: now,
+                              });
+                            }}
+                            className="flex-1 min-h-[42px] rounded-xl bg-black/40 hover:bg-amber-400/25 border border-white/15 hover:border-amber-400 flex items-center justify-center space-x-1 transition-all"
+                          >
+                            <span className="text-xs font-black text-white tabular-nums">
+                              {stars}
+                            </span>
+                            <Star size={13} className="text-amber-400 fill-amber-400" />
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </section>
+                )}
+
+                {/* Top Match Players Rating Strip */}
+                {onOpenPlayerPage && (
+                  <section className="bg-[#121215] border border-white/[0.08] rounded-2xl p-4 space-y-3">
+                    <div className="flex items-center justify-between">
+                      <h3 className="text-sm font-bold text-white flex items-center space-x-2">
+                        <Award size={16} className="text-amber-400" />
+                        <span>
+                          {isEnded
+                            ? 'Le Verdict · Notez les Joueurs'
+                            : timing.isLiveNow
+                            ? 'Cartes Joueurs & Notes WeScore'
+                            : 'Avant-Match · Attentes & Cartes Joueurs'}
+                        </span>
+                      </h3>
+                      <span className="text-[10px] text-zinc-400 font-semibold">
+                        Touchez pour noter
+                      </span>
+                    </div>
+
+                    <div
+                      data-no-tab-swipe="true"
+                      className="flex space-x-2.5 overflow-x-auto scrollbar-none pb-1"
+                    >
+                      {allStarters.slice(0, 12).map(({ player: lp, clubName }) => {
+                        const pStats = computePlayerAggregatedStats(
+                          lp.name,
+                          allPlayerVotes,
+                          lp.rating
+                        );
+                        return (
+                          <button
+                            key={`${clubName}_${lp.id}_${lp.name}`}
+                            type="button"
+                            onClick={() =>
+                              onOpenPlayerPage({
+                                id: lp.id,
+                                name: lp.name,
+                                clubName,
+                                league: match.league,
+                                sport: match.sport,
+                                position: lp.position,
+                                jersey: lp.jersey,
+                                photoUrl: lp.photoUrl,
+                                fallbackRating: lp.rating,
+                                lineupPlayer: lp,
+                                match,
+                              })
+                            }
+                            className="w-[126px] shrink-0 rounded-2xl bg-zinc-900/90 border border-white/10 hover:border-amber-400/60 p-2.5 text-center space-y-1.5 transition-all"
+                          >
+                            <div className="w-11 h-11 mx-auto rounded-full overflow-hidden border border-amber-400/60 bg-slate-800 flex items-center justify-center">
+                              {lp.photoUrl ? (
+                                <img
+                                  src={lp.photoUrl}
+                                  alt={lp.name}
+                                  referrerPolicy="no-referrer"
+                                  className="w-full h-full object-cover object-top"
+                                />
+                              ) : (
+                                <span className="text-xs font-black text-sky-300">
+                                  {lp.shortName.slice(0, 2).toUpperCase()}
+                                </span>
+                              )}
+                            </div>
+                            <p className="text-[11px] font-bold text-white truncate">
+                              {lp.shortName}
+                            </p>
+                            <p className="text-[9px] text-zinc-400 truncate">
+                              {lp.position} · #{lp.jersey}
+                            </p>
+                            <div className="inline-flex items-center space-x-1 px-2 py-0.5 rounded-lg bg-amber-400/15 border border-amber-400/40 text-amber-300 text-[10px] font-black tabular-nums">
+                              <span>{pStats.displayNote.toFixed(1)}/10</span>
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </section>
+                )}
+              </>
+            );
+          })()}
+
           {/* 3. Drawn Tactical Pitch with Lineups, Faces, Positions, Cards, Subs & Points */}
           <MatchLineupsPitch
             match={match}
             lineupData={lineupData}
             loading={lineupLoading}
+            onOpenPlayer={
+              onOpenPlayerPage
+                ? (lp, clubName) =>
+                    onOpenPlayerPage({
+                      id: lp.id,
+                      name: lp.name,
+                      clubName,
+                      league: match.league,
+                      sport: match.sport,
+                      position: lp.position,
+                      jersey: lp.jersey,
+                      photoUrl: lp.photoUrl,
+                      fallbackRating: lp.rating,
+                      lineupPlayer: lp,
+                      match,
+                    })
+                : undefined
+            }
+            onOpenClub={
+              onOpenClubPage
+                ? (clubName) =>
+                    onOpenClubPage({
+                      name: clubName,
+                      league: match.league,
+                      sport: match.sport,
+                      matchId: match.id,
+                    })
+                : undefined
+            }
           />
 
           {/* 4. Statistiques du Match */}
@@ -634,22 +1019,75 @@ export function MatchDetailPage({
             )}
           </section>
 
-          {/* 6. Public Community Comments Section */}
+          {/* 6. Chat du Match & Pronos Verrouillés ("J'l'avais dit") */}
           <section className="bg-[#121215] border border-white/[0.08] rounded-2xl p-5 space-y-4">
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center justify-between gap-2 flex-wrap">
               <div className="flex items-center space-x-2">
                 <MessageSquare size={16} className="text-[#38BDF8]" />
                 <h3 className="text-sm font-bold text-white">
-                  Commentaires ({comments.length})
+                  Chat du Match ({comments.length + matchLockedPredictions.length})
                 </h3>
               </div>
-              <span className="text-[11px] text-zinc-400">Visible par tout le monde</span>
+
+              {onLockPrediction && canLockPredictionForMatch(match, nowMs, liveFeed).allowed && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (isDemo) {
+                      onDemoLockedClick?.();
+                      return;
+                    }
+                    setIsLockModalOpen(true);
+                  }}
+                  className="min-h-[38px] px-3 py-1.5 rounded-xl bg-[#0284C7] hover:bg-[#0EA5E9] text-white text-[11px] font-black inline-flex items-center space-x-1.5 shadow transition-colors whitespace-nowrap"
+                >
+                  <Lock size={13} />
+                  <span>Verrouiller un prono</span>
+                </button>
+              )}
             </div>
+
+            {/* Match Locked Predictions ("J'l'avais dit") */}
+            {matchLockedPredictions.length > 0 && (
+              <div className="space-y-2.5">
+                {matchLockedPredictions.map((pred) => (
+                  <LockedPredictionCard
+                    key={pred.id}
+                    prediction={pred}
+                    compact
+                    onAuthorClick={() => {
+                      if (
+                        onCreateChallenge &&
+                        pred.userName.trim().toLowerCase() !==
+                          (user.name || '').trim().toLowerCase()
+                      ) {
+                        if (isDemo) {
+                          onDemoLockedClick?.();
+                          return;
+                        }
+                        const found = registeredUsers.find(
+                          (u) =>
+                            u.id === pred.userId ||
+                            u.name.trim().toLowerCase() === pred.userName.trim().toLowerCase()
+                        );
+                        setChallengeOpponent(
+                          found || {
+                            id: pred.userId,
+                            name: pred.userName,
+                            avatar: pred.userAvatar,
+                          }
+                        );
+                      }
+                    }}
+                  />
+                ))}
+              </div>
+            )}
 
             {isDemo ? (
               <div className="bg-zinc-900/80 border border-white/[0.08] rounded-xl p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <p className="text-xs text-zinc-300">
-                  Connectez-vous ou créez un compte pour publier un commentaire visible par tous les utilisateurs.
+                  Connectez-vous ou créez un compte pour verrouiller un prono ou commenter ce match.
                 </p>
                 <button
                   type="button"
@@ -661,13 +1099,47 @@ export function MatchDetailPage({
               </div>
             ) : (
               <form onSubmit={handlePostComment} className="space-y-2.5">
+                {(() => {
+                  const parsedDraft = parseScorePair(commentText);
+                  const canLock =
+                    Boolean(onLockPrediction) &&
+                    canLockPredictionForMatch(match, nowMs, liveFeed).allowed &&
+                    Boolean(parsedDraft);
+                  if (!canLock || !parsedDraft) return null;
+                  return (
+                    <div className="bg-sky-950/60 border border-sky-500/40 rounded-xl px-3 py-2 flex items-center justify-between gap-2 text-xs">
+                      <span className="text-sky-200 font-semibold truncate">
+                        Score détecté ({parsedDraft.home}-{parsedDraft.away}) — Scellez votre preuve !
+                      </span>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          if (!onLockPrediction) return;
+                          const locked = await onLockPrediction({
+                            match,
+                            homeScore: parsedDraft.home,
+                            awayScore: parsedDraft.away,
+                            rawText: commentText.trim(),
+                            contextMatchId: match.id,
+                          });
+                          if (locked) setCommentText('');
+                        }}
+                        className="px-3 py-1 rounded-lg bg-[#0EA5E9] text-white text-[11px] font-black inline-flex items-center space-x-1 whitespace-nowrap shrink-0"
+                      >
+                        <Lock size={11} />
+                        <span>Verrouiller 🔒</span>
+                      </button>
+                    </div>
+                  );
+                })()}
+
                 <div className="flex flex-col sm:flex-row gap-2.5">
                   <textarea
                     rows={2}
                     maxLength={400}
                     value={commentText}
                     onChange={(e) => setCommentText(e.target.value)}
-                    placeholder="Écrire un commentaire public sur ce match..."
+                    placeholder={`Ex: ${match.team1} 2-1 ${match.team2} ou un avis sur le match...`}
                     className="flex-1 bg-zinc-900/90 border border-white/10 focus:border-[#38BDF8] rounded-xl px-3.5 py-2.5 text-xs sm:text-sm text-white placeholder-zinc-500 outline-none resize-none"
                   />
                   <button
@@ -690,37 +1162,144 @@ export function MatchDetailPage({
             <div className="space-y-3 pt-1">
               {comments.length === 0 ? (
                 <p className="text-xs text-zinc-400 py-4 text-center">
-                  Aucun commentaire pour le moment. Soyez le premier à réagir sur ce match.
+                  Aucun message pour le moment. Soyez le premier à verrouiller un prono ou réagir !
                 </p>
               ) : (
-                comments.map((comment) => (
-                  <div
-                    key={comment.id}
-                    className="border-b border-white/[0.06] last:border-0 pb-3 last:pb-0 space-y-1"
-                  >
-                    <div className="flex items-center justify-between gap-2 text-[11px]">
-                      <div className="flex items-center space-x-1.5 min-w-0">
-                        <span className="font-bold text-white truncate">
-                          {comment.authorName}
-                        </span>
-                        {comment.authorCountry && (
-                          <span className="text-zinc-500 truncate">· {comment.authorCountry}</span>
-                        )}
+                comments.map((comment) => {
+                  const matchedUser = registeredUsers.find(
+                    (u) =>
+                      (comment.authorId && u.id === comment.authorId) ||
+                      u.name.trim().toLowerCase() === comment.authorName.trim().toLowerCase()
+                  );
+                  const authorIdentity = matchedUser
+                    ? getEffectiveUserIdentity(
+                        matchedUser,
+                        allLockedPredictions,
+                        challenges,
+                        nowMs
+                      )
+                    : null;
+                  const isSelf =
+                    comment.authorName.trim().toLowerCase() ===
+                    (user.name || '').trim().toLowerCase();
+                  const isGold = Boolean(authorIdentity?.isCertifiedSeer);
+
+                  return (
+                    <div
+                      key={comment.id}
+                      className={`rounded-xl p-3 space-y-1 ${
+                        isGold
+                          ? 'bg-gradient-to-r from-amber-500/20 via-yellow-500/15 to-amber-500/10 border border-amber-400/50'
+                          : 'border-b border-white/[0.06] last:border-0 pb-3'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2 text-[11px]">
+                        <div className="flex items-center space-x-2 min-w-0">
+                          <span
+                            className={`font-bold truncate ${
+                              isGold ? 'text-amber-300' : 'text-white'
+                            }`}
+                          >
+                            {authorIdentity?.displayName || comment.authorName}
+                          </span>
+                          {isGold && (
+                            <span className="inline-flex items-center space-x-0.5 text-[9px] font-black text-amber-950 bg-amber-300 px-1.5 py-0.5 rounded-full shrink-0">
+                              <Sparkles size={9} />
+                              <span>Devin Certifié</span>
+                            </span>
+                          )}
+                          {comment.authorCountry && (
+                            <span className="text-zinc-500 truncate">
+                              · {comment.authorCountry}
+                            </span>
+                          )}
+                        </div>
+
+                        <div className="flex items-center space-x-2 shrink-0">
+                          {!isSelf && onCreateChallenge && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (isDemo) {
+                                  onDemoLockedClick?.();
+                                  return;
+                                }
+                                setChallengeOpponent(
+                                  matchedUser || {
+                                    id: comment.authorId || comment.authorName,
+                                    name: comment.authorName,
+                                  }
+                                );
+                              }}
+                              className="text-[10px] font-black text-orange-300 hover:text-orange-200 inline-flex items-center space-x-1"
+                            >
+                              <Swords size={11} />
+                              <span>Défier</span>
+                            </button>
+                          )}
+                          <span className="text-zinc-500 tabular-nums">
+                            {comment.createdAt}
+                          </span>
+                        </div>
                       </div>
-                      <span className="text-zinc-500 tabular-nums shrink-0">
-                        {comment.createdAt}
-                      </span>
+                      <p
+                        className={`text-xs sm:text-sm leading-relaxed whitespace-pre-wrap break-words ${
+                          isGold ? 'text-amber-100 font-medium' : 'text-zinc-200'
+                        }`}
+                      >
+                        {comment.text}
+                      </p>
                     </div>
-                    <p className="text-xs sm:text-sm text-zinc-200 leading-relaxed whitespace-pre-wrap break-words">
-                      {comment.text}
-                    </p>
-                  </div>
-                ))
+                  );
+                })
               )}
             </div>
           </section>
         </div>
       </div>
+
+      {onLockPrediction && (
+        <LockPredictionModal
+          isOpen={isLockModalOpen}
+          matches={[match]}
+          liveFeed={liveFeed}
+          nowMs={nowMs}
+          initialMatch={match}
+          initialHomeScore={parseScorePair(commentText)?.home ?? 2}
+          initialAwayScore={parseScorePair(commentText)?.away ?? 1}
+          initialRawText={commentText.trim()}
+          onClose={() => setIsLockModalOpen(false)}
+          onConfirmLock={async (params) => {
+            const locked = await onLockPrediction({
+              ...params,
+              contextMatchId: match.id,
+            });
+            if (locked) setCommentText('');
+          }}
+        />
+      )}
+
+      {onCreateChallenge && (
+        <ChallengeModal
+          isOpen={Boolean(challengeOpponent)}
+          opponent={challengeOpponent}
+          challengerName={user.name}
+          matches={[match]}
+          liveFeed={liveFeed}
+          nowMs={nowMs}
+          initialMatch={match}
+          onClose={() => setChallengeOpponent(null)}
+          onSendChallenge={async (params) => {
+            if (!challengeOpponent) return;
+            await onCreateChallenge({
+              opponent: challengeOpponent,
+              ...params,
+              recipientId: challengeOpponent.id,
+              contextMatchId: match.id,
+            });
+          }}
+        />
+      )}
     </div>,
     document.body
   );

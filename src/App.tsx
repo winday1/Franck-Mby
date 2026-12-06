@@ -1,13 +1,21 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { AnimatePresence } from 'motion/react';
 import {
   Match,
-  Coupon,
   MatchComment,
   AppNotification,
   ChatMessage,
+  LockedPrediction,
+  FaceOffChallenge,
+  TribuneReaction,
+  TribuneReactionType,
+  UserPenalty,
   UserProfile,
   RegisteredUserRecord,
+  PlayerRatingVote,
+  VerifiedPlayerReply,
+  ClubRatingVote,
+  ClubSubscription,
   generateReferenceNumber,
 } from './types';
 import {
@@ -16,7 +24,6 @@ import {
   SupabaseSyncStatus,
   RemoteMutationResult,
 } from './db/remoteDb';
-import { parseSharedCouponFromUrl, clearCouponUrlParams } from './utils/couponLink';
 import { isDemoAccount } from './utils/demo';
 import { isRestrictedAccountName } from './utils/restrictedNames';
 import { stadiumAudio } from './utils/stadiumAudio';
@@ -28,6 +35,14 @@ import {
   useLiveMatchFeed,
 } from './utils/liveMatchSync';
 import {
+  buildUserIdentityKeys,
+  canLockPredictionForMatch,
+  evaluateChallengeOutcome,
+  extractMatchFinalScore,
+  formatExactLockTimestamp,
+  getEffectiveUserIdentity,
+} from './utils/predictionsAndChallenges';
+import {
   fetchAndComputeAutoMatchUpdates,
   loadLocalDeletedAutoIds,
   saveLocalDeletedAutoIds,
@@ -37,9 +52,8 @@ import { AuthScreen } from './components/AuthScreen';
 import { Header } from './components/Header';
 import { Navbar } from './components/Navbar';
 import { NotificationsModal } from './components/NotificationsModal';
-import { AdminModal, DraftCouponMatch, CouponPublishMetadata } from './components/AdminModal';
+import { AdminModal } from './components/AdminModal';
 import { AdminLoginModal } from './components/AdminLoginModal';
-import { SharedCouponModal } from './components/SharedCouponModal';
 import { LiveMatchCenterModal } from './components/LiveMatchCenterModal';
 import { GlobalLoader } from './components/GlobalLoader';
 import { MatchDetailPage } from './components/MatchDetailPage';
@@ -47,6 +61,9 @@ import { useSharedNowMs } from './components/MatchCountdown';
 import { DemoAuthPromptModal } from './components/DemoAuthPromptModal';
 import { WelcomeModal } from './components/WelcomeModal';
 import { RobotGuideModal } from './components/RobotGuideModal';
+import { PlayerProfileModal, PlayerTargetDescriptor } from './components/PlayerProfileModal';
+import { ClubProfileModal, ClubTargetDescriptor } from './components/ClubProfileModal';
+import { PlayersClubsDirectoryModal } from './components/PlayersClubsDirectoryModal';
 import {
   triggerConfetti,
   triggerHapticFeedback,
@@ -71,14 +88,20 @@ export default function App() {
 
   // Starts empty as requested: "L'application doit démarrer vide. Toutes les données viennent de Firebase et de la page Admin"
   const [matches, setMatches] = useState<Match[]>([]);
-  const [coupons, setCoupons] = useState<Coupon[]>([]);
   const [matchComments, setMatchComments] = useState<MatchComment[]>([]);
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
   const [registeredUsers, setRegisteredUsers] = useState<RegisteredUserRecord[]>([]);
   const [favoriteMatchIds, setFavoriteMatchIds] = useState<string[]>([]);
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
+  const [lockedPredictions, setLockedPredictions] = useState<LockedPrediction[]>([]);
+  const [challenges, setChallenges] = useState<FaceOffChallenge[]>([]);
+  const [tribuneReactions, setTribuneReactions] = useState<TribuneReaction[]>([]);
+  const [playerRatings, setPlayerRatings] = useState<PlayerRatingVote[]>([]);
+  const [playerReplies, setPlayerReplies] = useState<VerifiedPlayerReply[]>([]);
+  const [clubRatings, setClubRatings] = useState<ClubRatingVote[]>([]);
+  const [clubSubscriptions, setClubSubscriptions] = useState<ClubSubscription[]>([]);
+  const [pendingTribuneMatchId, setPendingTribuneMatchId] = useState<string | null>(null);
   const [favoriteCountSinceReward, setFavoriteCountSinceReward] = useState(0);
-  const [sharedCoupon, setSharedCoupon] = useState<Coupon | null>(null);
 
   const [user, setUser] = useState<UserProfile>({
     name: '',
@@ -91,6 +114,9 @@ export default function App() {
   const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
   const [isDemoAuthModalOpen, setIsDemoAuthModalOpen] = useState(false);
   const [isLiveCenterOpen, setIsLiveCenterOpen] = useState(false);
+  const [isDirectoryOpen, setIsDirectoryOpen] = useState(false);
+  const [activePlayerTarget, setActivePlayerTarget] = useState<PlayerTargetDescriptor | null>(null);
+  const [activeClubTarget, setActiveClubTarget] = useState<ClubTargetDescriptor | null>(null);
   const [welcomeAuthType, setWelcomeAuthType] = useState<'signup' | 'login' | 'demo' | null>(null);
   const [hasSeenRobotGuide, setHasSeenRobotGuide] = useState(true);
   const [isRobotGuideOpen, setIsRobotGuideOpen] = useState(false);
@@ -116,7 +142,6 @@ export default function App() {
   const { showToast } = useToast();
   const userRef = useRef(user);
   const matchesRef = useRef<Match[]>(matches);
-  const couponsRef = useRef<Coupon[]>(coupons);
   const deletedAutoIdsRef = useRef<string[]>(loadLocalDeletedAutoIds());
   const hasHydratedRemoteRef = useRef(false);
   const autoSyncInFlightRef = useRef(false);
@@ -129,9 +154,6 @@ export default function App() {
   useEffect(() => {
     matchesRef.current = matches;
   }, [matches]);
-  useEffect(() => {
-    couponsRef.current = coupons;
-  }, [coupons]);
 
   const launchWonCelebration = useCallback(() => {
     triggerHapticFeedback(100);
@@ -236,11 +258,17 @@ export default function App() {
   const applyRemoteSnapshot = useCallback(
     (snapshot: {
       matches: Match[];
-      coupons: Coupon[];
       notifications: AppNotification[];
       users: RegisteredUserRecord[];
       comments?: MatchComment[];
       chats?: ChatMessage[];
+      lockedPredictions?: LockedPrediction[];
+      challenges?: FaceOffChallenge[];
+      tribuneReactions?: TribuneReaction[];
+      playerRatings?: PlayerRatingVote[];
+      playerReplies?: VerifiedPlayerReply[];
+      clubRatings?: ClubRatingVote[];
+      clubSubscriptions?: ClubSubscription[];
       deletedAutoIds?: string[];
     }) => {
       if (snapshot.deletedAutoIds && snapshot.deletedAutoIds.length > 0) {
@@ -305,11 +333,69 @@ export default function App() {
         .filter((m) => m.isAuto || m.id.startsWith('auto_'))
         .sort((a, b) => `${a.date} ${a.time}`.localeCompare(`${b.date} ${b.time}`));
       setMatches([...manualMatches, ...autoMatches]);
-      setCoupons(snapshot.coupons);
       setMatchComments(snapshot.comments || []);
       setChatMessages(snapshot.chats || []);
+      setLockedPredictions(snapshot.lockedPredictions || []);
+      setChallenges(snapshot.challenges || []);
+      setTribuneReactions(snapshot.tribuneReactions || []);
+      setPlayerRatings(snapshot.playerRatings || []);
+      setPlayerReplies(snapshot.playerReplies || []);
+      setClubRatings(snapshot.clubRatings || []);
+      setClubSubscriptions(snapshot.clubSubscriptions || []);
       setNotifications(snapshot.notifications);
       setRegisteredUsers(snapshot.users);
+
+      // Keep local active user points / Devin Certifié / 24h penalty / Vérifié par WeScore synchronized
+      const curUser = userRef.current;
+      if (curUser && curUser.name) {
+        const curKeys = buildUserIdentityKeys(curUser.name, curUser.whatsapp);
+        const matchingRec = snapshot.users.find(
+          (u) =>
+            curKeys.has(u.id.toLowerCase()) ||
+            curKeys.has(u.name.trim().toLowerCase()) ||
+            (u.whatsapp && curKeys.has(u.whatsapp.replace(/\s+/g, '')))
+        );
+        if (matchingRec) {
+          const nextPoints = Math.max(curUser.points || 0, matchingRec.points || 0);
+          const nextCertified = Boolean(
+            curUser.isCertifiedSeer || matchingRec.isCertifiedSeer
+          );
+          const nextCount = Math.max(
+            curUser.certifiedSeerCount || 0,
+            matchingRec.certifiedSeerCount || 0
+          );
+          const nextPenalty =
+            matchingRec.activePenalty !== undefined
+              ? matchingRec.activePenalty
+              : curUser.activePenalty;
+          const nextVerifiedPlayer = Boolean(matchingRec.isVerifiedPlayer);
+          const nextVerifiedName = matchingRec.verifiedPlayerName;
+          const nextVerifiedClub = matchingRec.verifiedPlayerClub;
+          if (
+            nextPoints !== (curUser.points || 0) ||
+            nextCertified !== Boolean(curUser.isCertifiedSeer) ||
+            nextCount !== (curUser.certifiedSeerCount || 0) ||
+            nextVerifiedPlayer !== Boolean(curUser.isVerifiedPlayer) ||
+            nextVerifiedName !== curUser.verifiedPlayerName ||
+            nextVerifiedClub !== curUser.verifiedPlayerClub ||
+            JSON.stringify(nextPenalty || null) !== JSON.stringify(curUser.activePenalty || null)
+          ) {
+            const syncedProfile: UserProfile = {
+              ...curUser,
+              points: nextPoints,
+              isCertifiedSeer: nextCertified,
+              certifiedSeerCount: nextCount,
+              activePenalty: nextPenalty,
+              isVerifiedPlayer: nextVerifiedPlayer,
+              verifiedPlayerName: nextVerifiedName,
+              verifiedPlayerClub: nextVerifiedClub,
+            };
+            userRef.current = syncedProfile;
+            setUser(syncedProfile);
+            sessionStore.saveUser(syncedProfile);
+          }
+        }
+      }
     },
     [triggerToastForNotification, launchWonCelebration]
   );
@@ -345,7 +431,7 @@ export default function App() {
       try {
         const diff = await fetchAndComputeAutoMatchUpdates(
           matchesRef.current,
-          couponsRef.current,
+          [],
           deletedAutoIdsRef.current
         );
         lastAutoSyncAtRef.current = Date.now();
@@ -373,36 +459,18 @@ export default function App() {
           await remoteDb.saveMatchesBatch(diff.toUpsert);
         }
 
-        if (diff.couponsToUpsert.length > 0) {
-          markMutated();
-          const couponUpsertMap = new Map(diff.couponsToUpsert.map((c) => [c.id, c]));
-          setCoupons((prev) => {
-            const updatedExisting = prev.map((c) => couponUpsertMap.get(c.id) || c);
-            const existingIds = new Set(prev.map((c) => c.id));
-            const brandNewCoupons = diff.couponsToUpsert.filter((c) => !existingIds.has(c.id));
-            const manualCoupons = updatedExisting.filter((c) => !c.isAuto && !c.id.startsWith('auto_'));
-            const autoCoupons = [
-              ...brandNewCoupons,
-              ...updatedExisting.filter((c) => c.isAuto || c.id.startsWith('auto_')),
-            ];
-            return [...manualCoupons, ...autoCoupons];
-          });
-
-          await remoteDb.saveCouponsBatch(diff.couponsToUpsert);
-        }
-
         if (manualTrigger) {
-          const totalUpdates = diff.addedCount + diff.updatedCount + diff.addedCouponsCount;
+          const totalUpdates = diff.addedCount + diff.updatedCount;
           showToast({
             title:
               totalUpdates > 0
                 ? 'Synchronisation WeScore terminée'
-                : 'Matchs & coupons à jour',
+                : 'Matchs à jour',
             message:
               totalUpdates > 0
-                ? `${diff.addedCount} match(s) · ${diff.addedCouponsCount} coupon(s) · ${diff.updatedCount} mis à jour`
-                : 'Aucun nouveau match ou coupon à publier pour le moment.',
-            type: diff.addedCount + diff.addedCouponsCount > 0 ? 'success' : 'info',
+                ? `${diff.addedCount} match(s) · ${diff.updatedCount} mis à jour`
+                : 'Aucun nouveau match à publier pour le moment.',
+            type: diff.addedCount > 0 ? 'success' : 'info',
             duration: 3200,
           });
         }
@@ -454,10 +522,6 @@ export default function App() {
       if (remote.ok && lastMutationAtRef.current <= fetchStartedAt) {
         applyRemoteSnapshot(remote.snapshot);
         matchesRef.current = remote.snapshot.matches;
-        const urlCoupon = parseSharedCouponFromUrl(remote.snapshot.coupons);
-        if (urlCoupon) {
-          setSharedCoupon(urlCoupon);
-        }
       }
 
       hasHydratedRemoteRef.current = true;
@@ -584,20 +648,6 @@ export default function App() {
 
     const updatedMap = new Map(toUpdate.map((m) => [m.id, m]));
     setMatches((prev) => prev.map((m) => updatedMap.get(m.id) || m));
-    setCoupons((prev) =>
-      prev.map((coupon) => {
-        if (!coupon.matches.some((cm) => updatedMap.has(cm.id))) return coupon;
-        const nextCoupon: Coupon = {
-          ...coupon,
-          matches: coupon.matches.map((cm) => {
-            const p = updatedMap.get(cm.id);
-            return p ? { ...cm, ...p } : cm;
-          }),
-        };
-        void remoteDb.saveCoupon(nextCoupon);
-        return nextCoupon;
-      })
-    );
 
     void remoteDb.saveMatchesBatch(toUpdate);
     if (promotedAny) {
@@ -605,10 +655,554 @@ export default function App() {
     }
   }, [isAuthenticated, matches, nowMs, liveFeed, refreshLiveFeed]);
 
+  // Automatic verification of Locked Predictions ("J'l'avais dit") & Face-to-Face Challenges after match ends
+  useEffect(() => {
+    if (!isAuthenticated || matches.length === 0) return;
+
+    const matchById = new Map(matches.map((m) => [m.id, m]));
+    const updatedPredictions: LockedPrediction[] = [];
+    const updatedChallenges: FaceOffChallenge[] = [];
+    const userPointsDelta = new Map<string, number>();
+    const userCertifiedDelta = new Map<string, number>();
+    const userNewPenalty = new Map<string, UserPenalty>();
+    let currentUserWonSeer = false;
+
+    const curUser = userRef.current;
+    const curKeys = buildUserIdentityKeys(curUser.name, curUser.whatsapp);
+
+    const resolveUserKey = (userId?: string, userName?: string) => {
+      const found = registeredUsers.find(
+        (u) =>
+          (userId && u.id === userId) ||
+          (userName && u.name.trim().toLowerCase() === userName.trim().toLowerCase())
+      );
+      return found ? found.id : (userId || userName || '').trim().toLowerCase();
+    };
+
+    // 1. Evaluate Locked Predictions
+    for (const lp of lockedPredictions) {
+      if (lp.status !== 'locked') continue;
+      const match = matchById.get(lp.matchId);
+      if (!match) continue;
+      const finalScore = extractMatchFinalScore(match, nowMs, liveFeed);
+      if (!finalScore) continue;
+
+      const isHit =
+        lp.predictedHomeScore === finalScore.home &&
+        lp.predictedAwayScore === finalScore.away;
+
+      const resolvedPred: LockedPrediction = {
+        ...lp,
+        status: isHit ? 'won' : 'lost',
+        finalScore: finalScore.formatted,
+        pointsAwarded: isHit ? 50 : 0,
+        resolvedAtMs: nowMs,
+      };
+      updatedPredictions.push(resolvedPred);
+
+      if (isHit) {
+        const uKey = resolveUserKey(lp.userId, lp.userName);
+        if (uKey) {
+          userPointsDelta.set(uKey, (userPointsDelta.get(uKey) || 0) + 50);
+          userCertifiedDelta.set(uKey, (userCertifiedDelta.get(uKey) || 0) + 1);
+        }
+        if (
+          curKeys.has(lp.userId.trim().toLowerCase()) ||
+          curKeys.has(lp.userName.trim().toLowerCase())
+        ) {
+          currentUserWonSeer = true;
+        }
+      }
+    }
+
+    // 2. Evaluate Accepted Face-to-Face Challenges
+    for (const ch of challenges) {
+      if (ch.status !== 'accepted') continue;
+      if (ch.opponentHomeScore === undefined || ch.opponentAwayScore === undefined) continue;
+      const match = matchById.get(ch.matchId);
+      if (!match) continue;
+      const finalScore = extractMatchFinalScore(match, nowMs, liveFeed);
+      if (!finalScore) continue;
+
+      const outcome = evaluateChallengeOutcome(
+        ch.challengerHomeScore,
+        ch.challengerAwayScore,
+        ch.opponentHomeScore,
+        ch.opponentAwayScore,
+        finalScore.home,
+        finalScore.away
+      );
+
+      const expiresAtMs = nowMs + 24 * 60 * 60 * 1000;
+      const winningTeam =
+        finalScore.home > finalScore.away
+          ? ch.team1
+          : finalScore.away > finalScore.home
+          ? ch.team2
+          : ch.team1;
+
+      if (outcome === 'draw') {
+        updatedChallenges.push({
+          ...ch,
+          status: 'draw',
+          finalScore: finalScore.formatted,
+          resolvedAtMs: nowMs,
+        });
+      } else {
+        const winnerIsChallenger = outcome === 'challenger';
+        const winnerId = winnerIsChallenger ? ch.challengerId : ch.opponentId;
+        const winnerName = winnerIsChallenger ? ch.challengerName : ch.opponentName;
+        const loserId = winnerIsChallenger ? ch.opponentId : ch.challengerId;
+        const loserName = winnerIsChallenger ? ch.opponentName : ch.challengerName;
+
+        updatedChallenges.push({
+          ...ch,
+          status: winnerIsChallenger ? 'won_challenger' : 'won_opponent',
+          winnerId,
+          winnerName,
+          loserId,
+          loserName,
+          winningTeam,
+          finalScore: finalScore.formatted,
+          penaltyExpiresAtMs: expiresAtMs,
+          resolvedAtMs: nowMs,
+        });
+
+        const winKey = resolveUserKey(winnerId, winnerName);
+        const loseKey = resolveUserKey(loserId, loserName);
+        if (winKey) {
+          userPointsDelta.set(winKey, (userPointsDelta.get(winKey) || 0) + 40);
+        }
+        if (loseKey) {
+          userNewPenalty.set(loseKey, {
+            challengeId: ch.id,
+            winnerId,
+            winnerName,
+            loserId,
+            winningTeam,
+            penaltyType: ch.penaltyType,
+            startedAtMs: nowMs,
+            expiresAtMs,
+          });
+        }
+      }
+    }
+
+    if (updatedPredictions.length === 0 && updatedChallenges.length === 0) return;
+
+    markMutated();
+
+    if (updatedPredictions.length > 0) {
+      const predMap = new Map(updatedPredictions.map((p) => [p.id, p]));
+      setLockedPredictions((prev) => prev.map((p) => predMap.get(p.id) || p));
+      void remoteDb.saveLockedPredictionsBatch(updatedPredictions);
+    }
+
+    if (updatedChallenges.length > 0) {
+      const chMap = new Map(updatedChallenges.map((c) => [c.id, c]));
+      setChallenges((prev) => prev.map((c) => chMap.get(c.id) || c));
+      void remoteDb.saveChallengesBatch(updatedChallenges);
+    }
+
+    if (
+      userPointsDelta.size > 0 ||
+      userCertifiedDelta.size > 0 ||
+      userNewPenalty.size > 0
+    ) {
+      const changedUserRecords: RegisteredUserRecord[] = [];
+      setRegisteredUsers((prev) =>
+        prev.map((u) => {
+          const ptsAdd = userPointsDelta.get(u.id) || 0;
+          const certAdd = userCertifiedDelta.get(u.id) || 0;
+          const newPen = userNewPenalty.get(u.id);
+          if (ptsAdd === 0 && certAdd === 0 && !newPen) return u;
+          const nextRec: RegisteredUserRecord = {
+            ...u,
+            points: (u.points || 0) + ptsAdd,
+            isCertifiedSeer: u.isCertifiedSeer || certAdd > 0,
+            certifiedSeerCount: (u.certifiedSeerCount || 0) + certAdd,
+            activePenalty: newPen || u.activePenalty,
+          };
+          changedUserRecords.push(nextRec);
+          return nextRec;
+        })
+      );
+
+      if (changedUserRecords.length > 0) {
+        void remoteDb.saveRegisteredUsersBatch(changedUserRecords);
+      }
+
+      const matchedCur = registeredUsers.find(
+        (u) =>
+          curKeys.has(u.id.toLowerCase()) ||
+          curKeys.has(u.name.trim().toLowerCase()) ||
+          (u.whatsapp && curKeys.has(u.whatsapp.replace(/\s+/g, '')))
+      );
+      if (matchedCur) {
+        const ptsAdd = userPointsDelta.get(matchedCur.id) || 0;
+        const certAdd = userCertifiedDelta.get(matchedCur.id) || 0;
+        const newPen = userNewPenalty.get(matchedCur.id);
+        if (ptsAdd > 0 || certAdd > 0 || newPen) {
+          setUser((prev) => {
+            const nextProfile: UserProfile = {
+              ...prev,
+              points: (prev.points || 0) + ptsAdd,
+              isCertifiedSeer: prev.isCertifiedSeer || certAdd > 0,
+              certifiedSeerCount: (prev.certifiedSeerCount || 0) + certAdd,
+              activePenalty: newPen || prev.activePenalty,
+            };
+            sessionStore.saveUser(nextProfile);
+            return nextProfile;
+          });
+        }
+      }
+    }
+
+    if (currentUserWonSeer) {
+      launchWonCelebration();
+      showToast({
+        title: "🏆 J'l'avais dit ! Badge Devin Certifié débloqué",
+        message: 'Votre prono verrouillé est exact ! +50 points et messages dorés activés.',
+        type: 'success',
+        duration: 5500,
+      });
+    }
+  }, [
+    isAuthenticated,
+    matches,
+    liveFeed,
+    lockedPredictions,
+    challenges,
+    registeredUsers,
+    nowMs,
+    launchWonCelebration,
+    showToast,
+  ]);
+
   const handleSendMessage = (msg: ChatMessage) => {
     markMutated();
     setChatMessages((prev) => [msg, ...prev]);
     void remoteDb.saveChatMessage(msg);
+  };
+
+  const getCurrentUserRecordId = () => {
+    const cleanPhone = (user.whatsapp || '').replace(/\s+/g, '');
+    const cleanName = (user.name || '').trim().toLowerCase();
+    const rec = registeredUsers.find(
+      (u) =>
+        (cleanPhone && u.whatsapp.replace(/\s+/g, '') === cleanPhone) ||
+        (cleanName && u.name.trim().toLowerCase() === cleanName)
+    );
+    return rec?.id || (cleanPhone ? `user_${cleanPhone}` : `user_${cleanName}`);
+  };
+
+  const handleLockPrediction = async (params: {
+    match: Match;
+    homeScore: number;
+    awayScore: number;
+    rawText: string;
+    recipientId?: string;
+    contextMatchId?: string;
+  }): Promise<LockedPrediction | null> => {
+    if (isDemoAccount(user)) return null;
+    const now = Date.now();
+    const check = canLockPredictionForMatch(params.match, now, liveFeed);
+    if (!check.allowed) {
+      showToast({
+        title: 'Verrouillage fermé',
+        message: check.reason || 'Impossible après le coup d’envoi.',
+        type: 'warning',
+      });
+      return null;
+    }
+
+    const userId = getCurrentUserRecordId();
+    const effective = getEffectiveUserIdentity(user, lockedPredictions, challenges, now);
+    const predId = `lpred_${now}_${Math.random().toString(36).slice(2, 7)}`;
+    const pred: LockedPrediction = {
+      id: predId,
+      matchId: params.match.id,
+      matchLabel: `${params.match.team1} vs ${params.match.team2}`,
+      team1: params.match.team1,
+      team2: params.match.team2,
+      league: params.match.league,
+      sport: params.match.sport,
+      matchDate: params.match.date,
+      matchTime: params.match.time,
+      userId,
+      userName: effective.displayName,
+      userAvatar: effective.displayAvatar,
+      rawText: params.rawText,
+      predictedHomeScore: params.homeScore,
+      predictedAwayScore: params.awayScore,
+      lockedAtStr: formatExactLockTimestamp(now),
+      lockedAtMs: now,
+      status: 'locked',
+    };
+
+    const linkedChatMsg: ChatMessage = {
+      id: `chat_${now}_${Math.random().toString(36).slice(2, 7)}`,
+      senderId: userId,
+      senderName: effective.displayName,
+      senderAvatar: effective.displayAvatar,
+      recipientId: params.recipientId,
+      matchId: params.recipientId ? undefined : params.contextMatchId || params.match.id,
+      lockedPredictionId: predId,
+      text: params.rawText,
+      createdAt: new Date(now).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      createdAtMs: now,
+    };
+
+    markMutated();
+    setLockedPredictions((prev) => [pred, ...prev]);
+    setChatMessages((prev) => [linkedChatMsg, ...prev]);
+    void remoteDb.saveLockedPrediction(pred);
+    void remoteDb.saveChatMessage(linkedChatMsg);
+
+    showToast({
+      title: "Prono verrouillé ! 🔒",
+      message: `${params.match.team1} ${params.homeScore}-${params.awayScore} ${params.match.team2} scellé à ${pred.lockedAtStr}`,
+      type: 'success',
+      duration: 3400,
+    });
+    return pred;
+  };
+
+  const handleCreateChallenge = async (params: {
+    opponent: Pick<RegisteredUserRecord, 'id' | 'name' | 'avatar'>;
+    match: Match;
+    homeScore: number;
+    awayScore: number;
+    penaltyType: 'jersey' | 'pseudo';
+    tauntText: string;
+    recipientId?: string;
+    contextMatchId?: string;
+  }): Promise<FaceOffChallenge | null> => {
+    if (isDemoAccount(user)) return null;
+    const now = Date.now();
+    const challengerId = getCurrentUserRecordId();
+    const effective = getEffectiveUserIdentity(user, lockedPredictions, challenges, now);
+    const challengeId = `chl_${now}_${Math.random().toString(36).slice(2, 7)}`;
+
+    const newChallenge: FaceOffChallenge = {
+      id: challengeId,
+      matchId: params.match.id,
+      matchLabel: `${params.match.team1} vs ${params.match.team2}`,
+      team1: params.match.team1,
+      team2: params.match.team2,
+      league: params.match.league,
+      sport: params.match.sport,
+      matchDate: params.match.date,
+      matchTime: params.match.time,
+      challengerId,
+      challengerName: effective.displayName,
+      challengerAvatar: effective.displayAvatar,
+      challengerHomeScore: params.homeScore,
+      challengerAwayScore: params.awayScore,
+      opponentId: params.opponent.id,
+      opponentName: params.opponent.name,
+      opponentAvatar: params.opponent.avatar,
+      penaltyType: params.penaltyType,
+      tauntText: params.tauntText,
+      status: 'pending',
+      createdAt: new Date(now).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      createdAtMs: now,
+    };
+
+    const linkedChatMsg: ChatMessage = {
+      id: `chat_${now}_${Math.random().toString(36).slice(2, 7)}`,
+      senderId: challengerId,
+      senderName: effective.displayName,
+      senderAvatar: effective.displayAvatar,
+      recipientId: params.recipientId || params.opponent.id,
+      matchId: params.contextMatchId,
+      challengeId,
+      text: params.tauntText,
+      createdAt: newChallenge.createdAt,
+      createdAtMs: now,
+    };
+
+    markMutated();
+    setChallenges((prev) => [newChallenge, ...prev]);
+    setChatMessages((prev) => [linkedChatMsg, ...prev]);
+    void remoteDb.saveChallenge(newChallenge);
+    void remoteDb.saveChatMessage(linkedChatMsg);
+
+    showToast({
+      title: `Défi envoyé à ${params.opponent.name} ⚔️`,
+      message: `${params.match.team1} ${params.homeScore}-${params.awayScore} ${params.match.team2}`,
+      type: 'success',
+      duration: 3200,
+    });
+    return newChallenge;
+  };
+
+  const handleAcceptChallenge = (
+    challengeId: string,
+    opponentHomeScore: number,
+    opponentAwayScore: number
+  ) => {
+    markMutated();
+    const now = Date.now();
+    setChallenges((prev) =>
+      prev.map((c) => {
+        if (c.id !== challengeId) return c;
+        const updated: FaceOffChallenge = {
+          ...c,
+          opponentHomeScore,
+          opponentAwayScore,
+          status: 'accepted',
+          acceptedAtMs: now,
+        };
+        void remoteDb.saveChallenge(updated);
+        return updated;
+      })
+    );
+    showToast({
+      title: 'Défi relevé ! ⚔️',
+      message: `Votre score ${opponentHomeScore}-${opponentAwayScore} est verrouillé pour le duel.`,
+      type: 'success',
+    });
+  };
+
+  const handleDeclineChallenge = (challengeId: string) => {
+    markMutated();
+    setChallenges((prev) =>
+      prev.map((c) => {
+        if (c.id !== challengeId) return c;
+        const updated: FaceOffChallenge = {
+          ...c,
+          status: 'declined',
+        };
+        void remoteDb.saveChallenge(updated);
+        return updated;
+      })
+    );
+    showToast({
+      title: 'Défi refusé',
+      type: 'info',
+    });
+  };
+
+  const handleSendTribuneReaction = (
+    matchId: string,
+    matchLabel: string,
+    type: TribuneReactionType
+  ) => {
+    const now = Date.now();
+    // Strict guard: block reactions before kickoff
+    const matchedLocal = matches.find((m) => m.id === matchId);
+    if (matchedLocal) {
+      const timing = computeMatchTimingState(matchedLocal, now, liveFeed);
+      if (!timing.isLiveNow || timing.isFinished) {
+        showToast({
+          title: 'Tribune verrouillée avant le coup d’envoi',
+          message: 'Les réactions s’ouvrent uniquement au coup d’envoi.',
+          type: 'warning',
+        });
+        return;
+      }
+    }
+
+    const userId = getCurrentUserRecordId();
+    const effective = getEffectiveUserIdentity(user, lockedPredictions, challenges, now);
+    const reaction: TribuneReaction = {
+      id: `trib_${now}_${Math.random().toString(36).slice(2, 8)}`,
+      matchId,
+      matchLabel,
+      userId,
+      userName: effective.displayName || 'Supporter',
+      type,
+      createdAtMs: now,
+    };
+
+    markMutated();
+    setTribuneReactions((prev) => [reaction, ...prev.slice(0, 199)]);
+    void remoteDb.saveTribuneReaction(reaction);
+  };
+
+  const handleSubmitPlayerVote = async (vote: PlayerRatingVote): Promise<boolean> => {
+    if (isDemoAccount(user)) return false;
+    markMutated();
+    setPlayerRatings((prev) => [vote, ...prev.filter((v) => v.id !== vote.id)]);
+    const res = await remoteDb.savePlayerRating(vote);
+    return res.ok;
+  };
+
+  const handleSubmitVerifiedReply = async (reply: VerifiedPlayerReply): Promise<boolean> => {
+    if (isDemoAccount(user) || !user.isVerifiedPlayer) return false;
+    markMutated();
+    setPlayerReplies((prev) => [reply, ...prev.filter((r) => r.id !== reply.id)]);
+    const res = await remoteDb.saveVerifiedPlayerReply(reply);
+    return res.ok;
+  };
+
+  const handleSubmitClubVote = async (vote: ClubRatingVote): Promise<boolean> => {
+    if (isDemoAccount(user)) return false;
+    markMutated();
+    setClubRatings((prev) => [vote, ...prev.filter((v) => v.id !== vote.id)]);
+    const res = await remoteDb.saveClubRating(vote);
+    return res.ok;
+  };
+
+  const handleToggleClubSubscription = async (
+    sub: ClubSubscription,
+    subscribe: boolean
+  ): Promise<boolean> => {
+    if (isDemoAccount(user)) return false;
+    markMutated();
+    if (subscribe) {
+      setClubSubscriptions((prev) => [sub, ...prev.filter((s) => s.id !== sub.id)]);
+      const res = await remoteDb.saveClubSubscription(sub);
+      return res.ok;
+    } else {
+      setClubSubscriptions((prev) => prev.filter((s) => s.id !== sub.id));
+      const res = await remoteDb.deleteClubSubscription(sub.id);
+      return res.ok;
+    }
+  };
+
+  const handleToggleVerifiedPlayer = (
+    userId: string,
+    verified: boolean,
+    playerName?: string,
+    playerClub?: string
+  ) => {
+    markMutated();
+    let updatedRec: RegisteredUserRecord | null = null;
+    setRegisteredUsers((prev) =>
+      prev.map((u) => {
+        if (u.id !== userId) return u;
+        updatedRec = {
+          ...u,
+          isVerifiedPlayer: verified,
+          verifiedPlayerName: verified ? playerName || u.name : undefined,
+          verifiedPlayerClub: verified ? playerClub : undefined,
+        };
+        void remoteDb.saveRegisteredUser(updatedRec);
+        return updatedRec;
+      })
+    );
+
+    const curId = getCurrentUserRecordId();
+    if (userId === curId) {
+      setUser((prev) => {
+        const nextProfile: UserProfile = {
+          ...prev,
+          isVerifiedPlayer: verified,
+          verifiedPlayerName: verified ? playerName || prev.name : undefined,
+          verifiedPlayerClub: verified ? playerClub : undefined,
+        };
+        sessionStore.saveUser(nextProfile);
+        return nextProfile;
+      });
+    }
+
+    showToast({
+      title: verified ? 'Badge Vérifié par WeScore accordé ✓' : 'Badge Vérifié retiré',
+      message: playerName || undefined,
+      type: verified ? 'success' : 'info',
+    });
   };
 
   const toggleFavorite = (matchId: string) => {
@@ -652,29 +1246,28 @@ export default function App() {
     });
   };
 
-  const handleSaveSharedCoupon = (coupon: Coupon) => {
-    markMutated();
-    setCoupons(prev => {
-      if (prev.some(c => c.id === coupon.id)) return prev;
-      return [coupon, ...prev];
-    });
-    void remoteDb.saveCoupon(coupon);
-    setSharedCoupon(null);
-    clearCouponUrlParams();
-    showToast({
-      title: 'Coupon sauvegardé !',
-      message: `${coupon.title} (${coupon.matches.length} match${coupon.matches.length > 1 ? 's' : ''})`,
-      type: 'success',
-    });
-    if (isAuthenticated) {
-      setCurrentTab('coupons');
+  const extraKnownClubs = useMemo(() => {
+    const set = new Set<string>();
+    for (const m of matches) {
+      if (m.team1?.trim()) set.add(m.team1.trim());
+      if (m.team2?.trim()) set.add(m.team2.trim());
     }
-  };
+    for (const c of clubRatings) {
+      if (c.clubName?.trim()) set.add(c.clubName.trim());
+    }
+    return Array.from(set);
+  }, [matches, clubRatings]);
 
-  const handleCloseSharedCoupon = () => {
-    setSharedCoupon(null);
-    clearCouponUrlParams();
-  };
+  const extraKnownPlayers = useMemo(() => {
+    const set = new Set<string>();
+    for (const p of playerRatings) {
+      if (p.playerName?.trim()) set.add(p.playerName.trim());
+    }
+    for (const r of playerReplies) {
+      if (r.playerName?.trim()) set.add(r.playerName.trim());
+    }
+    return Array.from(set);
+  }, [playerRatings, playerReplies]);
 
   const unreadCount = notifications.filter(n => !n.read).length;
 
@@ -700,8 +1293,18 @@ export default function App() {
           <AuthScreen
             initialMode={authInitialMode}
             registeredUsers={registeredUsers}
+            extraKnownClubs={extraKnownClubs}
+            extraKnownPlayers={extraKnownPlayers}
             onLogin={(profile, authType) => {
-              if (isRestrictedAccountName(profile.name)) return;
+              if (
+                isRestrictedAccountName(profile.name, {
+                  checkSportsNames: authType === 'signup',
+                  extraKnownClubs,
+                  extraKnownPlayers,
+                })
+              ) {
+                return;
+              }
               markMutated();
               runWithLoader(() => {
                 setUser(profile);
@@ -760,14 +1363,6 @@ export default function App() {
                 });
               }, 'Connexion à WeScore...');
             }}
-          />
-        )}
-        {!showSplash && (
-          <SharedCouponModal
-            coupon={sharedCoupon}
-            onClose={handleCloseSharedCoupon}
-            onSaveToLocal={handleSaveSharedCoupon}
-            alreadySaved={sharedCoupon ? coupons.some(c => c.id === sharedCoupon.id) : false}
           />
         )}
         <GlobalLoader isLoading={isLoading} message={loadingMessage} />
@@ -830,130 +1425,6 @@ export default function App() {
     }
   };
 
-  const handleAddCoupon = async (
-    title: string,
-    draftMatches: DraftCouponMatch[],
-    metadata?: CouponPublishMetadata
-  ): Promise<RemoteMutationResult> => {
-    markMutated();
-    setLoadingMessage('Publication du coupon sur Supabase...');
-    setIsLoading(true);
-    try {
-      const now = Date.now();
-      const resolvedMatches: Match[] = [];
-      const brandNewMatches: Match[] = [];
-
-      draftMatches.forEach((draft, idx) => {
-        const { existingId, ...matchFields } = draft;
-        if (existingId) {
-          const existing = matches.find(m => m.id === existingId);
-          if (existing) {
-            resolvedMatches.push({
-              ...existing,
-              points: matchFields.points ?? existing.points,
-            });
-            return;
-          }
-        }
-        const created: Match = {
-          ...matchFields,
-          id: `m_${now}_${idx}`,
-          betNumber: matchFields.betNumber || generateReferenceNumber(),
-          status: 'pending',
-          isCarousel: false,
-        };
-        resolvedMatches.push(created);
-        brandNewMatches.push(created);
-      });
-
-      const totalPoints =
-        metadata?.totalPointsOverride !== undefined
-          ? metadata.totalPointsOverride
-          : resolvedMatches.reduce((sum, m) => sum + (Number(m.points) || 0), 0);
-      const totalOdds =
-        metadata?.totalOddsOverride ||
-        (resolvedMatches.length > 0
-          ? resolvedMatches
-              .reduce((prod, m) => prod * (parseFloat(m.odds.replace(',', '.')) || 1), 1)
-              .toFixed(2)
-          : '1.00');
-
-      const newCoupon: Coupon = {
-        id: 'c_' + now,
-        couponNumber: generateReferenceNumber(),
-        title,
-        bookingCode: metadata?.bookingCode,
-        bookmaker: metadata?.bookmaker,
-        description: metadata?.description,
-        date: metadata?.date,
-        matches: resolvedMatches,
-        totalOdds,
-        totalPoints,
-        createdAt: new Date().toLocaleTimeString(),
-      };
-
-      const matchResults = await Promise.all(
-        brandNewMatches.map((m) => remoteDb.saveMatch(m))
-      );
-      const failedMatch = matchResults.find((r) => !r.ok);
-      if (failedMatch) {
-        showToast({
-          title: 'Erreur de publication',
-          message: failedMatch.error || 'Impossible d’enregistrer le match.',
-          type: 'error',
-        });
-        return failedMatch;
-      }
-
-      const couponRes = await remoteDb.saveCoupon(newCoupon);
-      if (!couponRes.ok) {
-        showToast({
-          title: 'Erreur de publication',
-          message: couponRes.error || 'Impossible d’enregistrer le coupon.',
-          type: 'error',
-        });
-        return couponRes;
-      }
-
-      const isCodeCoupon = resolvedMatches.length === 0 && Boolean(newCoupon.bookingCode);
-      const newNotif: AppNotification = {
-        id: 'notif_' + now,
-        title: isCodeCoupon ? 'Nouveau Code de Pari Publié !' : 'Nouveau Pari Combiné Publié !',
-        message: isCodeCoupon
-          ? `${newCoupon.title} (${newCoupon.bookmaker || 'Code'} : ${newCoupon.bookingCode})`
-          : `${newCoupon.title} (${resolvedMatches.length} matchs · ${totalPoints} pts · Cote ${totalOdds})`,
-        time: "À l'instant",
-        read: false,
-      };
-      seenNotificationIdsRef.current?.add(newNotif.id);
-      await remoteDb.saveNotification(newNotif);
-
-      if (brandNewMatches.length > 0) {
-        setMatches(prev => [...brandNewMatches, ...prev]);
-      }
-      setCoupons(prev => [newCoupon, ...prev]);
-      setNotifications(prev => [newNotif, ...prev]);
-      triggerToastForNotification(newNotif, matches);
-      return { ok: true };
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  const syncMatchUpdateInCoupons = (updatedMatch: Match) => {
-    setCoupons(prev =>
-      prev.map(coupon => {
-        if (!coupon.matches.some(m => m.id === updatedMatch.id)) return coupon;
-        const nextCoupon: Coupon = {
-          ...coupon,
-          matches: coupon.matches.map(m => (m.id === updatedMatch.id ? { ...m, ...updatedMatch } : m)),
-        };
-        void remoteDb.saveCoupon(nextCoupon);
-        return nextCoupon;
-      })
-    );
-  };
-
   const handleUpdateMatchStatus = (matchId: string, status: 'pending' | 'won' | 'lost') => {
     markMutated();
     const targetMatch = matches.find((m) => m.id === matchId);
@@ -992,7 +1463,6 @@ export default function App() {
               adminEdited: true,
             };
             void remoteDb.saveMatch(updated);
-            syncMatchUpdateInCoupons(updated);
             return updated;
           }
           return m;
@@ -1026,7 +1496,6 @@ export default function App() {
             adminEdited: true,
           };
           void remoteDb.saveMatch(updated);
-          syncMatchUpdateInCoupons(updated);
           return updated;
         }
         return m;
@@ -1051,7 +1520,6 @@ export default function App() {
             adminEdited: true,
           };
           void remoteDb.saveMatch(updated);
-          syncMatchUpdateInCoupons(updated);
           return updated;
         }
         return m;
@@ -1088,35 +1556,19 @@ export default function App() {
     }, 'Suppression...');
   };
 
-  const handleDeleteCoupon = (couponId: string) => {
-    markMutated();
-    const targetCoupon = coupons.find((c) => c.id === couponId);
-    if (couponId.startsWith('auto_') || targetCoupon?.isAuto) {
-      const nextDeleted = Array.from(new Set([...deletedAutoIdsRef.current, couponId]));
-      deletedAutoIdsRef.current = nextDeleted;
-      saveLocalDeletedAutoIds(nextDeleted);
-      void remoteDb.saveDeletedAutoIds(nextDeleted);
-    }
-    runWithLoader(() => {
-      setCoupons(prev => prev.filter(c => c.id !== couponId));
-      void remoteDb.deleteCoupon(couponId);
-      showToast({
-        title: 'Coupon supprimé',
-        type: 'info',
-      });
-    }, 'Suppression du coupon...');
-  };
-
   const handleAddMatchComment = async (matchId: string, text: string): Promise<boolean> => {
     if (isDemoAccount(user)) return false;
     const cleanText = text.trim().slice(0, 400);
     if (!cleanText) return false;
 
     const now = Date.now();
+    const authorId = getCurrentUserRecordId();
+    const effective = getEffectiveUserIdentity(user, lockedPredictions, challenges, now);
     const newComment: MatchComment = {
       id: `cmt_${now}_${Math.random().toString(36).slice(2, 7)}`,
       matchId,
-      authorName: user.name?.trim() || 'Membre WeScore',
+      authorId,
+      authorName: effective.displayName?.trim() || 'Membre WeScore',
       authorCountry: user.country,
       text: cleanText,
       createdAt: new Date(now).toLocaleString('fr-FR', {
@@ -1214,18 +1666,17 @@ export default function App() {
     ? { ...user, isDemo: true }
     : user;
   const visibleMatches = matches;
-  const visibleCoupons = coupons;
 
   const liveMatchCount = matches.filter(
     (m) => m.status === 'pending' && computeMatchTimingState(m, nowMs, liveFeed).isLiveNow
   ).length;
   const hasLiveMatch = liveMatchCount > 0;
 
-  const showTopHeader = !['scores', 'coupons'].includes(currentTab);
+  const showTopHeader = !['scores', 'chat'].includes(currentTab);
 
   return (
-    <div className="h-[100dvh] w-full bg-[#0A0A0A] text-white font-sans relative selection:bg-[#0EA5E9] selection:text-white overflow-hidden flex flex-col">
-      {/* Top Header (hidden on Scores, Coupons) */}
+    <div className="h-[100dvh] w-full bg-white text-slate-900 font-sans relative selection:bg-[#0EA5E9] selection:text-white overflow-hidden flex flex-col">
+      {/* Top Header (hidden on Scores and Chat) */}
       <Header
         unreadCount={unreadCount}
         onOpenNotifications={() => setIsNotificationsOpen(true)}
@@ -1254,7 +1705,6 @@ export default function App() {
         >
           <HomeTab
             matches={visibleMatches}
-            coupons={visibleCoupons}
             liveFeed={liveFeed}
             user={effectiveUser}
             favoriteMatchIds={favoriteMatchIds}
@@ -1262,6 +1712,7 @@ export default function App() {
             onSelectMatch={(match) => setSelectedMatch(match)}
             onDemoLockedClick={() => setIsDemoAuthModalOpen(true)}
             onOpenLiveCenter={() => setIsLiveCenterOpen(true)}
+            onOpenDirectory={() => setIsDirectoryOpen(true)}
           />
           <ScoresTab
             matches={visibleMatches}
@@ -1277,13 +1728,56 @@ export default function App() {
             currentUser={effectiveUser}
             registeredUsers={registeredUsers}
             messages={chatMessages}
+            matches={visibleMatches}
+            liveFeed={liveFeed}
+            nowMs={nowMs}
+            lockedPredictions={lockedPredictions}
+            challenges={challenges}
+            tribuneReactions={tribuneReactions}
+            initialTribuneMatchId={pendingTribuneMatchId}
+            onClearInitialTribune={() => setPendingTribuneMatchId(null)}
             onSendMessage={handleSendMessage}
+            onLockPrediction={handleLockPrediction}
+            onCreateChallenge={handleCreateChallenge}
+            onAcceptChallenge={handleAcceptChallenge}
+            onDeclineChallenge={handleDeclineChallenge}
+            onSendTribuneReaction={handleSendTribuneReaction}
+            onDemoLockedClick={() => setIsDemoAuthModalOpen(true)}
+            onBack={() => setCurrentTab('accueil')}
           />
           <ProfileTab
             user={effectiveUser}
             matches={visibleMatches}
+            lockedPredictions={lockedPredictions}
+            challenges={challenges}
+            clubSubscriptions={clubSubscriptions}
+            extraKnownClubs={extraKnownClubs}
+            extraKnownPlayers={extraKnownPlayers}
+            nowMs={nowMs}
+            onAcceptChallenge={handleAcceptChallenge}
+            onDeclineChallenge={handleDeclineChallenge}
+            onOpenMyVerifiedPlayerPage={
+              effectiveUser.isVerifiedPlayer
+                ? () =>
+                    setActivePlayerTarget({
+                      name: effectiveUser.verifiedPlayerName || effectiveUser.name,
+                      clubName: effectiveUser.verifiedPlayerClub || 'Club',
+                      photoUrl: effectiveUser.avatar,
+                    })
+                : undefined
+            }
+            onOpenClub={(clubName) => setActiveClubTarget({ name: clubName, sport: 'Football' })}
             onUpdateUser={(updated) => {
-              if (updated.name && isRestrictedAccountName(updated.name)) return;
+              if (
+                updated.name &&
+                isRestrictedAccountName(updated.name, {
+                  checkSportsNames: true,
+                  extraKnownClubs,
+                  extraKnownPlayers,
+                })
+              ) {
+                return;
+              }
               markMutated();
               runWithLoader(() => {
                 setUser(prev => {
@@ -1354,7 +1848,6 @@ export default function App() {
         isOpen={isAdminOpen}
         onClose={() => setIsAdminOpen(false)}
         matches={matches}
-        coupons={coupons}
         registeredUsers={registeredUsers}
         liveFeed={liveFeed}
         supabaseStatus={supabaseStatus}
@@ -1364,23 +1857,12 @@ export default function App() {
         isAutoSyncing={isAutoSyncing}
         onTriggerAutoSync={() => runAutoMatchSync(true)}
         onAddMatch={handleAddMatch}
-        onAddCoupon={handleAddCoupon}
         onUpdateMatchStatus={handleUpdateMatchStatus}
         onToggleMatchLive={handleToggleMatchLive}
         onUpdateMatchScore={handleUpdateMatchScore}
         onDeleteMatch={handleDeleteMatch}
-        onDeleteCoupon={handleDeleteCoupon}
         onDeleteRegisteredUser={handleDeleteRegisteredUser}
-      />
-
-      {/* Shared Coupon Modal (opened from shared coupon URL) */}
-      <SharedCouponModal
-        coupon={sharedCoupon}
-        onClose={handleCloseSharedCoupon}
-        onSaveToLocal={handleSaveSharedCoupon}
-        alreadySaved={sharedCoupon ? coupons.some(c => c.id === sharedCoupon.id) : false}
-        authorName={effectiveUser.name}
-        liveFeed={liveFeed}
+        onToggleVerifiedPlayer={handleToggleVerifiedPlayer}
       />
 
       {/* Live Matchs Modal */}
@@ -1390,6 +1872,19 @@ export default function App() {
         liveFeed={liveFeed}
         isRefreshing={isLiveFeedRefreshing}
         onRefresh={refreshLiveFeed}
+      />
+
+      {/* Players & Clubs Directory Modal */}
+      <PlayersClubsDirectoryModal
+        isOpen={isDirectoryOpen}
+        matches={visibleMatches}
+        allPlayerVotes={playerRatings}
+        allClubVotes={clubRatings}
+        allClubSubscriptions={clubSubscriptions}
+        currentUserId={getCurrentUserRecordId()}
+        onSelectPlayer={(p) => setActivePlayerTarget(p)}
+        onSelectClub={(c) => setActiveClubTarget(c)}
+        onClose={() => setIsDirectoryOpen(false)}
       />
 
       {/* Demo Locked Match Auth Prompt Modal */}
@@ -1430,17 +1925,74 @@ export default function App() {
         }
         liveFeed={liveFeed}
         user={effectiveUser}
+        registeredUsers={registeredUsers}
         isFavorite={selectedMatch ? favoriteMatchIds.includes(selectedMatch.id) : false}
         comments={
           selectedMatch
             ? matchComments.filter((c) => c.matchId === selectedMatch.id)
             : []
         }
+        matchLockedPredictions={
+          selectedMatch
+            ? lockedPredictions.filter((p) => p.matchId === selectedMatch.id)
+            : []
+        }
+        allLockedPredictions={lockedPredictions}
+        challenges={challenges}
+        allPlayerVotes={playerRatings}
+        currentUserId={getCurrentUserRecordId()}
+        onQuickPlayerVote={handleSubmitPlayerVote}
+        onOpenPlayerPage={(p) => setActivePlayerTarget(p)}
+        onOpenClubPage={(c) => setActiveClubTarget(c)}
         onToggleFavorite={toggleFavorite}
         onAddComment={handleAddMatchComment}
+        onLockPrediction={handleLockPrediction}
+        onCreateChallenge={handleCreateChallenge}
+        onOpenTribuneLive={(matchId) => {
+          setPendingTribuneMatchId(matchId);
+          setCurrentTab('chat');
+        }}
         onDemoLockedClick={() => setIsDemoAuthModalOpen(true)}
         onClose={() => setSelectedMatch(null)}
       />
+
+      {/* FIFA-Style Real Fan Player Profile Modal */}
+      <PlayerProfileModal
+        player={activePlayerTarget}
+        currentUser={effectiveUser}
+        currentUserId={getCurrentUserRecordId()}
+        registeredUsers={registeredUsers}
+        allPlayerVotes={playerRatings}
+        allPlayerReplies={playerReplies}
+        liveFeed={liveFeed}
+        nowMs={nowMs}
+        onSubmitVote={handleSubmitPlayerVote}
+        onSubmitVerifiedReply={handleSubmitVerifiedReply}
+        onOpenClub={(clubName, league, sport) =>
+          setActiveClubTarget({
+            name: clubName,
+            league,
+            sport,
+            matchId: activePlayerTarget?.match?.id,
+          })
+        }
+        onDemoLockedClick={() => setIsDemoAuthModalOpen(true)}
+        onClose={() => setActivePlayerTarget(null)}
+      />
+
+      {/* Club Profile Modal */}
+      <ClubProfileModal
+        club={activeClubTarget}
+        currentUser={effectiveUser}
+        currentUserId={getCurrentUserRecordId()}
+        allClubVotes={clubRatings}
+        allClubSubscriptions={clubSubscriptions}
+        onSubmitClubVote={handleSubmitClubVote}
+        onToggleClubSubscription={handleToggleClubSubscription}
+        onDemoLockedClick={() => setIsDemoAuthModalOpen(true)}
+        onClose={() => setActiveClubTarget(null)}
+      />
+
       <WonCelebrationBanner visible={showWonBanner} />
     </div>
   );

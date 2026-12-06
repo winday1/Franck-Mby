@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ShieldCheck, Users } from 'lucide-react';
+import { ShieldCheck, Users, Star, Shield, ChevronRight } from 'lucide-react';
 import { LineupPlayer, Match, MatchLineupsResponse } from '../types';
 import { TeamLogo } from './TeamLogo';
 
@@ -7,6 +7,8 @@ interface MatchLineupsPitchProps {
   match: Match;
   lineupData?: MatchLineupsResponse | null;
   loading?: boolean;
+  onOpenPlayer?: (player: LineupPlayer, clubName: string) => void;
+  onOpenClub?: (clubName: string) => void;
 }
 
 const clientLineupsCache = new Map<string, MatchLineupsResponse>();
@@ -292,7 +294,13 @@ function VerticalTacticalFieldSvg({ sport }: { sport: string }) {
   );
 }
 
-export function MatchLineupsPitch({ match, lineupData, loading: externalLoading }: MatchLineupsPitchProps) {
+export function MatchLineupsPitch({
+  match,
+  lineupData,
+  loading: externalLoading,
+  onOpenPlayer,
+  onOpenClub,
+}: MatchLineupsPitchProps) {
   const isControlled = lineupData !== undefined || externalLoading !== undefined;
   const cacheKey = getMatchLineupsCacheKey(match);
 
@@ -400,12 +408,20 @@ export function MatchLineupsPitch({ match, lineupData, loading: externalLoading 
         <>
           {/* Home Team Bar (Top of Pitch) */}
           <div className="flex items-center justify-between gap-3 px-1">
-            <div className="flex items-center space-x-2.5 min-w-0">
+            <button
+              type="button"
+              onClick={() => onOpenClub?.(data!.home.teamName)}
+              className="flex items-center space-x-2.5 min-w-0 hover:opacity-85 transition-opacity text-left group"
+              title={`Ouvrir la Page Club de ${data!.home.teamName}`}
+            >
               <TeamLogo teamName={data!.home.teamName} size="w-6 h-6" />
-              <span className="text-xs sm:text-sm font-bold text-white truncate">
+              <span className="text-xs sm:text-sm font-bold text-white truncate group-hover:text-[#38BDF8]">
                 {data!.home.teamName}
               </span>
-            </div>
+              {onOpenClub && (
+                <Shield size={12} className="text-[#38BDF8] shrink-0 opacity-75 group-hover:opacity-100" />
+              )}
+            </button>
             <div className="flex items-center space-x-2 shrink-0 text-xs">
               <span className="text-zinc-400">
                 {data!.home.isOfficialMatchLineup
@@ -541,12 +557,20 @@ export function MatchLineupsPitch({ match, lineupData, loading: externalLoading 
 
           {/* Away Team Bar (Bottom of Pitch) */}
           <div className="flex items-center justify-between gap-3 px-1">
-            <div className="flex items-center space-x-2.5 min-w-0">
+            <button
+              type="button"
+              onClick={() => onOpenClub?.(data!.away.teamName)}
+              className="flex items-center space-x-2.5 min-w-0 hover:opacity-85 transition-opacity text-left group"
+              title={`Ouvrir la Page Club de ${data!.away.teamName}`}
+            >
               <TeamLogo teamName={data!.away.teamName} size="w-6 h-6" />
-              <span className="text-xs sm:text-sm font-bold text-white truncate">
+              <span className="text-xs sm:text-sm font-bold text-white truncate group-hover:text-indigo-300">
                 {data!.away.teamName}
               </span>
-            </div>
+              {onOpenClub && (
+                <Shield size={12} className="text-indigo-400 shrink-0 opacity-75 group-hover:opacity-100" />
+              )}
+            </button>
             <div className="flex items-center space-x-2 shrink-0 text-xs">
               <span className="text-zinc-400">
                 {data!.away.isOfficialMatchLineup
@@ -673,6 +697,30 @@ export function MatchLineupsPitch({ match, lineupData, loading: externalLoading 
                   </span>
                 </div>
               </div>
+
+              {onOpenPlayer && (
+                <div className="flex flex-wrap gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => onOpenPlayer(selectedInfo.player, selectedInfo.teamName)}
+                    className="flex-1 min-h-[42px] px-4 py-2 rounded-xl bg-gradient-to-r from-amber-400 to-orange-500 text-slate-950 text-xs font-black inline-flex items-center justify-center space-x-1.5 shadow-lg hover:brightness-105 transition-all"
+                  >
+                    <Star size={14} className="fill-slate-950" />
+                    <span>Voir Carte FIFA &amp; Noter</span>
+                    <ChevronRight size={14} />
+                  </button>
+                  {onOpenClub && (
+                    <button
+                      type="button"
+                      onClick={() => onOpenClub(selectedInfo.teamName)}
+                      className="min-h-[42px] px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-white text-xs font-bold inline-flex items-center space-x-1.5"
+                    >
+                      <Shield size={13} className="text-[#38BDF8]" />
+                      <span>Page Club</span>
+                    </button>
+                  )}
+                </div>
+              )}
             </div>
           ) : (
             <p className="text-[11px] text-zinc-400 text-center">

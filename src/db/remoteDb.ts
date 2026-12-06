@@ -2,11 +2,18 @@ import { supabase } from './supabase';
 import {
   AppNotification,
   ChatMessage,
+  ClubRatingVote,
+  ClubSubscription,
   Coupon,
+  FaceOffChallenge,
+  LockedPrediction,
   Match,
   MatchComment,
+  PlayerRatingVote,
   RegisteredUserRecord,
+  TribuneReaction,
   UserProfile,
+  VerifiedPlayerReply,
 } from '../types';
 
 export type StoreKind =
@@ -16,7 +23,14 @@ export type StoreKind =
   | 'users'
   | 'settings'
   | 'comments'
-  | 'chats';
+  | 'chats'
+  | 'locked_predictions'
+  | 'challenges'
+  | 'tribune_reactions'
+  | 'player_ratings'
+  | 'player_replies'
+  | 'club_ratings'
+  | 'club_subscriptions';
 export type SupabaseSyncStatus = 'checking' | 'connected' | 'missing_table' | 'error';
 
 export interface RemoteDbSnapshot {
@@ -26,6 +40,13 @@ export interface RemoteDbSnapshot {
   users: RegisteredUserRecord[];
   comments: MatchComment[];
   chats: ChatMessage[];
+  lockedPredictions: LockedPrediction[];
+  challenges: FaceOffChallenge[];
+  tribuneReactions: TribuneReaction[];
+  playerRatings: PlayerRatingVote[];
+  playerReplies: VerifiedPlayerReply[];
+  clubRatings: ClubRatingVote[];
+  clubSubscriptions: ClubSubscription[];
   deletedAutoIds: string[];
 }
 
@@ -78,6 +99,13 @@ const EMPTY_SNAPSHOT: RemoteDbSnapshot = {
   users: [],
   comments: [],
   chats: [],
+  lockedPredictions: [],
+  challenges: [],
+  tribuneReactions: [],
+  playerRatings: [],
+  playerReplies: [],
+  clubRatings: [],
+  clubSubscriptions: [],
   deletedAutoIds: [],
 };
 
@@ -240,6 +268,13 @@ export const remoteDb = {
       users: Array<{ item: RegisteredUserRecord; createdAt: number }>;
       comments: Array<{ item: MatchComment; createdAt: number }>;
       chats: Array<{ item: ChatMessage; createdAt: number }>;
+      lockedPredictions: Array<{ item: LockedPrediction; createdAt: number }>;
+      challenges: Array<{ item: FaceOffChallenge; createdAt: number }>;
+      tribuneReactions: Array<{ item: TribuneReaction; createdAt: number }>;
+      playerRatings: Array<{ item: PlayerRatingVote; createdAt: number }>;
+      playerReplies: Array<{ item: VerifiedPlayerReply; createdAt: number }>;
+      clubRatings: Array<{ item: ClubRatingVote; createdAt: number }>;
+      clubSubscriptions: Array<{ item: ClubSubscription; createdAt: number }>;
     } = {
       matches: [],
       coupons: [],
@@ -247,6 +282,13 @@ export const remoteDb = {
       users: [],
       comments: [],
       chats: [],
+      lockedPredictions: [],
+      challenges: [],
+      tribuneReactions: [],
+      playerRatings: [],
+      playerReplies: [],
+      clubRatings: [],
+      clubSubscriptions: [],
     };
     let deletedAutoIds: string[] = [];
 
@@ -284,6 +326,48 @@ export const remoteDb = {
             createdAt,
           });
           break;
+        case 'locked_predictions':
+          buckets.lockedPredictions.push({
+            item: row.payload as unknown as LockedPrediction,
+            createdAt,
+          });
+          break;
+        case 'challenges':
+          buckets.challenges.push({
+            item: row.payload as unknown as FaceOffChallenge,
+            createdAt,
+          });
+          break;
+        case 'tribune_reactions':
+          buckets.tribuneReactions.push({
+            item: row.payload as unknown as TribuneReaction,
+            createdAt,
+          });
+          break;
+        case 'player_ratings':
+          buckets.playerRatings.push({
+            item: row.payload as unknown as PlayerRatingVote,
+            createdAt,
+          });
+          break;
+        case 'player_replies':
+          buckets.playerReplies.push({
+            item: row.payload as unknown as VerifiedPlayerReply,
+            createdAt,
+          });
+          break;
+        case 'club_ratings':
+          buckets.clubRatings.push({
+            item: row.payload as unknown as ClubRatingVote,
+            createdAt,
+          });
+          break;
+        case 'club_subscriptions':
+          buckets.clubSubscriptions.push({
+            item: row.payload as unknown as ClubSubscription,
+            createdAt,
+          });
+          break;
         case 'settings':
           if (row.id === 'auto_deleted_ids' && Array.isArray((row.payload as { ids?: unknown }).ids)) {
             deletedAutoIds = ((row.payload as { ids: unknown[] }).ids).filter(
@@ -304,6 +388,13 @@ export const remoteDb = {
         users: sortSnapshotItems(buckets.users),
         comments: sortSnapshotItems(buckets.comments),
         chats: sortSnapshotItems(buckets.chats),
+        lockedPredictions: sortSnapshotItems(buckets.lockedPredictions),
+        challenges: sortSnapshotItems(buckets.challenges),
+        tribuneReactions: sortSnapshotItems(buckets.tribuneReactions),
+        playerRatings: sortSnapshotItems(buckets.playerRatings),
+        playerReplies: sortSnapshotItems(buckets.playerReplies),
+        clubRatings: sortSnapshotItems(buckets.clubRatings),
+        clubSubscriptions: sortSnapshotItems(buckets.clubSubscriptions),
         deletedAutoIds,
       },
     };
@@ -418,12 +509,98 @@ export const remoteDb = {
     return upsertRow('users', record.id, record);
   },
 
+  async saveRegisteredUsersBatch(records: RegisteredUserRecord[]): Promise<RemoteMutationResult> {
+    if (records.length === 0) return { ok: true };
+    const rows = records.map((r) => ({
+      id: r.id,
+      kind: 'users' as StoreKind,
+      payload: r as unknown as Record<string, unknown>,
+      created_at: extractCreatedAt(r.id),
+    }));
+    const { error } = await supabase.from('winday_data').upsert(rows, { onConflict: 'id' });
+    if (error) {
+      const missing = isMissingTableError(error);
+      setSupabaseStatus(missing ? 'missing_table' : 'error');
+      return { ok: false, error: formatSupabaseError(error) };
+    }
+    setSupabaseStatus('connected');
+    return { ok: true };
+  },
+
   async deleteRegisteredUser(userId: string): Promise<RemoteMutationResult> {
     return deleteRow('users', userId);
   },
 
   async saveChatMessage(msg: ChatMessage): Promise<RemoteMutationResult> {
     return upsertRow('chats', msg.id, msg);
+  },
+
+  async saveLockedPrediction(pred: LockedPrediction): Promise<RemoteMutationResult> {
+    return upsertRow('locked_predictions', pred.id, pred);
+  },
+
+  async saveLockedPredictionsBatch(preds: LockedPrediction[]): Promise<RemoteMutationResult> {
+    if (preds.length === 0) return { ok: true };
+    const rows = preds.map((p) => ({
+      id: p.id,
+      kind: 'locked_predictions' as StoreKind,
+      payload: p as unknown as Record<string, unknown>,
+      created_at: p.lockedAtMs || extractCreatedAt(p.id),
+    }));
+    const { error } = await supabase.from('winday_data').upsert(rows, { onConflict: 'id' });
+    if (error) {
+      const missing = isMissingTableError(error);
+      setSupabaseStatus(missing ? 'missing_table' : 'error');
+      return { ok: false, error: formatSupabaseError(error) };
+    }
+    setSupabaseStatus('connected');
+    return { ok: true };
+  },
+
+  async saveChallenge(challenge: FaceOffChallenge): Promise<RemoteMutationResult> {
+    return upsertRow('challenges', challenge.id, challenge);
+  },
+
+  async saveChallengesBatch(challenges: FaceOffChallenge[]): Promise<RemoteMutationResult> {
+    if (challenges.length === 0) return { ok: true };
+    const rows = challenges.map((c) => ({
+      id: c.id,
+      kind: 'challenges' as StoreKind,
+      payload: c as unknown as Record<string, unknown>,
+      created_at: c.createdAtMs || extractCreatedAt(c.id),
+    }));
+    const { error } = await supabase.from('winday_data').upsert(rows, { onConflict: 'id' });
+    if (error) {
+      const missing = isMissingTableError(error);
+      setSupabaseStatus(missing ? 'missing_table' : 'error');
+      return { ok: false, error: formatSupabaseError(error) };
+    }
+    setSupabaseStatus('connected');
+    return { ok: true };
+  },
+
+  async saveTribuneReaction(reaction: TribuneReaction): Promise<RemoteMutationResult> {
+    return upsertRow('tribune_reactions', reaction.id, reaction);
+  },
+
+  async savePlayerRating(vote: PlayerRatingVote): Promise<RemoteMutationResult> {
+    return upsertRow('player_ratings', vote.id, vote);
+  },
+
+  async saveVerifiedPlayerReply(reply: VerifiedPlayerReply): Promise<RemoteMutationResult> {
+    return upsertRow('player_replies', reply.id, reply);
+  },
+
+  async saveClubRating(vote: ClubRatingVote): Promise<RemoteMutationResult> {
+    return upsertRow('club_ratings', vote.id, vote);
+  },
+
+  async saveClubSubscription(sub: ClubSubscription): Promise<RemoteMutationResult> {
+    return upsertRow('club_subscriptions', sub.id, sub);
+  },
+
+  async deleteClubSubscription(subId: string): Promise<RemoteMutationResult> {
+    return deleteRow('club_subscriptions', subId);
   },
 };
 

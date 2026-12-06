@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { User, Phone, LogOut, Edit3, BarChart3, Globe, ChevronRight } from 'lucide-react';
+import { User, Phone, LogOut, Edit3, BarChart3, Globe, ChevronRight, Sparkles, Lock, Swords, Clock, BadgeCheck, Shield } from 'lucide-react';
 import {
   ResponsiveContainer,
   BarChart,
@@ -10,15 +10,28 @@ import {
   Cell,
   CartesianGrid,
 } from 'recharts';
-import { Match, UserProfile } from '../types';
+import { ClubSubscription, FaceOffChallenge, LockedPrediction, Match, UserProfile } from '../types';
 import { Country } from '../data/countries';
 import { CountryPickerModal } from '../components/CountryPickerModal';
-import { isRestrictedAccountName, RESTRICTED_NAME_ERROR } from '../utils/restrictedNames';
+import { verifyAccountNameWithServer } from '../utils/restrictedNames';
 import { useToast } from '../components/ToastProvider';
+import { buildUserIdentityKeys, getEffectiveUserIdentity } from '../utils/predictionsAndChallenges';
+import { LockedPredictionCard } from '../components/LockedPredictionCard';
+import { ChallengeCard } from '../components/ChallengeCard';
 
 interface ProfileTabProps {
   user: UserProfile;
   matches: Match[];
+  lockedPredictions?: LockedPrediction[];
+  challenges?: FaceOffChallenge[];
+  clubSubscriptions?: ClubSubscription[];
+  extraKnownClubs?: string[];
+  extraKnownPlayers?: string[];
+  nowMs?: number;
+  onAcceptChallenge?: (challengeId: string, opponentHomeScore: number, opponentAwayScore: number) => void;
+  onDeclineChallenge?: (challengeId: string) => void;
+  onOpenMyVerifiedPlayerPage?: () => void;
+  onOpenClub?: (clubName: string) => void;
   onUpdateUser: (updated: Partial<UserProfile>) => void;
   onLogout: () => void;
   onOpenRobotGuide?: () => void;
@@ -43,7 +56,23 @@ function formatLocalDateKey(date: Date): string {
   return `${year}-${month}-${day}`;
 }
 
-export function ProfileTab({ user, matches, onUpdateUser, onLogout, onOpenRobotGuide }: ProfileTabProps) {
+export function ProfileTab({
+  user,
+  matches,
+  lockedPredictions = [],
+  challenges = [],
+  clubSubscriptions = [],
+  extraKnownClubs = [],
+  extraKnownPlayers = [],
+  nowMs = Date.now(),
+  onAcceptChallenge,
+  onDeclineChallenge,
+  onOpenMyVerifiedPlayerPage,
+  onOpenClub,
+  onUpdateUser,
+  onLogout,
+  onOpenRobotGuide,
+}: ProfileTabProps) {
   const [isEditing, setIsEditing] = useState(false);
   const [name, setName] = useState(user.name);
   const [whatsapp, setWhatsApp] = useState(user.whatsapp);
@@ -52,7 +81,50 @@ export function ProfileTab({ user, matches, onUpdateUser, onLogout, onOpenRobotG
   const [countryCode, setCountryCode] = useState(user.countryCode || '');
   const [isCountryPickerOpen, setIsCountryPickerOpen] = useState(false);
   const [editError, setEditError] = useState<string | null>(null);
+  const [isCheckingName, setIsCheckingName] = useState(false);
   const { showToast } = useToast();
+
+  const myKeys = useMemo(
+    () => buildUserIdentityKeys(user.name, user.whatsapp),
+    [user.name, user.whatsapp]
+  );
+
+  const effectiveIdentity = useMemo(
+    () => getEffectiveUserIdentity(user, lockedPredictions, challenges, nowMs),
+    [user, lockedPredictions, challenges, nowMs]
+  );
+
+  const myLockedPredictions = useMemo(
+    () =>
+      lockedPredictions.filter(
+        (lp) =>
+          myKeys.has(lp.userId.trim().toLowerCase()) ||
+          myKeys.has(lp.userName.trim().toLowerCase())
+      ),
+    [lockedPredictions, myKeys]
+  );
+
+  const myChallenges = useMemo(
+    () =>
+      challenges.filter(
+        (c) =>
+          myKeys.has(c.challengerId.trim().toLowerCase()) ||
+          myKeys.has(c.challengerName.trim().toLowerCase()) ||
+          myKeys.has(c.opponentId.trim().toLowerCase()) ||
+          myKeys.has(c.opponentName.trim().toLowerCase())
+      ),
+    [challenges, myKeys]
+  );
+
+  const mySubscribedClubs = useMemo(
+    () =>
+      clubSubscriptions.filter(
+        (s) =>
+          myKeys.has(s.userId.trim().toLowerCase()) ||
+          myKeys.has(s.userName.trim().toLowerCase())
+      ),
+    [clubSubscriptions, myKeys]
+  );
 
   const handleSelectCountry = (selected: Country) => {
     setCountry(selected.name);
@@ -72,14 +144,36 @@ export function ProfileTab({ user, matches, onUpdateUser, onLogout, onOpenRobotG
     setIsEditing(!isEditing);
   };
 
-  const handleSave = (e: React.FormEvent) => {
+  const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isCheckingName) return;
     setEditError(null);
-    if (isRestrictedAccountName(name)) {
-      setEditError(RESTRICTED_NAME_ERROR);
-      showToast({ title: 'Nom refusé', message: RESTRICTED_NAME_ERROR, type: 'error' });
+
+    if (!name.trim()) {
+      const msg = 'Veuillez entrer votre nom ou pseudo.';
+      setEditError(msg);
+      showToast({ title: 'Nom requis', message: msg, type: 'warning' });
       return;
     }
+
+    setIsCheckingName(true);
+    try {
+      const nameCheck = await verifyAccountNameWithServer(name, {
+        extraKnownClubs,
+        extraKnownPlayers,
+      });
+      if (nameCheck.blocked) {
+        const msg =
+          nameCheck.message ||
+          "Nom refusé : vous ne pouvez pas utiliser le nom d'un joueur ou d'un club.";
+        setEditError(msg);
+        showToast({ title: 'Nom refusé', message: msg, type: 'error' });
+        return;
+      }
+    } finally {
+      setIsCheckingName(false);
+    }
+
     onUpdateUser({
       name: name.trim(),
       whatsapp,
@@ -130,48 +224,184 @@ export function ProfileTab({ user, matches, onUpdateUser, onLogout, onOpenRobotG
   }, [matches]);
 
   return (
-    <div className="pb-24 pt-3 px-4 sm:px-6 w-full space-y-4">
-      <h2 className="text-lg font-bold text-white flex items-center space-x-2">
-        <User className="text-[#38BDF8]" size={22} />
+    <div className="pb-24 pt-3 px-4 sm:px-6 w-full space-y-4 bg-white min-h-full">
+      <h2 className="text-lg font-bold text-black flex items-center space-x-2">
+        <User className="text-[#0284C7]" size={22} />
         <span>Mon Profil WeScore</span>
       </h2>
 
       {/* User Card */}
-      <div className="bg-[#1A1A1A] border border-zinc-800 rounded-3xl p-5 text-center space-y-3 relative overflow-hidden shadow-xl">
-        <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-[#0284C7] to-[#38BDF8]" />
+      <div className="bg-white border border-slate-200 rounded-3xl p-5 text-center space-y-3 relative overflow-hidden shadow-sm">
+        <div
+          className={`absolute top-0 left-0 right-0 h-1 ${
+            effectiveIdentity.isCertifiedSeer
+              ? 'bg-gradient-to-r from-amber-400 via-yellow-500 to-amber-500'
+              : 'bg-gradient-to-r from-[#0284C7] to-[#38BDF8]'
+          }`}
+        />
 
         <div className="relative w-20 h-20 mx-auto">
-          <div className="w-20 h-20 rounded-full bg-gradient-to-tr from-[#0284C7] to-[#38BDF8] p-1 shadow-lg shadow-[#0EA5E9]/30">
-            <div className="w-full h-full rounded-full bg-zinc-900 flex items-center justify-center text-white text-2xl font-black uppercase">
-              {name ? name.substring(0, 2) : 'WS'}
-            </div>
+          <div
+            className={`w-20 h-20 rounded-full p-1 shadow-lg ${
+              effectiveIdentity.activePenalty?.penaltyType === 'jersey'
+                ? 'bg-gradient-to-tr from-amber-500 to-orange-600 shadow-orange-500/25'
+                : effectiveIdentity.isCertifiedSeer
+                ? 'bg-gradient-to-tr from-amber-400 to-yellow-500 shadow-amber-400/25'
+                : 'bg-gradient-to-tr from-[#0284C7] to-[#38BDF8] shadow-[#0EA5E9]/25'
+            }`}
+          >
+            {effectiveIdentity.displayAvatar ? (
+              <img
+                src={effectiveIdentity.displayAvatar}
+                alt={effectiveIdentity.displayName}
+                className="w-full h-full rounded-full object-cover"
+              />
+            ) : (
+              <div className="w-full h-full rounded-full bg-slate-100 flex items-center justify-center text-slate-900 text-2xl font-black uppercase">
+                {effectiveIdentity.displayName
+                  ? effectiveIdentity.displayName.substring(0, 2)
+                  : 'WS'}
+              </div>
+            )}
           </div>
+          <span className="absolute bottom-0.5 right-0.5 w-4 h-4 bg-emerald-500 border-2 border-white rounded-full" />
         </div>
 
-        <div>
-          <div className="flex items-center justify-center space-x-1.5">
-            <h3 className="text-base font-bold text-white">{user.name}</h3>
+        <div className="space-y-1.5">
+          <div className="flex flex-wrap items-center justify-center gap-2">
+            <h3 className="text-base font-bold text-slate-900">
+              {effectiveIdentity.displayName}
+            </h3>
+            {typeof user.points === 'number' && user.points > 0 && (
+              <span className="text-[11px] font-bold text-[#0284C7] tabular-nums">
+                · {user.points} pts
+              </span>
+            )}
           </div>
-          <p className="text-xs text-[#A0A0A0] flex items-center justify-center space-x-1 mt-0.5">
+
+          {effectiveIdentity.isCertifiedSeer && (
+            <div className="inline-flex items-center space-x-1.5 px-3 py-1 rounded-full bg-gradient-to-r from-amber-100 to-yellow-100 border border-amber-400 text-amber-900 text-[11px] font-black shadow-sm">
+              <Sparkles size={13} className="text-amber-600" />
+              <span>
+                Devin Certifié · {effectiveIdentity.certifiedSeerCount} prono
+                {effectiveIdentity.certifiedSeerCount > 1 ? 's' : ''} exact
+                {effectiveIdentity.certifiedSeerCount > 1 ? 's' : ''}
+              </span>
+            </div>
+          )}
+
+          {user.isVerifiedPlayer && (
+            <div className="flex flex-col items-center gap-1.5 pt-1">
+              <div className="inline-flex items-center space-x-1.5 px-3 py-1 rounded-full bg-sky-50 border border-sky-400 text-[#0284C7] text-[11px] font-black shadow-sm">
+                <BadgeCheck size={14} className="text-[#0EA5E9]" />
+                <span>Vérifié par WeScore · Joueur Officiel</span>
+              </div>
+              {onOpenMyVerifiedPlayerPage && (
+                <button
+                  type="button"
+                  onClick={onOpenMyVerifiedPlayerPage}
+                  className="text-[11px] font-black text-amber-700 hover:underline"
+                >
+                  Ouvrir ma Carte &amp; Super WeScore Story →
+                </button>
+              )}
+            </div>
+          )}
+
+          {effectiveIdentity.activePenalty && (
+            <div className="bg-rose-50 border border-rose-200 rounded-xl px-3 py-2 text-[11px] text-rose-800 font-bold flex items-center justify-center space-x-1.5">
+              <Clock size={13} className="text-rose-600 flex-shrink-0" />
+              <span>
+                {effectiveIdentity.activePenalty.penaltyType === 'jersey'
+                  ? `Gage 24h actif : Maillot ${effectiveIdentity.activePenalty.winningTeam} (${effectiveIdentity.penaltyRemainingText})`
+                  : `Gage 24h actif : Pseudo "Perdant de ${effectiveIdentity.activePenalty.winnerName}" (${effectiveIdentity.penaltyRemainingText})`}
+              </span>
+            </div>
+          )}
+
+          <p className="text-xs text-slate-500 flex items-center justify-center space-x-1 mt-0.5">
             <Phone size={12} />
             <span>{user.whatsapp || 'Aucun numéro WhatsApp'}</span>
           </p>
         </div>
       </div>
 
+      {/* Mes Clubs Abonnés */}
+      {mySubscribedClubs.length > 0 && (
+        <div className="bg-white border border-slate-200 rounded-2xl p-4 space-y-2.5 shadow-sm">
+          <h4 className="text-xs font-bold text-slate-700 uppercase tracking-wider flex items-center space-x-1.5">
+            <Shield size={14} className="text-[#0284C7]" />
+            <span>Mes Clubs Abonnés ({mySubscribedClubs.length})</span>
+          </h4>
+          <div className="flex flex-wrap gap-2">
+            {mySubscribedClubs.map((sub) => (
+              <button
+                key={sub.id}
+                type="button"
+                onClick={() => onOpenClub?.(sub.clubName)}
+                className="px-3 py-1.5 rounded-xl bg-sky-50 border border-sky-200 hover:border-[#0EA5E9] text-xs font-bold text-[#0284C7] transition-colors"
+              >
+                {sub.clubName}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Mes Pronos Verrouillés ("J'l'avais dit") */}
+      {myLockedPredictions.length > 0 && (
+        <div className="bg-white border border-slate-200 rounded-2xl p-4 space-y-3 shadow-sm">
+          <div className="flex items-center justify-between">
+            <h4 className="text-xs font-bold text-slate-700 uppercase tracking-wider flex items-center space-x-1.5">
+              <Lock size={14} className="text-[#0284C7]" />
+              <span>Mes Pronos &ldquo;J&apos;l&apos;avais dit&rdquo; ({myLockedPredictions.length})</span>
+            </h4>
+          </div>
+          <div className="space-y-2.5">
+            {myLockedPredictions.slice(0, 4).map((pred) => (
+              <LockedPredictionCard key={pred.id} prediction={pred} compact />
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Mes Défis Face-à-Face */}
+      {myChallenges.length > 0 && (
+        <div className="bg-white border border-slate-200 rounded-2xl p-4 space-y-3 shadow-sm">
+          <div className="flex items-center justify-between">
+            <h4 className="text-xs font-bold text-slate-700 uppercase tracking-wider flex items-center space-x-1.5">
+              <Swords size={14} className="text-orange-600" />
+              <span>Mes Défis Face-à-Face ({myChallenges.length})</span>
+            </h4>
+          </div>
+          <div className="space-y-2.5">
+            {myChallenges.slice(0, 4).map((ch) => (
+              <ChallengeCard
+                key={ch.id}
+                challenge={ch}
+                currentUserKeys={myKeys}
+                nowMs={nowMs}
+                onAcceptChallenge={onAcceptChallenge}
+                onDeclineChallenge={onDeclineChallenge}
+              />
+            ))}
+          </div>
+        </div>
+      )}
+
       {/* 7-Day Predictions Performance Chart */}
-      <div className="bg-[#1A1A1A] border border-zinc-800 rounded-2xl p-4 space-y-3">
+      <div className="bg-white border border-slate-200 rounded-2xl p-4 space-y-3 shadow-sm">
         <div className="flex items-center justify-between gap-2">
-          <h4 className="text-xs font-bold text-[#A0A0A0] uppercase tracking-wider flex items-center space-x-1.5">
-            <BarChart3 size={14} className="text-[#38BDF8]" />
+          <h4 className="text-xs font-bold text-slate-600 uppercase tracking-wider flex items-center space-x-1.5">
+            <BarChart3 size={14} className="text-[#0284C7]" />
             <span>Performances 7 jours</span>
           </h4>
           <div className="flex items-center space-x-2 text-xs tabular-nums">
-            <span className={totalResolved > 0 ? 'text-[#00C853] font-bold' : 'text-[#A0A0A0] font-semibold'}>
+            <span className={totalResolved > 0 ? 'text-[#00A846] font-bold' : 'text-slate-500 font-semibold'}>
               Taux de gain : {overallWinRate}%
             </span>
-            <span className="text-zinc-600" aria-hidden="true">·</span>
-            <span className="text-[#A0A0A0] text-[11px]">
+            <span className="text-slate-300" aria-hidden="true">·</span>
+            <span className="text-slate-500 text-[11px]">
               {totalWon}G / {totalLost}P
             </span>
           </div>
@@ -180,33 +410,33 @@ export function ProfileTab({ user, matches, onUpdateUser, onLogout, onOpenRobotG
         <div className="h-36 w-full">
           <ResponsiveContainer width="100%" height="100%">
             <BarChart data={chartData} margin={{ top: 8, right: 4, left: -24, bottom: 0 }}>
-              <CartesianGrid stroke="#27272a" strokeDasharray="3 3" vertical={false} />
+              <CartesianGrid stroke="#e2e8f0" strokeDasharray="3 3" vertical={false} />
               <XAxis
                 dataKey="label"
                 axisLine={false}
                 tickLine={false}
-                tick={{ fill: '#A0A0A0', fontSize: 10 }}
+                tick={{ fill: '#64748b', fontSize: 10 }}
               />
               <YAxis
                 domain={[0, 100]}
                 ticks={[0, 50, 100]}
                 axisLine={false}
                 tickLine={false}
-                tick={{ fill: '#71717a', fontSize: 10 }}
+                tick={{ fill: '#64748b', fontSize: 10 }}
                 tickFormatter={(val) => `${val}%`}
               />
               <Tooltip
-                cursor={{ fill: 'rgba(255, 255, 255, 0.04)' }}
+                cursor={{ fill: 'rgba(14, 165, 233, 0.08)' }}
                 content={({ active, payload }) => {
                   if (!active || !payload || !payload.length) return null;
                   const item = payload[0].payload as DayPerformance;
                   return (
-                    <div className="bg-[#121212] border border-zinc-700 rounded-xl px-3 py-2 text-[11px] shadow-xl tabular-nums">
-                      <p className="font-bold text-white">{item.label} ({item.fullDate})</p>
-                      <p className="text-[#00C853] font-semibold mt-0.5">
+                    <div className="bg-white border border-slate-200 rounded-xl px-3 py-2 text-[11px] shadow-xl tabular-nums">
+                      <p className="font-bold text-slate-900">{item.label} ({item.fullDate})</p>
+                      <p className="text-[#00A846] font-semibold mt-0.5">
                         Taux de gain : {item.winRate}%
                       </p>
-                      <p className="text-[#A0A0A0]">
+                      <p className="text-slate-500">
                         {item.won} gagné{item.won > 1 ? 's' : ''} · {item.lost} perdu{item.lost > 1 ? 's' : ''}
                       </p>
                     </div>
@@ -219,10 +449,10 @@ export function ProfileTab({ user, matches, onUpdateUser, onLogout, onOpenRobotG
                     key={entry.dateKey}
                     fill={
                       entry.resolved === 0
-                        ? '#27272a'
+                        ? '#e2e8f0'
                         : entry.winRate >= 50
                         ? '#00C853'
-                        : '#38BDF8'
+                        : '#0EA5E9'
                     }
                   />
                 ))}
@@ -232,19 +462,19 @@ export function ProfileTab({ user, matches, onUpdateUser, onLogout, onOpenRobotG
         </div>
 
         {totalResolved === 0 && (
-          <p className="text-[11px] text-[#A0A0A0] text-center">
+          <p className="text-[11px] text-slate-500 text-center">
             Aucun pronostic terminé sur les 7 derniers jours.
           </p>
         )}
       </div>
 
       {/* Edit Form or Info */}
-      <div className="bg-[#1A1A1A] border border-zinc-800 rounded-2xl p-4 space-y-3">
+      <div className="bg-white border border-slate-200 rounded-2xl p-4 space-y-3 shadow-sm">
         <div className="flex justify-between items-center">
-          <h4 className="text-xs font-bold text-[#A0A0A0] uppercase tracking-wider">Informations Personnelles</h4>
+          <h4 className="text-xs font-bold text-slate-600 uppercase tracking-wider">Informations Personnelles</h4>
           <button
             onClick={handleToggleEdit}
-            className="text-xs text-[#38BDF8] font-bold flex items-center space-x-1 hover:underline"
+            className="text-xs text-[#0284C7] font-bold flex items-center space-x-1 hover:underline"
           >
             <Edit3 size={14} />
             <span>{isEditing ? 'Annuler' : 'Modifier'}</span>
@@ -254,7 +484,7 @@ export function ProfileTab({ user, matches, onUpdateUser, onLogout, onOpenRobotG
         {isEditing ? (
           <form onSubmit={handleSave} className="space-y-3">
             <div>
-              <label className="text-[11px] text-[#A0A0A0] block mb-1">Nom / Pseudo</label>
+              <label className="text-[11px] text-slate-500 block mb-1">Nom / Pseudo</label>
               <input
                 type="text"
                 value={name}
@@ -262,84 +492,85 @@ export function ProfileTab({ user, matches, onUpdateUser, onLogout, onOpenRobotG
                   setName(e.target.value);
                   if (editError) setEditError(null);
                 }}
-                className="w-full bg-zinc-900 border border-zinc-700 text-white rounded-xl p-2.5 text-xs focus:border-[#38BDF8] outline-none"
+                className="w-full bg-slate-50 border border-slate-300 text-slate-900 rounded-xl p-2.5 text-xs focus:border-[#0EA5E9] outline-none"
                 required
               />
             </div>
             <div>
-              <label className="text-[11px] text-[#A0A0A0] block mb-1">Pays</label>
+              <label className="text-[11px] text-slate-500 block mb-1">Pays</label>
               <button
                 type="button"
                 onClick={() => setIsCountryPickerOpen(true)}
-                className="w-full bg-zinc-900 border border-zinc-700 hover:border-[#38BDF8] text-white rounded-xl p-2.5 text-xs flex items-center justify-between transition-colors text-left"
+                className="w-full bg-slate-50 border border-slate-300 hover:border-[#0EA5E9] text-slate-900 rounded-xl p-2.5 text-xs flex items-center justify-between transition-colors text-left"
               >
                 <span className="flex items-center space-x-2 min-w-0">
-                  <Globe size={14} className="text-[#38BDF8] flex-shrink-0" />
+                  <Globe size={14} className="text-[#0284C7] flex-shrink-0" />
                   {country ? (
                     <span className="truncate font-medium">
                       {countryCode ? `${countryCode} · ` : ''}
                       {country}
                     </span>
                   ) : (
-                    <span className="text-zinc-400">Sélectionner un pays</span>
+                    <span className="text-slate-400">Sélectionner un pays</span>
                   )}
                 </span>
-                <ChevronRight size={15} className="text-zinc-400 flex-shrink-0" />
+                <ChevronRight size={15} className="text-slate-400 flex-shrink-0" />
               </button>
             </div>
             <div>
-              <label className="text-[11px] text-[#A0A0A0] block mb-1">Numéro WhatsApp</label>
+              <label className="text-[11px] text-slate-500 block mb-1">Numéro WhatsApp</label>
               <input
                 type="tel"
                 value={whatsapp}
                 onChange={(e) => setWhatsApp(e.target.value)}
-                className="w-full bg-zinc-900 border border-zinc-700 text-white rounded-xl p-2.5 text-xs focus:border-[#38BDF8] outline-none"
+                className="w-full bg-slate-50 border border-slate-300 text-slate-900 rounded-xl p-2.5 text-xs focus:border-[#0EA5E9] outline-none"
                 required
               />
             </div>
             <div>
-              <label className="text-[11px] text-[#A0A0A0] block mb-1">Code Promo / Parrain (Optionnel)</label>
+              <label className="text-[11px] text-slate-500 block mb-1">Code Promo / Parrain (Optionnel)</label>
               <input
                 type="text"
                 value={promoCode}
                 onChange={(e) => setPromoCode(e.target.value)}
                 placeholder="Ex: WESCORE2026"
-                className="w-full bg-zinc-900 border border-zinc-700 text-white rounded-xl p-2.5 text-xs uppercase focus:border-[#38BDF8] outline-none"
+                className="w-full bg-slate-50 border border-slate-300 text-slate-900 rounded-xl p-2.5 text-xs uppercase focus:border-[#0EA5E9] outline-none"
               />
             </div>
             {editError && (
-              <p className="text-xs text-red-400 bg-red-500/10 border border-red-500/30 rounded-xl px-3 py-2 font-medium">
+              <p className="text-xs text-red-600 bg-red-50 border border-red-200 rounded-xl px-3 py-2 font-medium">
                 {editError}
               </p>
             )}
             <button
               type="submit"
-              className="w-full py-2.5 bg-gradient-to-r from-[#0284C7] to-[#38BDF8] text-white text-xs font-bold rounded-xl shadow"
+              disabled={isCheckingName}
+              className="w-full py-2.5 bg-gradient-to-r from-[#0284C7] to-[#38BDF8] text-white text-xs font-bold rounded-xl shadow disabled:opacity-60"
             >
-              Enregistrer les modifications
+              {isCheckingName ? 'Vérification du nom...' : 'Enregistrer les modifications'}
             </button>
           </form>
         ) : (
           <div className="space-y-2 text-xs">
-            <div className="flex justify-between py-1 border-b border-zinc-800/80">
-              <span className="text-[#A0A0A0]">Nom</span>
-              <span className="text-white font-medium">{user.name}</span>
+            <div className="flex justify-between py-1 border-b border-slate-100">
+              <span className="text-slate-500">Nom</span>
+              <span className="text-slate-900 font-medium">{user.name}</span>
             </div>
-            <div className="flex justify-between py-1 border-b border-zinc-800/80">
-              <span className="text-[#A0A0A0]">Pays</span>
-              <span className="text-white font-medium">
+            <div className="flex justify-between py-1 border-b border-slate-100">
+              <span className="text-slate-500">Pays</span>
+              <span className="text-slate-900 font-medium">
                 {user.country
                   ? `${user.countryCode ? `${user.countryCode} · ` : ''}${user.country}`
                   : 'Non renseigné'}
               </span>
             </div>
-            <div className="flex justify-between py-1 border-b border-zinc-800/80">
-              <span className="text-[#A0A0A0]">WhatsApp</span>
-              <span className="text-white font-medium">{user.whatsapp}</span>
+            <div className="flex justify-between py-1 border-b border-slate-100">
+              <span className="text-slate-500">WhatsApp</span>
+              <span className="text-slate-900 font-medium">{user.whatsapp}</span>
             </div>
             <div className="flex justify-between py-1">
-              <span className="text-[#A0A0A0]">Code Promo</span>
-              <span className="text-[#38BDF8] font-bold uppercase">{user.promoCode || 'Aucun'}</span>
+              <span className="text-slate-500">Code Promo</span>
+              <span className="text-[#0284C7] font-bold uppercase">{user.promoCode || 'Aucun'}</span>
             </div>
           </div>
         )}
@@ -349,7 +580,7 @@ export function ProfileTab({ user, matches, onUpdateUser, onLogout, onOpenRobotG
         <button
           type="button"
           onClick={onOpenRobotGuide}
-          className="w-full py-3 bg-[#1A1A1A] border border-zinc-800 hover:border-[#38BDF8]/60 text-zinc-200 hover:text-white text-xs font-bold rounded-xl flex items-center justify-center space-x-2 transition-all"
+          className="w-full py-3 bg-white border border-slate-200 hover:border-[#0EA5E9]/60 text-slate-800 hover:text-black text-xs font-bold rounded-xl flex items-center justify-center space-x-2 transition-all shadow-sm"
         >
           <span>Revoir le guide WeScore Bot</span>
         </button>
@@ -358,7 +589,7 @@ export function ProfileTab({ user, matches, onUpdateUser, onLogout, onOpenRobotG
       {/* Logout */}
       <button
         onClick={onLogout}
-        className="w-full py-3 bg-red-500/10 border border-red-500/30 text-red-400 hover:bg-red-500/20 text-xs font-bold rounded-xl flex items-center justify-center space-x-2 transition-all"
+        className="w-full py-3 bg-red-50 border border-red-200 text-red-600 hover:bg-red-100 text-xs font-bold rounded-xl flex items-center justify-center space-x-2 transition-all"
       >
         <LogOut size={16} />
         <span>Se déconnecter</span>

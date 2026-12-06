@@ -1,5 +1,6 @@
 import React from 'react';
 import { motion } from 'motion/react';
+import wescoreLogo from '../assets/images/wescore_pro_logo_1796545791626.jpg';
 
 interface GlobalLoaderProps {
   isLoading: boolean;
@@ -23,12 +24,13 @@ export function GlobalLoader({ isLoading }: GlobalLoaderProps) {
         <motion.div
           animate={{ scale: [0.95, 1.05, 0.95] }}
           transition={{ repeat: Infinity, duration: 1.2, ease: 'easeInOut' }}
-          className="w-10 h-10 rounded-xl overflow-hidden border border-[#38BDF8]/60 shadow-lg"
+          className="w-11 h-11 rounded-xl overflow-hidden bg-white border border-[#38BDF8]/60 shadow-lg p-0.5"
         >
           <img
-            src="/assets/aistudio/IMG-20261130-WA1460_cdd03570.jpg"
+            src={wescoreLogo}
             alt="WeScore"
-            className="w-full h-full object-cover"
+            referrerPolicy="no-referrer"
+            className="w-full h-full object-contain"
           />
         </motion.div>
       </div>

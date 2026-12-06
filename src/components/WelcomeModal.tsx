@@ -2,6 +2,7 @@ import React from 'react';
 import { ArrowRight, X, CheckCircle2 } from 'lucide-react';
 import { motion, AnimatePresence, useReducedMotion } from 'motion/react';
 import { UserProfile } from '../types';
+import wescoreLogo from '../assets/images/wescore_pro_logo_1796545791626.jpg';
 
 interface WelcomeModalProps {
   isOpen: boolean;
@@ -20,7 +21,7 @@ export function WelcomeModal({ isOpen, authType, user, onClose }: WelcomeModalPr
           kicker: 'Inscription confirmée',
           title: `Bienvenue sur WeScore, ${displayName} !`,
           message:
-            'Votre compte est prêt. Découvrez dès maintenant nos pronostics vérifiés, scores exacts et coupons du jour.',
+            'Votre compte est prêt. Découvrez dès maintenant nos pronostics vérifiés et scores exacts du jour.',
           cta: 'Découvrir les pronostics',
         }
       : authType === 'demo'
@@ -88,11 +89,12 @@ export function WelcomeModal({ isOpen, authType, user, onClose }: WelcomeModalPr
                     className="absolute inset-0 rounded-3xl border border-[#38BDF8]"
                   />
                 )}
-                <div className="w-24 h-24 rounded-3xl overflow-hidden shadow-2xl shadow-[#0EA5E9]/40 border border-[#38BDF8]/60 bg-[#0A0A0A] mx-auto">
+                <div className="w-24 h-24 rounded-3xl overflow-hidden shadow-2xl shadow-[#0EA5E9]/40 border border-[#38BDF8]/60 bg-white p-1 mx-auto">
                   <img
-                    src="/assets/aistudio/IMG-20261130-WA1460_cdd03570.jpg"
+                    src={wescoreLogo}
                     alt="WeScore Logo"
-                    className="w-full h-full object-cover"
+                    referrerPolicy="no-referrer"
+                    className="w-full h-full object-contain"
                   />
                 </div>
               </motion.div>

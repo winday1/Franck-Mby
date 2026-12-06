@@ -151,12 +151,98 @@ export interface Coupon {
   isAuto?: boolean;
 }
 
+export interface UserPenalty {
+  challengeId: string;
+  winnerId: string;
+  winnerName: string;
+  loserId: string;
+  winningTeam: string;
+  penaltyType: 'jersey' | 'pseudo';
+  startedAtMs: number;
+  expiresAtMs: number;
+}
+
+export interface LockedPrediction {
+  id: string;
+  matchId: string;
+  matchLabel: string;
+  team1: string;
+  team2: string;
+  league: string;
+  sport: SportType;
+  matchDate: string;
+  matchTime: string;
+  userId: string;
+  userName: string;
+  userAvatar?: string;
+  rawText: string;
+  predictedHomeScore: number;
+  predictedAwayScore: number;
+  lockedAtStr: string;
+  lockedAtMs: number;
+  status: 'locked' | 'won' | 'lost';
+  finalScore?: string;
+  pointsAwarded?: number;
+  resolvedAtMs?: number;
+}
+
+export interface FaceOffChallenge {
+  id: string;
+  matchId: string;
+  matchLabel: string;
+  team1: string;
+  team2: string;
+  league: string;
+  sport: SportType;
+  matchDate: string;
+  matchTime: string;
+  challengerId: string;
+  challengerName: string;
+  challengerAvatar?: string;
+  challengerHomeScore: number;
+  challengerAwayScore: number;
+  opponentId: string;
+  opponentName: string;
+  opponentAvatar?: string;
+  opponentHomeScore?: number;
+  opponentAwayScore?: number;
+  penaltyType: 'jersey' | 'pseudo';
+  tauntText?: string;
+  status: 'pending' | 'accepted' | 'declined' | 'won_challenger' | 'won_opponent' | 'draw';
+  winnerId?: string;
+  winnerName?: string;
+  loserId?: string;
+  loserName?: string;
+  winningTeam?: string;
+  finalScore?: string;
+  penaltyExpiresAtMs?: number;
+  createdAt: string;
+  createdAtMs: number;
+  acceptedAtMs?: number;
+  resolvedAtMs?: number;
+}
+
+export type TribuneReactionType = 'goal' | 'referee' | 'player';
+
+export interface TribuneReaction {
+  id: string;
+  matchId: string;
+  matchLabel: string;
+  userId: string;
+  userName: string;
+  type: TribuneReactionType;
+  createdAtMs: number;
+}
+
 export interface MatchComment {
   id: string;
   matchId: string;
+  authorId?: string;
   authorName: string;
   authorCountry?: string;
   text: string;
+  lockedPredictionId?: string;
+  challengeId?: string;
   createdAt: string;
   createdAtMs: number;
 }
@@ -170,6 +256,100 @@ export interface AppNotification {
   matchId?: string;
 }
 
+export type PlayerVotePhase = 'pre' | 'live60' | 'verdict';
+
+export interface PlayerRatingVote {
+  id: string; // deterministic for verdict/live/pre per user/match/player
+  matchId: string;
+  matchLabel: string;
+  matchDate: string;
+  playerKey: string; // normalized player name
+  playerName: string;
+  clubName: string;
+  position?: string;
+  jersey?: string;
+  photoUrl?: string;
+  phase: PlayerVotePhase;
+  userId: string;
+  userName: string;
+  userAvatar?: string;
+  overallScore: number; // 1-10
+  techniqueScore?: number; // 1-10
+  mentalScore?: number; // 1-10
+  impactScore?: number; // 1-10
+  liveStars?: number; // 1-5 stars in 60th min prompt
+  comment?: string;
+  createdAt: string;
+  createdAtMs: number;
+}
+
+export interface VerifiedPlayerReply {
+  id: string; // deterministic: preply_${matchId}_${playerKey} (1 reply per match!)
+  matchId: string;
+  playerKey: string;
+  playerName: string;
+  playerUserId: string;
+  targetVoteId: string;
+  targetFanName: string;
+  replyText: string;
+  createdAt: string;
+  createdAtMs: number;
+}
+
+export interface ClubRatingVote {
+  id: string; // deterministic per user/matchWindow/club
+  clubKey: string;
+  clubName: string;
+  matchId?: string;
+  userId: string;
+  userName: string;
+  userAvatar?: string;
+  ambianceScore: number; // 1-10
+  attackScore: number; // 1-10
+  defenseScore: number; // 1-10
+  coachScore: number; // 1-10
+  overallScore: number; // average 1-10
+  comment?: string;
+  createdAt: string;
+  createdAtMs: number;
+}
+
+export interface ClubSubscription {
+  id: string; // csub_${clubKey}_${userKey}
+  clubKey: string;
+  clubName: string;
+  userId: string;
+  userName: string;
+  createdAtMs: number;
+}
+
+export interface ClubProfileInfo {
+  ok: boolean;
+  teamName: string;
+  officialName: string;
+  logoUrl?: string;
+  stadiumName?: string;
+  stadiumCity?: string;
+  stadiumCapacity?: string;
+  stadiumPhotoUrl?: string;
+  leagueName?: string;
+  standingSummary?: string;
+  rankLabel?: string;
+  coachName?: string;
+}
+
+export interface PlayerBioInfo {
+  ok: boolean;
+  playerName: string;
+  clubName?: string;
+  age?: number;
+  nationality?: string;
+  position?: string;
+  jersey?: string;
+  photoUrl?: string;
+  height?: string;
+}
+
 export interface UserProfile {
   name: string;
   whatsapp: string;
@@ -179,6 +359,12 @@ export interface UserProfile {
   isDemo?: boolean;
   promoCode?: string;
   points?: number;
+  isCertifiedSeer?: boolean;
+  certifiedSeerCount?: number;
+  activePenalty?: UserPenalty | null;
+  isVerifiedPlayer?: boolean;
+  verifiedPlayerName?: string;
+  verifiedPlayerClub?: string;
   lastSeenAt?: number;
 }
 
@@ -190,6 +376,12 @@ export interface RegisteredUserRecord {
   countryCode?: string;
   avatar?: string;
   points?: number;
+  isCertifiedSeer?: boolean;
+  certifiedSeerCount?: number;
+  activePenalty?: UserPenalty | null;
+  isVerifiedPlayer?: boolean;
+  verifiedPlayerName?: string;
+  verifiedPlayerClub?: string;
   lastSeenAt?: number;
   authType: 'signup' | 'login' | 'demo';
   firstSeenAt: string;
@@ -202,7 +394,10 @@ export interface ChatMessage {
   senderId: string;
   senderName: string;
   senderAvatar?: string;
-  recipientId?: string; // if direct message, or empty for public chat
+  recipientId?: string; // if direct message, or empty for match/public chat
+  matchId?: string; // if match chat room
+  lockedPredictionId?: string;
+  challengeId?: string;
   text: string;
   createdAt: string;
   createdAtMs: number;

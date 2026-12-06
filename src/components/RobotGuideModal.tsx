@@ -1,14 +1,14 @@
 import React, { useState, useEffect } from 'react';
+import wescoreLogo from '../assets/images/wescore_pro_logo_1796545791626.jpg';
 import {
   Home,
   Trophy,
-  Ticket,
+  MessageSquare,
   User,
   Bell,
   Calendar,
   Search,
   Heart,
-  Share2,
   ArrowRight,
   ArrowLeft,
   X,
@@ -46,7 +46,7 @@ const GUIDE_STEPS: GuideStep[] = [
       {
         icon: <Home size={16} className="text-[#38BDF8]" />,
         label: 'Navigation du bas',
-        meaning: 'Accède en un clic à Accueil, Scores, Coupons et Profil.',
+        meaning: 'Accède en un clic à Accueil, Scores, Chat et Profil.',
       },
       {
         icon: <Bell size={16} className="text-[#38BDF8]" />,
@@ -65,7 +65,7 @@ const GUIDE_STEPS: GuideStep[] = [
       {
         icon: <Bell size={16} className="text-[#38BDF8]" />,
         label: 'Cloche de Notifications',
-        meaning: 'Affiche les nouveaux pronostics, scores et combinés publiés.',
+        meaning: 'Affiche les nouveaux pronostics et scores publiés.',
       },
     ],
   },
@@ -118,21 +118,16 @@ const GUIDE_STEPS: GuideStep[] = [
     ],
   },
   {
-    id: 'coupons',
-    tabTarget: 'coupons',
-    title: 'Coupons : Combinés & Partage Image',
+    id: 'chat',
+    tabTarget: 'chat',
+    title: 'Chat : Discussions en direct',
     speech:
-      'Découvre les tickets combinés préparés avec la cote totale et partage-les facilement !',
+      'Retrouve tes amis en tapant leur nom et discute en direct comme sur Messenger !',
     buttons: [
       {
-        icon: <Ticket size={16} className="text-[#38BDF8]" />,
-        label: 'Onglet Coupons',
-        meaning: 'Liste les paris combinés avec tous leurs matchs, cotes et points cumulés.',
-      },
-      {
-        icon: <Share2 size={16} className="text-white" />,
-        label: 'Partager le Coupon (Image / Lien)',
-        meaning: 'Génère une belle image PNG du coupon prête à poster sur tes réseaux sociaux.',
+        icon: <MessageSquare size={16} className="text-[#38BDF8]" />,
+        label: 'Onglet Chat',
+        meaning: 'Recherche n’importe quel membre inscrit et échange des messages en temps réel.',
       },
     ],
   },
@@ -216,11 +211,12 @@ function WeScoreRobotMascot({ reduceMotion }: { reduceMotion: boolean | null }) 
         />
 
         {/* Chest WeScore Logo Screen */}
-        <div className="w-11 h-11 rounded-xl overflow-hidden border border-[#38BDF8]/80 shadow-md shadow-[#0EA5E9]/40 bg-black">
+        <div className="w-11 h-11 rounded-xl overflow-hidden border border-[#38BDF8]/80 shadow-md shadow-[#0EA5E9]/40 bg-white p-0.5">
           <img
-            src="/assets/aistudio/IMG-20261130-WA1460_cdd03570.jpg"
+            src={wescoreLogo}
             alt="Logo WeScore sur le robot"
-            className="w-full h-full object-cover"
+            referrerPolicy="no-referrer"
+            className="w-full h-full object-contain"
           />
         </div>
       </div>

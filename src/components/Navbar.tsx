@@ -22,7 +22,7 @@ export function Navbar({ currentTab, onTabChange }: NavbarProps) {
     >
       <nav
         aria-label="Navigation principale"
-        className="pointer-events-auto w-full max-w-[336px] sm:max-w-[376px] bg-[#121212]/95 backdrop-blur-md border border-zinc-800/90 rounded-2xl px-1.5 py-1.5 shadow-2xl"
+        className="pointer-events-auto w-full max-w-[336px] sm:max-w-[376px] bg-white/95 backdrop-blur-md border border-slate-200 rounded-2xl px-1.5 py-1.5 shadow-[0_8px_30px_rgba(15,23,42,0.12)]"
       >
         <div className="flex justify-around items-center w-full">
           {tabs.map((tab) => {
@@ -38,7 +38,7 @@ export function Navbar({ currentTab, onTabChange }: NavbarProps) {
                 {isActive && (
                   <motion.div
                     layoutId="activeTab"
-                    className="absolute inset-0 bg-gradient-to-r from-[#0284C7] to-[#38BDF8] opacity-20 rounded-xl"
+                    className="absolute inset-0 bg-gradient-to-r from-[#0284C7] to-[#38BDF8] opacity-15 rounded-xl"
                     transition={{ type: 'spring', stiffness: 420, damping: 34, mass: 0.8 }}
                   />
                 )}
@@ -48,14 +48,14 @@ export function Navbar({ currentTab, onTabChange }: NavbarProps) {
                   className={`p-1.5 rounded-xl ${
                     isActive
                       ? 'bg-gradient-to-r from-[#0284C7] to-[#38BDF8] text-white shadow-lg shadow-[#0EA5E9]/30'
-                      : 'text-[#A0A0A0] hover:text-white'
+                      : 'text-slate-500 hover:text-slate-900'
                   }`}
                 >
                   <Icon size={18} />
                 </motion.div>
                 <span
                   className={`text-[10px] mt-0.5 font-medium ${
-                    isActive ? 'text-transparent bg-clip-text bg-gradient-to-r from-[#38BDF8] to-[#7DD3FC] font-bold' : 'text-[#A0A0A0]'
+                    isActive ? 'text-[#0284C7] font-bold' : 'text-slate-500'
                   }`}
                 >
                   {tab.label}

@@ -5,6 +5,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { generateAutoMatches } from './server/autoMatchEngine.ts';
 import { getMatchLineups, getMatchLiveEventsSummary } from './server/matchLineupEngine.ts';
+import { getClubProfile, getPlayerBioProfile, checkRestrictedSportsName } from './server/playerClubEngine.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -78,6 +79,55 @@ async function startServer() {
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Impossible de récupérer les compositions';
       res.status(500).json({ ok: false, error: message });
+    }
+  });
+
+  app.get('/api/club/profile', async (req, res) => {
+    try {
+      const teamName = typeof req.query.team === 'string' ? req.query.team.trim().slice(0, 100) : '';
+      if (!teamName) {
+        res.status(400).json({ ok: false, error: 'Nom du club requis.' });
+        return;
+      }
+      const league = typeof req.query.league === 'string' ? req.query.league.trim().slice(0, 120) : '';
+      const sport = typeof req.query.sport === 'string' ? req.query.sport.trim().slice(0, 40) : 'Football';
+      const data = await getClubProfile({ teamName, league, sport });
+      res.json(data);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Erreur profil club';
+      res.status(500).json({ ok: false, error: message });
+    }
+  });
+
+  app.get('/api/player/profile', async (req, res) => {
+    try {
+      const playerName = typeof req.query.name === 'string' ? req.query.name.trim().slice(0, 100) : '';
+      if (!playerName) {
+        res.status(400).json({ ok: false, error: 'Nom du joueur requis.' });
+        return;
+      }
+      const clubName = typeof req.query.club === 'string' ? req.query.club.trim().slice(0, 100) : '';
+      const sport = typeof req.query.sport === 'string' ? req.query.sport.trim().slice(0, 40) : 'Football';
+      const data = await getPlayerBioProfile({ playerName, clubName, sport });
+      res.json(data);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Erreur profil joueur';
+      res.status(500).json({ ok: false, error: message });
+    }
+  });
+
+  app.post('/api/auth/check-name', async (req, res) => {
+    try {
+      const rawName = typeof req.body?.name === 'string' ? req.body.name.trim().slice(0, 80) : '';
+      if (!rawName) {
+        res.status(400).json({ ok: false, blocked: false, error: 'Nom requis.' });
+        return;
+      }
+      const result = await checkRestrictedSportsName(rawName);
+      res.json(result);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Erreur vérification nom';
+      res.status(500).json({ ok: false, blocked: false, error: message });
     }
   });
 

@@ -1,21 +1,33 @@
 import React, { useState } from 'react';
-import { Phone, User, ArrowRight, Trophy, LogIn, UserPlus, Globe, ChevronRight } from 'lucide-react';
+import { Phone, User, ArrowRight, Trophy, LogIn, UserPlus, Globe, ChevronRight, Loader2 } from 'lucide-react';
 import { motion } from 'motion/react';
 import { UserProfile, RegisteredUserRecord } from '../types';
 import { Country } from '../data/countries';
 import { CountryPickerModal } from './CountryPickerModal';
 import { OtpVerificationModal } from './OtpVerificationModal';
 import { ProfilePhotoVerifyModal } from './ProfilePhotoVerifyModal';
-import { isRestrictedAccountName, RESTRICTED_NAME_ERROR } from '../utils/restrictedNames';
+import {
+  checkRestrictedAccountName,
+  verifyAccountNameWithServer,
+} from '../utils/restrictedNames';
 import { useToast } from './ToastProvider';
+import wescoreLogo from '../assets/images/wescore_pro_logo_1796545791626.jpg';
 
 interface AuthScreenProps {
   initialMode?: 'login' | 'signup';
   registeredUsers?: RegisteredUserRecord[];
+  extraKnownClubs?: string[];
+  extraKnownPlayers?: string[];
   onLogin: (profile: UserProfile, authType: 'signup' | 'login' | 'demo') => void;
 }
 
-export function AuthScreen({ initialMode = 'signup', registeredUsers = [], onLogin }: AuthScreenProps) {
+export function AuthScreen({
+  initialMode = 'signup',
+  registeredUsers = [],
+  extraKnownClubs = [],
+  extraKnownPlayers = [],
+  onLogin,
+}: AuthScreenProps) {
   const [authMode, setAuthMode] = useState<'login' | 'signup'>(initialMode);
   const [name, setName] = useState('');
   const [whatsapp, setWhatsapp] = useState('');
@@ -23,6 +35,7 @@ export function AuthScreen({ initialMode = 'signup', registeredUsers = [], onLog
   const [selectedCountry, setSelectedCountry] = useState<Country | null>(null);
   const [isCountryPickerOpen, setIsCountryPickerOpen] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+  const [isCheckingName, setIsCheckingName] = useState(false);
   const { showToast } = useToast();
 
   const handleSelectCountry = (country: Country) => {
@@ -39,8 +52,9 @@ export function AuthScreen({ initialMode = 'signup', registeredUsers = [], onLog
   const [showPhotoVerifyModal, setShowPhotoVerifyModal] = useState(false);
   const [pendingProfile, setPendingProfile] = useState<UserProfile | null>(null);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isCheckingName) return;
     setFormError(null);
 
     if (!name.trim()) {
@@ -50,9 +64,15 @@ export function AuthScreen({ initialMode = 'signup', registeredUsers = [], onLog
       return;
     }
 
-    if (isRestrictedAccountName(name)) {
-      setFormError(RESTRICTED_NAME_ERROR);
-      showToast({ title: 'Nom refusé', message: RESTRICTED_NAME_ERROR, type: 'error' });
+    const localNameCheck = checkRestrictedAccountName(name, {
+      checkSportsNames: authMode === 'signup',
+      extraKnownClubs,
+      extraKnownPlayers,
+    });
+    if (localNameCheck.blocked) {
+      const msg = localNameCheck.message || 'Ce nom est refusé pour créer un compte.';
+      setFormError(msg);
+      showToast({ title: 'Nom refusé', message: msg, type: 'error' });
       return;
     }
 
@@ -103,6 +123,27 @@ export function AuthScreen({ initialMode = 'signup', registeredUsers = [], onLog
       setFormError(msg);
       showToast({ title: 'Compte introuvable', message: msg, type: 'error' });
       return;
+    }
+
+    // 3. Server-side check against real players & clubs on signup
+    if (authMode === 'signup') {
+      setIsCheckingName(true);
+      try {
+        const remoteCheck = await verifyAccountNameWithServer(name, {
+          extraKnownClubs,
+          extraKnownPlayers,
+        });
+        if (remoteCheck.blocked) {
+          const msg =
+            remoteCheck.message ||
+            "Nom refusé : vous ne pouvez pas utiliser le nom d'un joueur ou d'un club.";
+          setFormError(msg);
+          showToast({ title: 'Nom refusé', message: msg, type: 'error' });
+          return;
+        }
+      } finally {
+        setIsCheckingName(false);
+      }
     }
 
     const profile: UserProfile = {
@@ -161,7 +202,20 @@ export function AuthScreen({ initialMode = 'signup', registeredUsers = [], onLog
             className="absolute top-4 left-1/2 -translate-x-1/2 w-56 h-24 bg-gradient-to-b from-[#38BDF8]/35 via-[#0EA5E9]/15 to-transparent rounded-full blur-2xl pointer-events-none"
           />
 
-          <div className="relative inline-flex items-center justify-center">
+          <div className="relative flex flex-col items-center justify-center space-y-2.5">
+            <motion.div
+              initial={{ opacity: 0, scale: 0.9 }}
+              animate={{ opacity: 1, scale: 1 }}
+              transition={{ duration: 0.4 }}
+              className="w-20 h-20 rounded-2xl bg-white p-1 border border-[#38BDF8]/60 shadow-xl shadow-[#0EA5E9]/30 overflow-hidden"
+            >
+              <img
+                src={wescoreLogo}
+                alt="Logo WeScore"
+                referrerPolicy="no-referrer"
+                className="w-full h-full object-contain"
+              />
+            </motion.div>
             <h1 className="text-4xl font-black tracking-tight font-sans flex items-center select-none text-white">
               <span>WeSc</span>
               <span className="inline-block mx-0.5 text-3xl" role="img" aria-label="ballon">⚽</span>
@@ -311,10 +365,20 @@ export function AuthScreen({ initialMode = 'signup', registeredUsers = [], onLog
 
             <button
               type="submit"
-              className="w-full py-3.5 bg-gradient-to-r from-[#0284C7] to-[#38BDF8] text-white text-xs font-bold rounded-xl shadow-lg shadow-[#0EA5E9]/35 hover:opacity-95 transition-all flex items-center justify-center space-x-2 uppercase tracking-wider"
+              disabled={isCheckingName}
+              className="w-full py-3.5 bg-gradient-to-r from-[#0284C7] to-[#38BDF8] text-white text-xs font-bold rounded-xl shadow-lg shadow-[#0EA5E9]/35 hover:opacity-95 disabled:opacity-60 transition-all flex items-center justify-center space-x-2 uppercase tracking-wider"
             >
-              <span>{authMode === 'login' ? 'Connexion' : 'Créer mon compte'}</span>
-              <ArrowRight size={16} />
+              {isCheckingName ? (
+                <>
+                  <Loader2 size={16} className="animate-spin" />
+                  <span>Vérification du nom...</span>
+                </>
+              ) : (
+                <>
+                  <span>{authMode === 'login' ? 'Connexion' : 'Créer mon compte'}</span>
+                  <ArrowRight size={16} />
+                </>
+              )}
             </button>
           </form>
 

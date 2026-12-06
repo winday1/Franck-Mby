@@ -1,5 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
+import wescoreLogo from '../assets/images/wescore_pro_logo_1796545791626.jpg';
 
 interface SplashScreenProps {
   onComplete: () => void;
@@ -190,46 +191,19 @@ export function SplashScreen({ onComplete }: SplashScreenProps) {
 
       {/* Centered WeScore Lockup + 8-Ball Sequence */}
       <div className="relative z-10 flex flex-col items-center justify-center w-full max-w-[340px]">
-        {/* Compact WeScore Lightning Emblem */}
+        {/* Pro WeScore Emblem */}
         <motion.div
           initial={shouldReduceMotion ? { opacity: 1, y: 0, scale: 1 } : { opacity: 0, y: 10, scale: 0.88 }}
           animate={{ opacity: 1, y: 0, scale: 1 }}
           transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
-          className="w-14 h-12 sm:w-16 sm:h-14 mb-2.5 drop-shadow-[0_0_18px_rgba(56,189,248,0.45)]"
+          className="w-20 h-20 sm:w-24 sm:h-24 mb-3 rounded-2xl bg-white p-1.5 border border-[#38BDF8]/60 shadow-[0_0_24px_rgba(56,189,248,0.45)] overflow-hidden"
         >
-          <svg viewBox="0 0 240 220" className="w-full h-full overflow-visible" aria-hidden="true">
-            <defs>
-              <linearGradient id="splashEmblemGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-                <stop offset="0%" stopColor="#0284C7" />
-                <stop offset="55%" stopColor="#0EA5E9" />
-                <stop offset="100%" stopColor="#7DD3FC" />
-              </linearGradient>
-              <mask id="splashEmblemBallCutout">
-                <rect x="96" y="36" width="48" height="48" fill="white" />
-                <polygon
-                  points="120,53 126.5,57.7 124,65.3 116,65.3 113.5,57.7"
-                  fill="black"
-                />
-                <path
-                  d="M120 53 L120 44.5 M126.5 57.7 L134.5 54.5 M124 65.3 L129 72 M116 65.3 L111 72 M113.5 57.7 L105.5 54.5"
-                  stroke="black"
-                  strokeWidth="2.1"
-                  strokeLinecap="round"
-                />
-              </mask>
-            </defs>
-            <path
-              d="M24 28 L57 70 L53 57 L68 78 L46 82 L36 81 L58 86 L24 28 Z M24 28 L58 86 L36 81 L89 174 L97 148 L80 105 L95 113 L53 57 L57 70 Z M72 145 L89 174 L106 141 L97 148 L89 128 Z M89 174 L108 98 L110 109 L144 64 L128 112 L106 141 Z M128 96 L144 64 L158 118 L146 158 L131 124 Z M216 28 L180 84 L185 71 L173 99 L154 106 L176 74 Z M216 28 L154 106 L136 130 L162 126 L134 195 L204 94 L173 99 L185 71 L180 84 Z"
-              fill="url(#splashEmblemGrad)"
-            />
-            <circle
-              cx="120"
-              cy="60"
-              r="15.5"
-              fill="url(#splashEmblemGrad)"
-              mask="url(#splashEmblemBallCutout)"
-            />
-          </svg>
+          <img
+            src={wescoreLogo}
+            alt="Logo WeScore"
+            referrerPolicy="no-referrer"
+            className="w-full h-full object-contain"
+          />
         </motion.div>
 
         {/* Bold Athletic Slanted WESCORE Wordmark */}
