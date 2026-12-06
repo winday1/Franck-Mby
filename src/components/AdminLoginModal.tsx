@@ -99,7 +99,7 @@ export function AdminLoginModal({ isOpen, onClose, onSuccess }: AdminLoginModalP
       <div className="bg-[#141414] border border-zinc-800 w-full max-w-sm rounded-3xl p-6 shadow-2xl relative space-y-5">
         <div className="flex justify-between items-center">
           <div className="flex items-center space-x-2">
-            <div className="p-2 rounded-xl bg-gradient-to-r from-[#FF2D00] to-[#FF7A00] text-white">
+            <div className="p-2 rounded-xl bg-gradient-to-r from-[#0284C7] to-[#38BDF8] text-white">
               <ShieldCheck size={20} />
             </div>
             <h3 className="text-sm font-bold text-white">Accès Admin Sécurisé</h3>
@@ -138,7 +138,7 @@ export function AdminLoginModal({ isOpen, onClose, onSuccess }: AdminLoginModalP
                 }}
                 onKeyDown={(e) => handleKeyDown(index, e)}
                 className={`w-12 h-14 bg-zinc-900 border ${
-                  error ? 'border-red-500' : 'border-zinc-700 focus:border-[#FF2D00]'
+                  error ? 'border-red-500' : 'border-zinc-700 focus:border-[#38BDF8]'
                 } text-white rounded-2xl outline-none text-center font-mono text-xl font-black`}
                 autoFocus={index === 0}
               />

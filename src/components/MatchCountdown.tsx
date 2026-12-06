@@ -112,7 +112,7 @@ export function MatchCountdown({
 
   if (timing.phase === 'live') {
     return (
-      <span className={`tabular-nums text-[#FF2D00] font-black ${className}`}>
+      <span className={`tabular-nums text-[#38BDF8] font-black ${className}`}>
         {timing.displayClock}
       </span>
     );
@@ -127,7 +127,7 @@ export function MatchCountdown({
   }
 
   return (
-    <span className={`tabular-nums text-[#FF7A00] font-bold ${className}`}>
+    <span className={`tabular-nums text-[#7DD3FC] font-bold ${className}`}>
       {timing.displayClock}
     </span>
   );

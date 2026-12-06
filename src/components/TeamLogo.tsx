@@ -61,7 +61,7 @@ export function TeamLogo({ teamName, size = 'w-9 h-9' }: TeamLogoProps) {
   if (loading || error || !logoUrl) {
     return (
       <div
-        className={`${size} rounded-full bg-gradient-to-tr from-[#FF2D00] to-[#FF7A00] flex items-center justify-center text-white font-black text-[10px] shadow-md flex-shrink-0`}
+        className={`${size} rounded-full bg-gradient-to-tr from-[#0284C7] to-[#38BDF8] flex items-center justify-center text-white font-black text-[10px] shadow-md flex-shrink-0`}
       >
         {getInitials(teamName)}
       </div>

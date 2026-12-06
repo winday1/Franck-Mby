@@ -18,7 +18,7 @@ export function WelcomeModal({ isOpen, authType, user, onClose }: WelcomeModalPr
     authType === 'signup'
       ? {
           kicker: 'Inscription confirmée',
-          title: `Bienvenue sur WinDay, ${displayName} !`,
+          title: `Bienvenue sur WeScore, ${displayName} !`,
           message:
             'Votre compte est prêt. Découvrez dès maintenant nos pronostics vérifiés, scores exacts et coupons du jour.',
           cta: 'Découvrir les pronostics',
@@ -26,7 +26,7 @@ export function WelcomeModal({ isOpen, authType, user, onClose }: WelcomeModalPr
       : authType === 'demo'
       ? {
           kicker: 'Mode Démo',
-          title: 'Bienvenue sur WinDay !',
+          title: 'Bienvenue sur WeScore !',
           message:
             'Vous naviguez en aperçu démo. Créez un compte gratuitement à tout moment pour débloquer tous les pronostics.',
           cta: 'Explorer l’application',
@@ -35,7 +35,7 @@ export function WelcomeModal({ isOpen, authType, user, onClose }: WelcomeModalPr
           kicker: 'Connexion réussie',
           title: `Bon retour, ${displayName} !`,
           message:
-            'Ravi de vous retrouver sur WinDay. Vos pronostics, scores exacts et nouveautés du jour sont disponibles.',
+            'Ravi de vous retrouver sur WeScore. Vos pronostics, scores exacts et nouveautés du jour sont disponibles.',
           cta: 'Accéder aux pronostics',
         };
 
@@ -56,11 +56,11 @@ export function WelcomeModal({ isOpen, authType, user, onClose }: WelcomeModalPr
             exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.94, y: 10 }}
             transition={{ duration: 0.25, ease: [0.16, 1, 0.3, 1] }}
             onClick={(e) => e.stopPropagation()}
-            className="bg-gradient-to-b from-[#1A1311] via-[#141414] to-[#0A0A0A] border border-[#FF2D00]/40 w-full max-w-sm rounded-3xl p-6 text-center shadow-2xl shadow-[#FF2D00]/25 relative overflow-hidden"
+            className="bg-gradient-to-b from-[#0E1722] via-[#121417] to-[#0A0A0A] border border-[#38BDF8]/40 w-full max-w-sm rounded-3xl p-6 text-center shadow-2xl shadow-[#0EA5E9]/25 relative overflow-hidden"
           >
             {/* Ambient glows */}
-            <div className="absolute -top-24 -left-24 w-48 h-48 bg-[#FF2D00]/25 rounded-full blur-3xl pointer-events-none" />
-            <div className="absolute -bottom-24 -right-24 w-48 h-48 bg-[#FF7A00]/20 rounded-full blur-3xl pointer-events-none" />
+            <div className="absolute -top-24 -left-24 w-48 h-48 bg-[#0EA5E9]/25 rounded-full blur-3xl pointer-events-none" />
+            <div className="absolute -bottom-24 -right-24 w-48 h-48 bg-[#38BDF8]/20 rounded-full blur-3xl pointer-events-none" />
 
             {/* Close button */}
             <button
@@ -72,7 +72,7 @@ export function WelcomeModal({ isOpen, authType, user, onClose }: WelcomeModalPr
               <X size={18} />
             </button>
 
-            {/* Official WinDay Logo */}
+            {/* Official WeScore Logo */}
             <div className="relative flex flex-col items-center pt-2 mb-5">
               <motion.div
                 initial={shouldReduceMotion ? { scale: 1 } : { scale: 0.78, opacity: 0 }}
@@ -85,26 +85,26 @@ export function WelcomeModal({ isOpen, authType, user, onClose }: WelcomeModalPr
                     initial={{ scale: 0.9, opacity: 0.6 }}
                     animate={{ scale: 1.25, opacity: 0 }}
                     transition={{ delay: 0.18, duration: 0.9, ease: 'easeOut' }}
-                    className="absolute inset-0 rounded-3xl border border-[#FF7A00]"
+                    className="absolute inset-0 rounded-3xl border border-[#38BDF8]"
                   />
                 )}
-                <div className="w-24 h-24 rounded-3xl overflow-hidden shadow-2xl shadow-[#FF2D00]/40 border border-[#FF2D00]/60 bg-[#0A0A0A] mx-auto">
+                <div className="w-24 h-24 rounded-3xl overflow-hidden shadow-2xl shadow-[#0EA5E9]/40 border border-[#38BDF8]/60 bg-[#0A0A0A] mx-auto">
                   <img
                     src="/assets/aistudio/IMG-20261130-WA1460_cdd03570.jpg"
-                    alt="WinDay Logo"
+                    alt="WeScore Logo"
                     className="w-full h-full object-cover"
                   />
                 </div>
               </motion.div>
 
               <span className="mt-3 text-lg font-black tracking-tight text-white">
-                WinDay
+                WeScore
               </span>
             </div>
 
             {/* Welcome copy */}
             <div className="space-y-2 relative z-10">
-              <p className="inline-flex items-center justify-center gap-1.5 text-xs font-semibold text-[#FF7A00]">
+              <p className="inline-flex items-center justify-center gap-1.5 text-xs font-semibold text-[#38BDF8]">
                 <CheckCircle2 size={14} className="text-[#00C853]" />
                 <span>{copy.kicker}</span>
               </p>
@@ -128,7 +128,7 @@ export function WelcomeModal({ isOpen, authType, user, onClose }: WelcomeModalPr
             <button
               type="button"
               onClick={onClose}
-              className="mt-6 w-full min-h-[46px] py-3 px-4 bg-gradient-to-r from-[#FF2D00] to-[#FF7A00] text-white text-xs font-bold rounded-xl shadow-lg shadow-[#FF2D00]/35 hover:opacity-95 active:scale-[0.99] transition-all flex items-center justify-center space-x-2 relative z-10"
+              className="mt-6 w-full min-h-[46px] py-3 px-4 bg-gradient-to-r from-[#0284C7] to-[#38BDF8] text-white text-xs font-bold rounded-xl shadow-lg shadow-[#0EA5E9]/35 hover:opacity-95 active:scale-[0.99] transition-all flex items-center justify-center space-x-2 relative z-10"
             >
               <span>{copy.cta}</span>
               <ArrowRight size={15} />

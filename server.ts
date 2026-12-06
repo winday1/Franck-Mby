@@ -4,6 +4,7 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { generateAutoMatches } from './server/autoMatchEngine.ts';
+import { getMatchLineups, getMatchLiveEventsSummary } from './server/matchLineupEngine.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -34,6 +35,52 @@ async function startServer() {
     }
   });
 
+  app.get('/api/matches/live-events', async (req, res) => {
+    try {
+      const rawIds = typeof req.query.ids === 'string' ? req.query.ids : '';
+      const ids = rawIds
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
+      if (ids.length === 0) {
+        res.json({ ok: true, summaries: {} });
+        return;
+      }
+      const summaries = await getMatchLiveEventsSummary(ids);
+      res.json({ ok: true, summaries });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Erreur événements en direct';
+      res.status(500).json({ ok: false, error: message, summaries: {} });
+    }
+  });
+
+  app.get('/api/matches/lineups', async (req, res) => {
+    try {
+      const team1 = typeof req.query.team1 === 'string' ? req.query.team1.trim().slice(0, 100) : '';
+      const team2 = typeof req.query.team2 === 'string' ? req.query.team2.trim().slice(0, 100) : '';
+      if (!team1 || !team2) {
+        res.status(400).json({ ok: false, error: 'Les noms des deux équipes sont requis.' });
+        return;
+      }
+
+      const eventId = typeof req.query.eventId === 'string' ? req.query.eventId.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 40) : '';
+      const league = typeof req.query.league === 'string' ? req.query.league.trim().slice(0, 120) : '';
+      const sport = typeof req.query.sport === 'string' ? req.query.sport.trim().slice(0, 40) : 'Football';
+
+      const result = await getMatchLineups({
+        eventId: eventId || undefined,
+        team1,
+        team2,
+        league: league || undefined,
+        sport: sport || 'Football',
+      });
+      res.json(result);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Impossible de récupérer les compositions';
+      res.status(500).json({ ok: false, error: message });
+    }
+  });
+
   if (!isProd) {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
@@ -55,11 +102,11 @@ async function startServer() {
   }
 
   app.listen(PORT, '0.0.0.0', () => {
-    console.log(`WinDay server running on http://0.0.0.0:${PORT}`);
+    console.log(`WeScore server running on http://0.0.0.0:${PORT}`);
   });
 }
 
 startServer().catch((err) => {
-  console.error('Failed to start WinDay server:', err);
+  console.error('Failed to start WeScore server:', err);
   process.exit(1);
 });

@@ -23,7 +23,6 @@ import { useToast } from './ToastProvider';
 
 interface CouponImageShareModalProps {
   coupon: Coupon | null;
-  userIsVip: boolean;
   authorName?: string;
   isDemo?: boolean;
   demoUnlockedIds?: Set<string>;
@@ -32,7 +31,6 @@ interface CouponImageShareModalProps {
 
 export function CouponImageShareModal({
   coupon,
-  userIsVip,
   authorName,
   isDemo = false,
   demoUnlockedIds,
@@ -62,7 +60,6 @@ export function CouponImageShareModal({
     generateCouponImage(
       coupon,
       {
-        userIsVip,
         authorName,
         showAuthor: canShowAuthor && showAuthor,
         isDemo,
@@ -86,7 +83,7 @@ export function CouponImageShareModal({
     return () => {
       cancelled = true;
     };
-  }, [coupon, userIsVip, authorName, canShowAuthor, showAuthor, isDemo, demoUnlockedIds]);
+  }, [coupon, authorName, canShowAuthor, showAuthor, isDemo, demoUnlockedIds]);
 
   if (!coupon) return null;
 
@@ -150,12 +147,12 @@ export function CouponImageShareModal({
           exit={{ scale: 0.94, opacity: 0 }}
           className="bg-[#141414] border border-zinc-800 w-full max-w-md rounded-3xl overflow-hidden shadow-2xl flex flex-col max-h-[92dvh]"
         >
-          <div className="h-1 bg-gradient-to-r from-[#FF2D00] to-[#FF7A00] flex-shrink-0" />
+          <div className="h-1 bg-gradient-to-r from-[#0284C7] to-[#38BDF8] flex-shrink-0" />
 
           {/* Header */}
           <div className="px-4 py-3 border-b border-zinc-800 flex items-center justify-between bg-[#1A1A1A] flex-shrink-0">
             <div className="flex items-center space-x-2.5 min-w-0">
-              <div className="p-2 rounded-xl bg-gradient-to-r from-[#FF2D00]/20 to-[#FF7A00]/20 text-[#FF7A00] flex-shrink-0">
+              <div className="p-2 rounded-xl bg-gradient-to-r from-[#0EA5E9]/20 to-[#38BDF8]/20 text-[#38BDF8] flex-shrink-0">
                 <ImageIcon size={18} />
               </div>
               <div className="min-w-0">
@@ -180,7 +177,7 @@ export function CouponImageShareModal({
             {canShowAuthor && (
               <div className="flex items-center justify-between bg-zinc-900/90 border border-zinc-800 rounded-xl px-3 py-2">
                 <span className="text-[11px] text-zinc-300 font-medium flex items-center space-x-1.5">
-                  <UserCheck size={13} className="text-[#FF7A00]" />
+                  <UserCheck size={13} className="text-[#38BDF8]" />
                   <span>Afficher mon nom ({authorName})</span>
                 </span>
                 <button
@@ -189,7 +186,7 @@ export function CouponImageShareModal({
                   aria-checked={showAuthor}
                   onClick={() => setShowAuthor((prev) => !prev)}
                   className={`w-10 h-5 rounded-full transition-colors p-0.5 flex items-center ${
-                    showAuthor ? 'bg-gradient-to-r from-[#FF2D00] to-[#FF7A00] justify-end' : 'bg-zinc-700 justify-start'
+                    showAuthor ? 'bg-gradient-to-r from-[#0284C7] to-[#38BDF8] justify-end' : 'bg-zinc-700 justify-start'
                   }`}
                 >
                   <span className="w-4 h-4 rounded-full bg-white shadow" />
@@ -200,7 +197,7 @@ export function CouponImageShareModal({
             <div className="relative rounded-2xl bg-[#0A0A0A] border border-zinc-800 p-2 flex items-center justify-center">
               {isRendering && (
                 <div className="absolute inset-0 bg-black/60 backdrop-blur-xs rounded-2xl flex flex-col items-center justify-center space-y-2 z-10">
-                  <Loader2 size={24} className="text-[#FF7A00] animate-spin" />
+                  <Loader2 size={24} className="text-[#38BDF8] animate-spin" />
                   <span className="text-xs text-zinc-300 font-medium">Génération de l'image...</span>
                 </div>
               )}
@@ -241,7 +238,7 @@ export function CouponImageShareModal({
               whileTap={{ scale: 0.97 }}
               disabled={!generated || isRendering}
               onClick={handleSocialShare}
-              className="w-full py-3 bg-gradient-to-r from-[#FF2D00] to-[#FF7A00] text-white text-xs font-bold rounded-xl shadow-lg shadow-[#FF2D00]/25 flex items-center justify-center space-x-2 disabled:opacity-50"
+              className="w-full py-3 bg-gradient-to-r from-[#0284C7] to-[#38BDF8] text-white text-xs font-bold rounded-xl shadow-lg shadow-[#0EA5E9]/25 flex items-center justify-center space-x-2 disabled:opacity-50"
             >
               <Share2 size={15} />
               <span>Partager sur les réseaux sociaux</span>
@@ -253,7 +250,7 @@ export function CouponImageShareModal({
                 whileTap={{ scale: 0.97 }}
                 disabled={!generated || isRendering}
                 onClick={handleDownload}
-                className="py-2.5 px-3 bg-zinc-900 border border-zinc-700 hover:border-[#FF7A00] text-white text-xs font-bold rounded-xl flex items-center justify-center space-x-1.5 transition-colors disabled:opacity-50"
+                className="py-2.5 px-3 bg-zinc-900 border border-zinc-700 hover:border-[#38BDF8] text-white text-xs font-bold rounded-xl flex items-center justify-center space-x-1.5 transition-colors disabled:opacity-50"
               >
                 {feedback === 'downloaded' ? <Check size={14} className="text-[#00C853]" /> : <Download size={14} />}
                 <span>Télécharger PNG</span>
@@ -264,7 +261,7 @@ export function CouponImageShareModal({
                 whileTap={{ scale: 0.97 }}
                 disabled={!generated || isRendering}
                 onClick={handleCopyImage}
-                className="py-2.5 px-3 bg-zinc-900 border border-zinc-700 hover:border-[#FF7A00] text-white text-xs font-bold rounded-xl flex items-center justify-center space-x-1.5 transition-colors disabled:opacity-50"
+                className="py-2.5 px-3 bg-zinc-900 border border-zinc-700 hover:border-[#38BDF8] text-white text-xs font-bold rounded-xl flex items-center justify-center space-x-1.5 transition-colors disabled:opacity-50"
               >
                 {feedback === 'copied' ? <Check size={14} className="text-[#00C853]" /> : <Copy size={14} />}
                 <span>{feedback === 'copied' ? 'Copiée !' : "Copier l'image"}</span>

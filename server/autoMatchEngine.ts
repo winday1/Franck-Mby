@@ -24,8 +24,23 @@ export interface AutoMatchPayload {
   isCarousel: boolean;
   isAuto: true;
   analysisNote: string;
-  besoccerUrl: string;
   startDateIso: string;
+}
+
+export interface AutoCouponPayload {
+  id: string;
+  couponNumber: string;
+  title: string;
+  bookingCode?: string;
+  bookmaker?: string;
+  description?: string;
+  isVip?: boolean;
+  date?: string;
+  matches: AutoMatchPayload[];
+  totalOdds: string;
+  totalPoints: number;
+  createdAt: string;
+  isAuto: true;
 }
 
 interface LeagueFeedConfig {
@@ -119,8 +134,27 @@ interface NormalizedFixture {
   odds?: EspnOdds;
 }
 
-const syncCache = new Map<number, { fetchedAt: number; matches: AutoMatchPayload[] }>();
+const syncCache = new Map<
+  number,
+  { fetchedAt: number; matches: AutoMatchPayload[]; coupons: AutoCouponPayload[] }
+>();
 const CACHE_TTL_MS = 45_000;
+
+function deriveBookingCode(seed: string): string {
+  let hash = 2166136261;
+  for (let i = 0; i < seed.length; i++) {
+    hash ^= seed.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let suffix = '';
+  let n = hash >>> 0;
+  for (let i = 0; i < 4; i++) {
+    suffix += alphabet[n % alphabet.length];
+    n = Math.floor(n / alphabet.length) || (hash >>> (i + 3));
+  }
+  return `WD${suffix}`;
+}
 
 function formatUtcCompactDate(ms: number): string {
   return new Date(ms).toISOString().slice(0, 10).replace(/-/g, '');
@@ -188,10 +222,6 @@ function cleanLeagueLabel(rawSlug: string | undefined, feedLabel?: string, compL
     .map((w) => (w.length > 0 ? w[0].toUpperCase() + w.slice(1) : ''))
     .join(' ')
     .slice(0, 36) || 'Football International';
-}
-
-function buildBeSoccerSearchUrl(team1: string, team2: string): string {
-  return `https://fr.besoccer.com/recherche?q=${encodeURIComponent(`${team1} ${team2}`)}`;
 }
 
 function americanOddsToProb(raw?: string | number): number | null {
@@ -290,14 +320,19 @@ function evaluatePredictionOutcome(
   return homeGoals >= awayGoals ? 'won' : 'lost';
 }
 
-function analyzeBasketballFixture(fixture: NormalizedFixture): {
+interface FootballAnalysisResult {
   prediction: string;
   projectedScore: string;
+  isExactConfident: boolean;
+  exactConfidence: number;
+  exactAnalysisNote: string;
   odds: string;
   confidence: number;
   points: number;
   analysisNote: string;
-} {
+}
+
+function analyzeBasketballFixture(fixture: NormalizedFixture): FootballAnalysisResult {
   const homeRec = parseRecordSummary(fixture.homeRecord);
   const awayRec = parseRecordSummary(fixture.awayRecord);
   const homeForm = parseFormScore(fixture.homeForm);
@@ -320,9 +355,6 @@ function analyzeBasketballFixture(fixture: NormalizedFixture): {
   const pickProb = Math.max(pHome, pAway);
   const confidence = Math.round(Math.min(90, Math.max(66, pickProb * 100)));
   const prediction = pickHome ? 'V1' : 'V2';
-  const spreadPts = Math.round((pHome - 0.5) * 22);
-  const basePts = 112;
-  const projectedScore = `${basePts + Math.max(-8, Math.round(spreadPts / 2))}-${basePts - Math.max(-8, Math.round(spreadPts / 2))}`;
   const odds = probToFairOdds(pickProb, 1.24, 2.85);
   const points = confidence >= 80 ? 25 : 20;
 
@@ -333,28 +365,24 @@ function analyzeBasketballFixture(fixture: NormalizedFixture): {
 
   return {
     prediction,
-    projectedScore,
+    projectedScore: 'À venir',
+    isExactConfident: false,
+    exactConfidence: 0,
+    exactAnalysisNote: '',
     odds,
     confidence,
     points,
-    analysisNote: `Analyse WinDay NBA : ${leader} favori (${formText}${homeRec && awayRec ? ` · bilans ${fixture.homeRecord} vs ${fixture.awayRecord}` : ''}). Probabilité estimée ${confidence}%.`,
+    analysisNote: `Analyse WeScore : ${leader} favori (${formText}${homeRec && awayRec ? ` · bilans ${fixture.homeRecord} vs ${fixture.awayRecord}` : ''}). Probabilité estimée ${confidence}%.`,
   };
 }
 
-function analyzeFootballFixture(fixture: NormalizedFixture): {
-  prediction: string;
-  projectedScore: string;
-  odds: string;
-  confidence: number;
-  points: number;
-  analysisNote: string;
-} {
+function analyzeFootballFixture(fixture: NormalizedFixture): FootballAnalysisResult {
   const homeRec = parseRecordSummary(fixture.homeRecord);
   const awayRec = parseRecordSummary(fixture.awayRecord);
   const homeForm = parseFormScore(fixture.homeForm);
   const awayForm = parseFormScore(fixture.awayForm);
 
-  // Market-implied probabilities if bookmaker odds exist
+  // Market-implied probabilities if odds exist
   const rawMH = americanOddsToProb(fixture.odds?.moneyline?.home?.close?.odds ?? fixture.odds?.moneyline?.home?.open?.odds);
   const rawMA = americanOddsToProb(fixture.odds?.moneyline?.away?.close?.odds ?? fixture.odds?.moneyline?.away?.open?.odds);
   const rawMD = americanOddsToProb(
@@ -379,33 +407,49 @@ function analyzeFootballFixture(fixture: NormalizedFixture): {
     }
   }
 
-  // Statistical strength blend (record PPG + recent form + home advantage)
-  const homePpg = homeRec ? homeRec.ppg : 1.48;
-  const awayPpg = awayRec ? awayRec.ppg : 1.28;
-  const statDiff = ((homePpg - awayPpg) / 3) * 0.55 + (homeForm.score - awayForm.score) * 0.35 + 0.08;
+  // Statistical strength blend (record PPG + recent form + home advantage + sample depth)
+  const hasRealRecords = Boolean(homeRec && awayRec && homeRec.total >= 4 && awayRec.total >= 4);
+  const hasRealForm = Boolean(homeForm.frenchForm && awayForm.frenchForm);
+  const homePpg = homeRec ? homeRec.ppg : 1.45;
+  const awayPpg = awayRec ? awayRec.ppg : 1.25;
+  const ppgDiff = (homePpg - awayPpg) / 3;
+  const formDiff = homeForm.score - awayForm.score;
+  const statDiff = ppgDiff * 0.58 + formDiff * 0.34 + 0.08;
 
-  const statHome = Math.min(0.78, Math.max(0.14, 0.40 + statDiff));
-  const statAway = Math.min(0.75, Math.max(0.12, 0.33 - statDiff));
-  const statDraw = Math.max(0.16, 1 - statHome - statAway);
+  const avgDrawRate =
+    homeRec && awayRec
+      ? (homeRec.draws / homeRec.total + awayRec.draws / awayRec.total) / 2
+      : 0.26;
 
-  const pH = hasMarket ? marketHome * 0.65 + statHome * 0.35 : statHome;
-  const pA = hasMarket ? marketAway * 0.65 + statAway * 0.35 : statAway;
-  const pD = Math.max(0.14, 1 - pH - pA);
+  const statHome = Math.min(0.80, Math.max(0.12, 0.39 + statDiff));
+  const statAway = Math.min(0.76, Math.max(0.11, 0.34 - statDiff));
+  const statDraw = Math.min(0.36, Math.max(0.15, avgDrawRate * 0.9 + (1 - Math.abs(statDiff)) * 0.06));
+  const statSum = statHome + statAway + statDraw;
 
-  // Expected total goals from Over/Under odds if available, else league + strength profile
+  const pH = hasMarket ? marketHome * 0.62 + (statHome / statSum) * 0.38 : statHome / statSum;
+  const pA = hasMarket ? marketAway * 0.62 + (statAway / statSum) * 0.38 : statAway / statSum;
+  const pD = Math.max(0.13, 1 - pH - pA);
+
+  // Expected total goals calibrated by Over/Under line + offensive/form divergence
   const over25Raw = americanOddsToProb(fixture.odds?.total?.over?.close?.odds ?? fixture.odds?.total?.over?.open?.odds);
   const under25Raw = americanOddsToProb(fixture.odds?.total?.under?.close?.odds ?? fixture.odds?.total?.under?.open?.odds);
-  let pOver25Market = 0.52;
+  let pOver25Market = 0.50;
+  let hasTotalOdds = false;
   if (over25Raw !== null && under25Raw !== null && over25Raw + under25Raw > 0) {
     pOver25Market = over25Raw / (over25Raw + under25Raw);
+    hasTotalOdds = true;
   }
 
-  const baseTotalLambda = 2.15 + pOver25Market * 1.15 + Math.abs(pH - pA) * 0.35;
-  const shareHome = pH + pD * 0.52;
-  const lambdaHome = Math.min(2.75, Math.max(0.62, baseTotalLambda * shareHome));
-  const lambdaAway = Math.min(2.45, Math.max(0.52, baseTotalLambda * (1 - shareHome)));
+  const dominance = Math.abs(pH - pA);
+  const tempoBoost = (homeForm.score + awayForm.score - 1.0) * 0.28 + dominance * 0.45;
+  const baseTotalLambda = Math.min(3.45, Math.max(1.85, 2.05 + pOver25Market * 1.15 + tempoBoost));
 
-  // Build Poisson 0..5 x 0..5 matrix
+  // Allocate expected goals asymmetrically according to strength advantage
+  const strengthShare = Math.min(0.82, Math.max(0.18, 0.5 + (pH - pA) * 0.72));
+  const lambdaHome = Math.min(2.85, Math.max(0.48, baseTotalLambda * strengthShare));
+  const lambdaAway = Math.min(2.65, Math.max(0.42, baseTotalLambda * (1 - strengthShare)));
+
+  // Build Poisson 0..5 x 0..5 matrix and track top-2 scorelines
   let poissonH = 0;
   let poissonD = 0;
   let poissonA = 0;
@@ -414,8 +458,7 @@ function analyzeFootballFixture(fixture: NormalizedFixture): {
   let poissonUnder35 = 0;
   let poissonBTTS = 0;
 
-  let bestScore = '1-1';
-  let bestScoreProb = -1;
+  const scoreCandidates: Array<{ score: string; prob: number; h: number; a: number }> = [];
 
   for (let h = 0; h <= 5; h++) {
     const ph = poissonPmf(h, lambdaHome);
@@ -431,17 +474,15 @@ function analyzeFootballFixture(fixture: NormalizedFixture): {
       if (h + a <= 3) poissonUnder35 += p;
       if (h >= 1 && a >= 1) poissonBTTS += p;
 
-      // Slightly discourage boring 0-0 unless overwhelmingly defensive, and align with clear team edge
-      let scoreWeight = h === 0 && a === 0 ? p * 0.68 : p;
-      if (pH - pA > 0.14 && h > a) scoreWeight *= 1.25;
-      if (pA - pH > 0.14 && a > h) scoreWeight *= 1.25;
-      if (scoreWeight > bestScoreProb) {
-        bestScoreProb = scoreWeight;
-        bestScore = `${h}-${a}`;
-      }
+      scoreCandidates.push({ score: `${h}-${a}`, prob: p, h, a });
     }
   }
 
+  scoreCandidates.sort((x, y) => y.prob - x.prob);
+  const topScore = scoreCandidates[0] || { score: '1-0', prob: 0.1, h: 1, a: 0 };
+  const secondScore = scoreCandidates[1] || { score: '1-1', prob: 0.09, h: 1, a: 1 };
+
+  // Strict directional alignment & certainty check for Exact Scores
   const bH = pH * 0.6 + poissonH * 0.4;
   const bD = pD * 0.6 + poissonD * 0.4;
   const bA = pA * 0.6 + poissonA * 0.4;
@@ -449,7 +490,33 @@ function analyzeFootballFixture(fixture: NormalizedFixture): {
   const bX2 = bA + bD;
   const b12 = bH + bA;
 
-  // Choose optimal prediction market balancing value (odds >= 1.30) and win reliability
+  const favorsHome = bH - bA > 0.16;
+  const favorsAway = bA - bH > 0.16;
+  const scoreMatchesDirection =
+    (!favorsHome && !favorsAway) ||
+    (favorsHome && topScore.h > topScore.a) ||
+    (favorsAway && topScore.a > topScore.h);
+
+  const signalCount =
+    (hasMarket ? 1 : 0) +
+    (hasTotalOdds ? 1 : 0) +
+    (hasRealRecords ? 1 : 0) +
+    (hasRealForm ? 1 : 0);
+
+  const probMarginRatio = secondScore.prob > 0 ? topScore.prob / secondScore.prob : 1;
+  // Require strong multi-signal evidence + crisp Poisson peak + directional alignment before outputting an Exact Score
+  const isExactConfident =
+    signalCount >= 3 &&
+    scoreMatchesDirection &&
+    topScore.prob >= 0.13 &&
+    (probMarginRatio >= 1.12 || Math.abs(bH - bA) >= 0.24 || poissonUnder35 >= 0.80) &&
+    topScore.score !== '0-0';
+
+  const exactConfidence = isExactConfident
+    ? Math.round(Math.min(84, Math.max(70, 58 + topScore.prob * 115 + (signalCount - 2) * 4)))
+    : 0;
+
+  // Choose optimal prediction market balancing value (odds >= 1.28) and statistical certainty
   let prediction = '1X';
   let marketProb = b1X;
   let reason = '';
@@ -458,7 +525,7 @@ function analyzeFootballFixture(fixture: NormalizedFixture): {
     if (poissonOver15 >= 0.72 && bH >= 0.66) {
       prediction = 'V1 & +1.5 Buts';
       marketProb = Math.min(0.76, bH * 0.9);
-      reason = `${fixture.homeTeam} nettement supérieur à domicile avec fort potentiel offensif (${lambdaHome.toFixed(1)} buts attendus)`;
+      reason = `${fixture.homeTeam} nettement supérieur à domicile (${lambdaHome.toFixed(1)} xG attendus vs ${lambdaAway.toFixed(1)})`;
     } else {
       prediction = 'V1';
       marketProb = bH;
@@ -467,7 +534,7 @@ function analyzeFootballFixture(fixture: NormalizedFixture): {
   } else if (bA >= 0.56) {
     prediction = 'V2';
     marketProb = bA;
-    reason = `${fixture.awayTeam} affiche un écart de niveau favorable à l'extérieur`;
+    reason = `${fixture.awayTeam} nettement au-dessus à l'extérieur (${Math.round(bA * 100)}% de prob.)`;
   } else if (bH >= 0.49 && b1X >= 0.74) {
     if (bH >= 0.53) {
       prediction = 'V1';
@@ -476,34 +543,34 @@ function analyzeFootballFixture(fixture: NormalizedFixture): {
     } else {
       prediction = '1X';
       marketProb = b1X;
-      reason = `Sécurité double chance domicile 1X (${Math.round(b1X * 100)}% de fiabilité)`;
+      reason = `Double chance domicile 1X (${Math.round(b1X * 100)}% de fiabilité statistique)`;
     }
   } else if (bA >= 0.44 && bX2 >= 0.71) {
     prediction = 'X2';
     marketProb = bX2;
-    reason = `${fixture.awayTeam} très difficile à manœuvrer hors de ses bases (double chance X2)`;
-  } else if (poissonBTTS >= 0.56 && poissonOver25 >= 0.55) {
+    reason = `${fixture.awayTeam} très régulier hors de ses bases (double chance X2)`;
+  } else if (poissonBTTS >= 0.57 && poissonOver25 >= 0.55) {
     prediction = 'Les deux marquent';
     marketProb = poissonBTTS;
     reason = `Deux attaques efficaces (${lambdaHome.toFixed(1)} vs ${lambdaAway.toFixed(1)} xG estimés)`;
   } else if (poissonOver25 >= 0.56) {
     prediction = '+2.5 Buts';
     marketProb = poissonOver25;
-    reason = `Rythme offensif attendu supérieur à 2.5 buts`;
+    reason = `Rythme offensif attendu supérieur à 2.5 buts (${baseTotalLambda.toFixed(1)} xG cumulés)`;
   } else if (poissonOver15 >= 0.74) {
     prediction = '+1.5 Buts';
     marketProb = poissonOver15;
-    reason = `Match ouvert avec au moins 2 buts très probables`;
+    reason = `Rencontre ouverte avec au moins 2 buts très probables (${Math.round(poissonOver15 * 100)}%)`;
   } else if (b12 >= 0.74) {
     prediction = '12';
     marketProb = b12;
-    reason = `Rencontre engagée avec faible probabilité de match nul`;
+    reason = `Duel engagé avec faible probabilité de match nul`;
   } else {
     prediction = poissonUnder35 >= 0.72 ? '-3.5 Buts' : '1X';
     marketProb = poissonUnder35 >= 0.72 ? poissonUnder35 : b1X;
     reason =
       poissonUnder35 >= 0.72
-        ? `Duel tactique fermé attendu sous la barre des 3.5 buts`
+        ? `Rencontre tactique maîtrisée sous la barre des 3.5 buts`
         : `Légère supériorité territoriale pour ${fixture.homeTeam}`;
   }
 
@@ -519,13 +586,20 @@ function analyzeFootballFixture(fixture: NormalizedFixture): {
   }
   const statsSummary = statsParts.length > 0 ? ` (${statsParts.join(' · ')})` : '';
 
+  const exactAnalysisNote = isExactConfident
+    ? `Score exact haute convergence (${topScore.score}) : ${lambdaHome.toFixed(1)} xG vs ${lambdaAway.toFixed(1)} xG${statsSummary}, probabilité dominante de ${Math.round(topScore.prob * 100)}% sur ce scénario.`
+    : '';
+
   return {
     prediction,
-    projectedScore: bestScore,
+    projectedScore: isExactConfident ? topScore.score : 'À venir',
+    isExactConfident,
+    exactConfidence,
+    exactAnalysisNote,
     odds,
     confidence,
     points,
-    analysisNote: `Analyse WinDay : ${reason}.${statsSummary} Score projeté : ${bestScore}.`,
+    analysisNote: `Analyse WeScore : ${reason}.${statsSummary}${isExactConfident ? ` Score exact fiable : ${topScore.score}.` : ''}`,
   };
 }
 
@@ -646,7 +720,7 @@ async function enrichTopMatchesWithGemini(matches: AutoMatchPayload[]): Promise<
 
     const response = await ai.models.generateContent({
       model: 'gemini-4-hydrogen',
-      contents: `Tu es analyste sportif senior pour WinDay (référence BeSoccer). Rédige pour chaque match une analyse concise en français (1 à 2 phrases max, claire, factuelle, sans jargon inutile et sans mentionner d'IA) expliquant le pronostic retenu :\n${JSON.stringify(summaryInput)}`,
+      contents: `Tu es analyste sportif senior pour WeScore. Rédige pour chaque match une analyse concise en français (1 à 2 phrases max, claire, factuelle, sans jargon inutile et sans mentionner d'IA ni aucun autre site) expliquant le pronostic retenu :\n${JSON.stringify(summaryInput)}`,
       config: {
         responseMimeType: 'application/json',
         responseSchema: {
@@ -691,8 +765,185 @@ async function enrichTopMatchesWithGemini(matches: AutoMatchPayload[]): Promise<
   }
 }
 
+function buildAutoCoupons(
+  matches: AutoMatchPayload[],
+  todayLocal: string,
+  tzOffsetMin: number
+): AutoCouponPayload[] {
+  const { time: nowTimeLabel } = formatDateTimeInTz(Date.now(), tzOffsetMin);
+  const candidates = matches
+    .filter(
+      (m) =>
+        !m.isExactScore &&
+        m.status === 'pending' &&
+        !m.isLive &&
+        m.date >= todayLocal &&
+        Boolean(m.prediction) &&
+        (parseFloat(m.odds) || 1) >= 1.18
+    )
+    .sort((a, b) => {
+      if (b.confidence !== a.confidence) return b.confidence - a.confidence;
+      return `${a.date} ${a.time}`.localeCompare(`${b.date} ${b.time}`);
+    });
+
+  if (candidates.length < 2) return [];
+
+  const coupons: AutoCouponPayload[] = [];
+
+  const buildOne = (
+    id: string,
+    title: string,
+    bookmaker: string,
+    description: string,
+    isVip: boolean,
+    selected: AutoMatchPayload[],
+    dateStr: string
+  ): AutoCouponPayload => {
+    const totalOdds = selected
+      .reduce((prod, m) => prod * (parseFloat(m.odds.replace(',', '.')) || 1), 1)
+      .toFixed(2);
+    const totalPoints = selected.reduce((sum, m) => sum + (Number(m.points) || 0), 0);
+    return {
+      id,
+      couponNumber: derive11DigitBetNumber(id),
+      title,
+      bookingCode: deriveBookingCode(id),
+      bookmaker,
+      description,
+      isVip,
+      date: dateStr,
+      matches: selected,
+      totalOdds,
+      totalPoints,
+      createdAt: nowTimeLabel,
+      isAuto: true,
+    };
+  };
+
+  // 1. Combiné Sûr du Jour (2-3 high-confidence selections for today or nearest day)
+  const todayPool = candidates.filter((m) => m.date === todayLocal);
+  const safePool = (todayPool.length >= 2 ? todayPool : candidates).slice(0, 3);
+  if (safePool.length >= 2) {
+    const safeDate = safePool[0].date;
+    coupons.push(
+      buildOne(
+        `auto_coupon_safe_${safeDate}`,
+        'Combiné Sûr WeScore',
+        'Combiné Sûr',
+        `Sélection haute fiabilité (${safePool.length} matchs analysés sur la forme et les cotes).`,
+        false,
+        safePool,
+        safeDate
+      )
+    );
+  }
+
+  // 2. Combiné Multi-Ligues Boosté (3-4 picks with stronger combined odds)
+  const usedSafeIds = new Set(safePool.map((m) => m.id));
+  const remaining = candidates.filter((m) => !usedSafeIds.has(m.id));
+  const comboSource = remaining.length >= 3 ? remaining : candidates;
+  const comboPool = comboSource.slice(0, Math.min(4, comboSource.length));
+  if (comboPool.length >= 2) {
+    const comboDate = comboPool[0].date;
+    coupons.push(
+      buildOne(
+        `auto_coupon_combo_${comboDate}`,
+        'Combiné Multi-Ligues Boosté',
+        'Combiné Pro',
+        `Combiné sélectif à cote boostée (${comboPool.length} rencontres sélectionnées).`,
+        false,
+        comboPool,
+        comboDate
+      )
+    );
+  }
+
+  // 3. Combiné Anticipé pour les jours à venir (si des matchs futurs sont disponibles)
+  const futurePool = candidates.filter((m) => m.date > todayLocal);
+  if (futurePool.length >= 2) {
+    const nextDate = futurePool[0].date;
+    const sameNextDay = futurePool.filter((m) => m.date === nextDate).slice(0, 3);
+    const futurePick = sameNextDay.length >= 2 ? sameNextDay : futurePool.slice(0, 3);
+    coupons.push(
+      buildOne(
+        `auto_coupon_upcoming_${nextDate}`,
+        'Combiné Avant-Match à Venir',
+        'Code WeScore',
+        `Ticket préparé en avance sur les affiches du ${nextDate}.`,
+        false,
+        futurePick,
+        nextDate
+      )
+    );
+  }
+
+  return coupons;
+}
+
+async function enrichAutoCouponsWithGemini(coupons: AutoCouponPayload[]): Promise<void> {
+  const apiKey = process.env.GEMINI_API_KEY?.trim();
+  if (!apiKey || coupons.length === 0) return;
+
+  try {
+    const ai = new GoogleGenAI({
+      apiKey,
+      httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
+    });
+
+    const summary = coupons.map((c) => ({
+      id: c.id,
+      totalOdds: c.totalOdds,
+      matches: c.matches.map((m) => `${m.team1} vs ${m.team2} (${m.prediction})`),
+    }));
+
+    const response = await ai.models.generateContent({
+      model: 'gemini-4-hydrogen',
+      contents: `Tu es analyste sportif senior pour WeScore. Pour chaque coupon combiné ci-dessous, propose un titre accrocheur et une courte description en français (1 phrase, sans mentionner d'IA ni aucun autre site) :\n${JSON.stringify(summary)}`,
+      config: {
+        responseMimeType: 'application/json',
+        responseSchema: {
+          type: Type.OBJECT,
+          properties: {
+            coupons: {
+              type: Type.ARRAY,
+              items: {
+                type: Type.OBJECT,
+                properties: {
+                  id: { type: Type.STRING },
+                  title: { type: Type.STRING },
+                  description: { type: Type.STRING },
+                },
+                required: ['id', 'title', 'description'],
+              },
+            },
+          },
+          required: ['coupons'],
+        },
+      },
+    });
+
+    const rawText = response.text;
+    if (!rawText) return;
+    const parsed = JSON.parse(rawText) as {
+      coupons?: Array<{ id?: string; title?: string; description?: string }>;
+    };
+    const byId = new Map(
+      (parsed.coupons || []).filter((c) => c.id).map((c) => [c.id!, c])
+    );
+
+    coupons.forEach((c) => {
+      const hit = byId.get(c.id);
+      if (hit?.title?.trim()) c.title = hit.title.trim();
+      if (hit?.description?.trim()) c.description = hit.description.trim();
+    });
+  } catch {
+    // Keep deterministic French coupon labels/descriptions on fallback
+  }
+}
+
 export async function generateAutoMatches(tzOffsetMin = 0): Promise<{
   matches: AutoMatchPayload[];
+  coupons: AutoCouponPayload[];
   generatedAt: string;
   source: string;
 }> {
@@ -704,8 +955,9 @@ export async function generateAutoMatches(tzOffsetMin = 0): Promise<{
   if (cached && Date.now() - cached.fetchedAt < CACHE_TTL_MS) {
     return {
       matches: cached.matches,
+      coupons: cached.coupons,
       generatedAt: new Date(cached.fetchedAt).toISOString(),
-      source: 'BeSoccer / Flux Sportifs Officiels',
+      source: 'Flux Sportif WeScore',
     };
   }
 
@@ -737,7 +989,7 @@ export async function generateAutoMatches(tzOffsetMin = 0): Promise<{
 
   const { date: todayLocal } = formatDateTimeInTz(nowMs, safeTz);
 
-  // Group by local date so every day (today + upcoming days + yesterday) gets well-curated fixtures
+  // Group by local date so every day (today + upcoming days + yesterday) gets curated fixtures
   const groupedByDate = new Map<string, NormalizedFixture[]>();
   for (const fixture of byId.values()) {
     const { date } = formatDateTimeInTz(fixture.startMs, safeTz);
@@ -756,7 +1008,6 @@ export async function generateAutoMatches(tzOffsetMin = 0): Promise<{
         if (b.priority !== a.priority) return b.priority - a.priority;
         return a.startMs - b.startMs;
       })
-      // Keep top 12 quality fixtures per day (and top 8 for past day settlement)
       .slice(0, localDate < todayLocal ? 8 : 12);
 
     let dayExactCount = 0;
@@ -780,11 +1031,10 @@ export async function generateAutoMatches(tzOffsetMin = 0): Promise<{
         localDate === todayLocal &&
         status === 'pending' &&
         f.sport === 'Football' &&
-        todayCarouselCount < 4;
+        todayCarouselCount < 3;
       if (isTopCarousel) todayCarouselCount++;
 
       const resolvedStamp = isPost ? formatDateTimeInTz(f.startMs + 115 * 60_000, safeTz) : null;
-      const isVip = analysis.confidence >= 84 || (idx === 0 && localDate >= todayLocal && f.priority >= 95);
 
       const mainId = `auto_${f.espnId}_${f.startMs}`;
       output.push({
@@ -800,7 +1050,7 @@ export async function generateAutoMatches(tzOffsetMin = 0): Promise<{
         odds: analysis.odds,
         points: analysis.points,
         confidence: analysis.confidence,
-        isVip,
+        isVip: false,
         isLive: isIn,
         isPreMatch: isPre,
         isExactScore: false,
@@ -811,23 +1061,22 @@ export async function generateAutoMatches(tzOffsetMin = 0): Promise<{
         isCarousel: isTopCarousel,
         isAuto: true,
         analysisNote: analysis.analysisNote,
-        besoccerUrl: buildBeSoccerSearchUrl(f.homeTeam, f.awayTeam),
         startDateIso: f.startDateIso,
       });
 
-      // Also publish up to 2 high-clarity Football fixtures per upcoming/today day into "Scores Exacts" carousel
+      // Only publish an Exact Score card when high-certainty thresholds are genuinely satisfied
       if (
         f.sport === 'Football' &&
         localDate >= todayLocal &&
-        dayExactCount < 2 &&
-        idx < 3
+        analysis.isExactConfident &&
+        dayExactCount < 2
       ) {
         dayExactCount++;
         const exactId = `auto_exact_${f.espnId}_${f.startMs}`;
         const exactStatus: AutoMatchPayload['status'] = isPost
           ? evaluatePredictionOutcome(undefined, analysis.projectedScore, f.homeScore, f.awayScore)
           : 'pending';
-        const exactOdds = (Math.max(4.5, Math.min(9.5, 6.2 + (100 - analysis.confidence) * 0.08))).toFixed(2);
+        const exactOdds = (Math.max(4.8, Math.min(8.8, 6.0 + (90 - analysis.exactConfidence) * 0.08))).toFixed(2);
         output.push({
           id: exactId,
           betNumber: derive11DigitBetNumber(exactId),
@@ -840,8 +1089,8 @@ export async function generateAutoMatches(tzOffsetMin = 0): Promise<{
           prediction: undefined,
           odds: exactOdds,
           points: 35,
-          confidence: Math.max(65, Math.min(82, analysis.confidence - 6)),
-          isVip: dayExactCount === 2,
+          confidence: analysis.exactConfidence,
+          isVip: false,
           isLive: isIn,
           isPreMatch: isPre,
           isExactScore: true,
@@ -851,8 +1100,7 @@ export async function generateAutoMatches(tzOffsetMin = 0): Promise<{
           resolvedTime: resolvedStamp ? resolvedStamp.time : undefined,
           isCarousel: false,
           isAuto: true,
-          analysisNote: `Score exact projeté (${analysis.projectedScore}) basé sur le modèle Poisson WinDay · ${frDate} à ${time}.`,
-          besoccerUrl: buildBeSoccerSearchUrl(f.homeTeam, f.awayTeam),
+          analysisNote: `${analysis.exactAnalysisNote} · ${frDate} à ${time}.`,
           startDateIso: f.startDateIso,
         });
       }
@@ -862,11 +1110,15 @@ export async function generateAutoMatches(tzOffsetMin = 0): Promise<{
   // Optional Gemini enhancement when GEMINI_API_KEY is configured
   await enrichTopMatchesWithGemini(output);
 
-  syncCache.set(safeTz, { fetchedAt: nowMs, matches: output });
+  const autoCoupons = buildAutoCoupons(output, todayLocal, safeTz);
+  await enrichAutoCouponsWithGemini(autoCoupons);
+
+  syncCache.set(safeTz, { fetchedAt: nowMs, matches: output, coupons: autoCoupons });
 
   return {
     matches: output,
+    coupons: autoCoupons,
     generatedAt: new Date(nowMs).toISOString(),
-    source: 'BeSoccer / Flux Sportifs Officiels',
+    source: 'Flux Sportif WeScore',
   };
 }

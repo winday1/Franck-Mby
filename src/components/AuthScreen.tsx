@@ -5,6 +5,7 @@ import { UserProfile, RegisteredUserRecord } from '../types';
 import { Country } from '../data/countries';
 import { CountryPickerModal } from './CountryPickerModal';
 import { OtpVerificationModal } from './OtpVerificationModal';
+import { ProfilePhotoVerifyModal } from './ProfilePhotoVerifyModal';
 import { isRestrictedAccountName, RESTRICTED_NAME_ERROR } from '../utils/restrictedNames';
 import { useToast } from './ToastProvider';
 
@@ -35,6 +36,7 @@ export function AuthScreen({ initialMode = 'signup', registeredUsers = [], onLog
   };
 
   const [showOtpModal, setShowOtpModal] = useState(false);
+  const [showPhotoVerifyModal, setShowPhotoVerifyModal] = useState(false);
   const [pendingProfile, setPendingProfile] = useState<UserProfile | null>(null);
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -110,9 +112,6 @@ export function AuthScreen({ initialMode = 'signup', registeredUsers = [], onLog
       countryCode: selectedCountry?.code,
       avatar: '',
       isDemo: false,
-      isVip: false,
-      vipStatus: 'none',
-      plan: null,
       promoCode: promoCode.trim() ? promoCode.trim().toUpperCase() : undefined,
     };
 
@@ -134,9 +133,6 @@ export function AuthScreen({ initialMode = 'signup', registeredUsers = [], onLog
         countryCode: 'CD',
         avatar: '',
         isDemo: true,
-        isVip: false,
-        vipStatus: 'none',
-        plan: null,
       },
       'demo'
     );
@@ -144,45 +140,32 @@ export function AuthScreen({ initialMode = 'signup', registeredUsers = [], onLog
 
   return (
     <>
-      <div className="min-h-[100dvh] w-full bg-[#0A0A0A] text-white flex flex-col justify-between pb-6 px-5 relative overflow-hidden selection:bg-[#FF2D00] selection:text-white">
-        {/* Orange Top Status-Bar Accent */}
+      <div className="min-h-[100dvh] w-full bg-[#0A0A0A] text-white flex flex-col justify-between pb-6 px-5 relative overflow-hidden selection:bg-[#0EA5E9] selection:text-white">
+        {/* Sky-Blue Top Status-Bar Accent */}
         <div
-          className="fixed top-0 left-0 right-0 w-full bg-gradient-to-r from-[#FF2D00] to-[#FF7A00] z-20"
+          className="fixed top-0 left-0 right-0 w-full bg-gradient-to-r from-[#0284C7] via-[#0EA5E9] to-[#38BDF8] z-20"
           style={{ height: 'max(env(safe-area-inset-top, 0px), 3px)' }}
         />
 
         {/* Background Glows */}
-        <div className="absolute -top-32 -left-32 w-64 h-64 bg-[#FF2D00]/20 rounded-full blur-3xl pointer-events-none" />
-        <div className="absolute -bottom-32 -right-32 w-64 h-64 bg-[#FF7A00]/20 rounded-full blur-3xl pointer-events-none" />
+        <div className="absolute -top-32 -left-32 w-64 h-64 bg-[#0EA5E9]/20 rounded-full blur-3xl pointer-events-none" />
+        <div className="absolute -bottom-32 -right-32 w-64 h-64 bg-[#38BDF8]/20 rounded-full blur-3xl pointer-events-none" />
 
-        {/* Top Brand: WinDay Name Only (Logo Removed) with Assembly & Lamp Animation */}
+        {/* Top Brand: WeScore Name Only (Logo Removed) with Assembly & Lamp Animation */}
         <div className="pt-10 pb-2 text-center space-y-2 z-10 relative">
           {/* Lamp lighting beam spotlight effect */}
           <motion.div
             initial={{ opacity: 0, scale: 0.5 }}
             animate={{ opacity: [0, 0.75, 0.45], scale: [0.8, 1.15, 1] }}
             transition={{ duration: 1.2, ease: 'easeOut' }}
-            className="absolute top-4 left-1/2 -translate-x-1/2 w-56 h-24 bg-gradient-to-b from-[#FF7A00]/35 via-[#FF2D00]/15 to-transparent rounded-full blur-2xl pointer-events-none"
+            className="absolute top-4 left-1/2 -translate-x-1/2 w-56 h-24 bg-gradient-to-b from-[#38BDF8]/35 via-[#0EA5E9]/15 to-transparent rounded-full blur-2xl pointer-events-none"
           />
 
           <div className="relative inline-flex items-center justify-center">
-            <h1 className="text-4xl font-black tracking-tight font-sans flex items-center select-none">
-              <motion.span
-                initial={{ x: -36, opacity: 0, rotate: -8 }}
-                animate={{ x: 0, opacity: 1, rotate: 0 }}
-                transition={{ duration: 0.6, ease: [0.16, 1, 0.3, 1] }}
-                className="text-white"
-              >
-                Win
-              </motion.span>
-              <motion.span
-                initial={{ x: 36, opacity: 0, rotate: 8 }}
-                animate={{ x: 0, opacity: 1, rotate: 0 }}
-                transition={{ duration: 0.6, delay: 0.08, ease: [0.16, 1, 0.3, 1] }}
-                className="text-transparent bg-clip-text bg-gradient-to-r from-[#FF2D00] to-[#FF7A00]"
-              >
-                Day
-              </motion.span>
+            <h1 className="text-4xl font-black tracking-tight font-sans flex items-center select-none text-white">
+              <span>WeSc</span>
+              <span className="inline-block mx-0.5 text-3xl" role="img" aria-label="ballon">⚽</span>
+              <span className="text-transparent bg-clip-text bg-gradient-to-r from-[#38BDF8] to-[#7DD3FC]">re</span>
             </h1>
           </div>
 
@@ -190,7 +173,7 @@ export function AuthScreen({ initialMode = 'signup', registeredUsers = [], onLog
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             transition={{ delay: 0.45, duration: 0.5 }}
-            className="text-[11px] text-[#FF7A00] font-semibold tracking-wide uppercase"
+            className="text-[11px] text-[#38BDF8] font-semibold tracking-wide uppercase"
           >
             Prêt pour les pronostics ?
           </motion.p>
@@ -213,7 +196,7 @@ export function AuthScreen({ initialMode = 'signup', registeredUsers = [], onLog
               }}
               className={`py-2 text-xs font-bold rounded-xl transition-all flex items-center justify-center space-x-1.5 ${
                 authMode === 'login'
-                  ? 'bg-gradient-to-r from-[#FF2D00] to-[#FF7A00] text-white shadow'
+                  ? 'bg-gradient-to-r from-[#0284C7] to-[#38BDF8] text-white shadow'
                   : 'text-[#A0A0A0] hover:text-white'
               }`}
             >
@@ -228,7 +211,7 @@ export function AuthScreen({ initialMode = 'signup', registeredUsers = [], onLog
               }}
               className={`py-2 text-xs font-bold rounded-xl transition-all flex items-center justify-center space-x-1.5 ${
                 authMode === 'signup'
-                  ? 'bg-gradient-to-r from-[#FF2D00] to-[#FF7A00] text-white shadow'
+                  ? 'bg-gradient-to-r from-[#0284C7] to-[#38BDF8] text-white shadow'
                   : 'text-[#A0A0A0] hover:text-white'
               }`}
             >
@@ -250,7 +233,7 @@ export function AuthScreen({ initialMode = 'signup', registeredUsers = [], onLog
                     if (formError) setFormError(null);
                   }}
                   placeholder="Ex: Alex Kabongo"
-                  className="w-full bg-zinc-900 border border-zinc-700 text-white rounded-xl pl-10 pr-4 py-3 text-xs focus:border-[#FF2D00] outline-none"
+                  className="w-full bg-zinc-900 border border-zinc-700 text-white rounded-xl pl-10 pr-4 py-3 text-xs focus:border-[#38BDF8] outline-none"
                   required
                 />
               </div>
@@ -262,7 +245,7 @@ export function AuthScreen({ initialMode = 'signup', registeredUsers = [], onLog
                 <button
                   type="button"
                   onClick={() => setIsCountryPickerOpen(true)}
-                  className="w-full bg-zinc-900 border border-zinc-700 hover:border-[#FF7A00] text-left rounded-xl pl-3.5 pr-3 py-3 text-xs flex items-center justify-between transition-colors"
+                  className="w-full bg-zinc-900 border border-zinc-700 hover:border-[#38BDF8] text-left rounded-xl pl-3.5 pr-3 py-3 text-xs flex items-center justify-between transition-colors"
                 >
                   <div className="flex items-center space-x-2.5 min-w-0">
                     {selectedCountry ? (
@@ -298,7 +281,7 @@ export function AuthScreen({ initialMode = 'signup', registeredUsers = [], onLog
                     if (formError) setFormError(null);
                   }}
                   placeholder={selectedCountry ? `${selectedCountry.dialCode} ...` : '+243 ... / +33 ...'}
-                  className="w-full bg-zinc-900 border border-zinc-700 text-white rounded-xl pl-10 pr-4 py-3 text-xs focus:border-[#FF2D00] outline-none tabular-nums"
+                  className="w-full bg-zinc-900 border border-zinc-700 text-white rounded-xl pl-10 pr-4 py-3 text-xs focus:border-[#38BDF8] outline-none tabular-nums"
                   required
                 />
               </div>
@@ -309,26 +292,26 @@ export function AuthScreen({ initialMode = 'signup', registeredUsers = [], onLog
                 Code Promo / Code Parrain <span className="text-zinc-500">(Optionnel)</span>
               </label>
               <div className="relative">
-                <Trophy size={16} className="absolute left-3.5 top-3.5 text-[#FF7A00]" />
+                <Trophy size={16} className="absolute left-3.5 top-3.5 text-[#38BDF8]" />
                 <input
                   type="text"
                   value={promoCode}
                   onChange={(e) => setPromoCode(e.target.value)}
-                  placeholder="Ex: WINDAY2026"
-                  className="w-full bg-zinc-900 border border-zinc-700 text-white rounded-xl pl-10 pr-4 py-3 text-xs focus:border-[#FF2D00] uppercase outline-none"
+                  placeholder="Ex: WESCORE2026"
+                  className="w-full bg-zinc-900 border border-zinc-700 text-white rounded-xl pl-10 pr-4 py-3 text-xs focus:border-[#38BDF8] uppercase outline-none"
                 />
               </div>
             </div>
 
             {formError && (
-              <p className="text-xs text-[#FF2D00] bg-[#FF2D00]/10 border border-[#FF2D00]/30 rounded-xl px-3 py-2 font-medium">
+              <p className="text-xs text-red-400 bg-red-500/10 border border-red-500/30 rounded-xl px-3 py-2 font-medium">
                 {formError}
               </p>
             )}
 
             <button
               type="submit"
-              className="w-full py-3.5 bg-gradient-to-r from-[#FF2D00] to-[#FF7A00] text-white text-xs font-bold rounded-xl shadow-lg shadow-[#FF2D00]/40 hover:opacity-95 transition-all flex items-center justify-center space-x-2 uppercase tracking-wider"
+              className="w-full py-3.5 bg-gradient-to-r from-[#0284C7] to-[#38BDF8] text-white text-xs font-bold rounded-xl shadow-lg shadow-[#0EA5E9]/35 hover:opacity-95 transition-all flex items-center justify-center space-x-2 uppercase tracking-wider"
             >
               <span>{authMode === 'login' ? 'Connexion' : 'Créer mon compte'}</span>
               <ArrowRight size={16} />
@@ -346,7 +329,7 @@ export function AuthScreen({ initialMode = 'signup', registeredUsers = [], onLog
             onClick={handleQuickDemo}
             className="w-full py-3 bg-zinc-900 border border-zinc-700 hover:border-zinc-500 text-white text-xs font-bold rounded-xl transition-all flex items-center justify-center space-x-2"
           >
-            <Trophy size={16} className="text-[#FF7A00]" />
+            <Trophy size={16} className="text-[#38BDF8]" />
             <span>Mode Démo (Vide)</span>
           </button>
         </motion.div>
@@ -354,7 +337,7 @@ export function AuthScreen({ initialMode = 'signup', registeredUsers = [], onLog
         {/* Footer info */}
         <div className="text-center pb-4 text-[10px] text-[#A0A0A0] z-10">
           <p>Pronostics professionnels & scores exacts vérifiés.</p>
-          <p className="mt-0.5 text-zinc-600">WinDay © 2026 • Tous droits réservés</p>
+          <p className="mt-0.5 text-zinc-600">WeScore © 2026 • Tous droits réservés</p>
         </div>
       </div>
 
@@ -373,12 +356,26 @@ export function AuthScreen({ initialMode = 'signup', registeredUsers = [], onLog
         userName={name}
         onVerified={() => {
           setShowOtpModal(false);
-          if (pendingProfile) {
-            onLogin(pendingProfile, 'signup');
-          }
+          setShowPhotoVerifyModal(true);
         }}
         onCancel={() => {
           setShowOtpModal(false);
+          setPendingProfile(null);
+        }}
+      />
+
+      {/* Profile Photo AI Verification Modal */}
+      <ProfilePhotoVerifyModal
+        isOpen={showPhotoVerifyModal}
+        userName={name}
+        onVerified={(avatarUrl) => {
+          setShowPhotoVerifyModal(false);
+          if (pendingProfile) {
+            onLogin({ ...pendingProfile, avatar: avatarUrl }, 'signup');
+          }
+        }}
+        onCancel={() => {
+          setShowPhotoVerifyModal(false);
           setPendingProfile(null);
         }}
       />

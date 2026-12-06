@@ -122,7 +122,7 @@ export interface Match {
   odds: string; // e.g. "2.30"
   points?: number; // Points attribués à ce match
   confidence: number; // e.g. 90
-  isVip: boolean;
+  isVip?: boolean;
   isLive?: boolean; // Mention "En direct"
   isPreMatch?: boolean; // Pronostic posté avant le début du match
   isExactScore?: boolean; // Score exact uniquement
@@ -131,9 +131,8 @@ export interface Match {
   resolvedDate?: string; // Date où l'admin a déclaré gagné/perdu (DD/MM/YYYY)
   resolvedTime?: string; // Heure où l'admin a déclaré gagné/perdu (HH:mm)
   isCarousel?: boolean;
-  isAuto?: boolean; // Publié et analysé automatiquement depuis les calendriers officiels / BeSoccer
+  isAuto?: boolean; // Publié et analysé automatiquement depuis les calendriers sportifs WeScore
   analysisNote?: string; // Résumé d'analyse statistique d'avant-match
-  besoccerUrl?: string; // Lien direct vers la fiche du match sur BeSoccer
   adminEdited?: boolean; // Verrouille les modifications manuelles de l'admin contre l'écrasement auto
 }
 
@@ -142,14 +141,24 @@ export interface Coupon {
   couponNumber?: string; // Numéro unique du coupon combiné (ex: 23444366787)
   title: string;
   bookingCode?: string; // Code de pari directement copiable (ex: XK84P)
-  bookmaker?: string; // Plateforme de pari (ex: 1xBet, Betwinner, Melbet...)
+  bookmaker?: string; // Catégorie ou libellé de code (ex: Code WeScore, Combiné Sûr)
   description?: string; // Notes / détails du coupon code
-  isVip?: boolean; // Réservé aux abonnés VIP (pour coupons code uniquement)
   date?: string; // YYYY-MM-DD
   matches: Match[];
   totalOdds: string;
   totalPoints?: number;
   createdAt: string;
+  isAuto?: boolean;
+}
+
+export interface MatchComment {
+  id: string;
+  matchId: string;
+  authorName: string;
+  authorCountry?: string;
+  text: string;
+  createdAt: string;
+  createdAtMs: number;
 }
 
 export interface AppNotification {
@@ -168,25 +177,9 @@ export interface UserProfile {
   countryCode?: string;
   avatar: string;
   isDemo?: boolean;
-  isVip: boolean;
-  vipStatus?: 'none' | 'pending' | 'approved' | 'rejected';
-  vipExpiry?: string;
-  plan?: 'Jour' | 'Semaine' | 'Mois' | null;
   promoCode?: string;
-}
-
-export interface VipPaymentRequest {
-  id: string;
-  userName: string;
-  userWhatsapp: string;
-  paymentPhone: string;
-  provider: 'Orange Money' | 'Airtel Money';
-  plan: 'Jour' | 'Semaine' | 'Mois';
-  amount: string;
-  screenshots: string[]; // Base64 Data URLs stockées dans IndexedDB
-  status: 'pending' | 'approved' | 'rejected';
-  submittedAt: string;
-  reviewedAt?: string;
+  points?: number;
+  lastSeenAt?: number;
 }
 
 export interface RegisteredUserRecord {
@@ -195,10 +188,105 @@ export interface RegisteredUserRecord {
   whatsapp: string;
   country?: string;
   countryCode?: string;
+  avatar?: string;
+  points?: number;
+  lastSeenAt?: number;
   authType: 'signup' | 'login' | 'demo';
-  isVip: boolean;
-  plan?: 'Jour' | 'Semaine' | 'Mois' | null;
   firstSeenAt: string;
   lastLoginAt: string;
   loginCount: number;
+}
+
+export interface ChatMessage {
+  id: string;
+  senderId: string;
+  senderName: string;
+  senderAvatar?: string;
+  recipientId?: string; // if direct message, or empty for public chat
+  text: string;
+  createdAt: string;
+  createdAtMs: number;
+}
+
+export interface LineupPlayer {
+  id: string;
+  name: string;
+  shortName: string;
+  jersey: string;
+  position: string;
+  roleGroup: 'GK' | 'DEF' | 'MID' | 'FWD';
+  photoUrl?: string;
+  rating: number;
+  points: number;
+  appearances: number;
+  goals: number;
+  assists: number;
+  saves?: number;
+  yellowCards?: number;
+  redCards?: number;
+  subbedInMinute?: string;
+  subbedOutMinute?: string;
+  replacedByName?: string;
+  replacesName?: string;
+  varInvolved?: boolean;
+  starter: boolean;
+  slotRow: number;
+  slotCol: number;
+}
+
+export interface TeamLineupData {
+  teamName: string;
+  formation: string;
+  isOfficialMatchLineup: boolean;
+  starters: LineupPlayer[];
+  substitutes: LineupPlayer[];
+}
+
+export interface MatchEventItem {
+  id: string;
+  type: 'goal' | 'yellow' | 'red' | 'sub' | 'var';
+  minute: string;
+  side: 'home' | 'away' | 'neutral';
+  teamName?: string;
+  primaryPlayer?: string;
+  secondaryPlayer?: string;
+  detailText: string;
+  isPenalty?: boolean;
+  isOwnGoal?: boolean;
+  isOverturned?: boolean;
+}
+
+export interface MatchStatRow {
+  key: string;
+  label: string;
+  homeValue: string;
+  awayValue: string;
+}
+
+export interface LiveMatchEventsSummary {
+  eventId: string;
+  yellowHome: number;
+  yellowAway: number;
+  redHome: number;
+  redAway: number;
+  subCountHome: number;
+  subCountAway: number;
+  latestSub?: string;
+  hasVar: boolean;
+  varLabel?: string;
+}
+
+export interface MatchLineupsResponse {
+  ok: boolean;
+  sport: string;
+  sourceLabel: string;
+  matchClock?: string;
+  score?: string;
+  home: TeamLineupData;
+  away: TeamLineupData;
+  events?: MatchEventItem[];
+  stats?: MatchStatRow[];
+  hasVar?: boolean;
+  varSummary?: string;
+  error?: string;
 }

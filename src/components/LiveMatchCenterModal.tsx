@@ -1,13 +1,13 @@
 import React, { useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { X, Radio, RefreshCw, ExternalLink, Search, PauseCircle } from 'lucide-react';
+import { X, Radio, RefreshCw, Search, PauseCircle } from 'lucide-react';
 import { motion } from 'motion/react';
 import { LiveFeedMatch } from '../utils/liveMatchSync';
 import { TeamLogo } from './TeamLogo';
 import { LeagueLogo } from './LeagueLogo';
 import { formatSportWithEmoji, SportType } from '../types';
 
-interface LiveBeSoccerModalProps {
+interface LiveMatchCenterModalProps {
   isOpen: boolean;
   onClose: () => void;
   liveFeed: LiveFeedMatch[];
@@ -23,13 +23,13 @@ const SPORT_FILTERS: Array<'Tous' | SportType> = [
   'Rugby',
 ];
 
-export function LiveBeSoccerModal({
+export function LiveMatchCenterModal({
   isOpen,
   onClose,
   liveFeed,
   isRefreshing,
   onRefresh,
-}: LiveBeSoccerModalProps) {
+}: LiveMatchCenterModalProps) {
   const [search, setSearch] = useState('');
   const [sportFilter, setSportFilter] = useState<'Tous' | SportType>('Tous');
   const [showAllStates, setShowAllStates] = useState(false);
@@ -73,17 +73,17 @@ export function LiveBeSoccerModal({
         onClick={(e) => e.stopPropagation()}
         className="bg-[#121214] border border-zinc-800 w-full max-w-xl rounded-t-3xl sm:rounded-3xl max-h-[90dvh] flex flex-col overflow-hidden shadow-2xl"
       >
-        <div className="h-1 bg-gradient-to-r from-[#FF2D00] to-[#FF7A00] flex-shrink-0" />
+        <div className="h-1 bg-gradient-to-r from-[#0284C7] to-[#38BDF8] flex-shrink-0" />
 
         {/* Header */}
         <div className="p-4 border-b border-zinc-800 bg-[#18181B] flex items-center justify-between gap-2 flex-shrink-0">
           <div className="flex items-center space-x-2.5 min-w-0">
-            <div className="p-2 rounded-xl bg-[#FF2D00]/20 border border-[#FF2D00]/40 text-[#FF2D00] flex-shrink-0">
+            <div className="p-2 rounded-xl bg-[#0EA5E9]/20 border border-[#38BDF8]/40 text-[#38BDF8] flex-shrink-0">
               <Radio size={18} className="animate-pulse" />
             </div>
             <div className="min-w-0">
               <h3 className="text-sm font-black text-white truncate">
-                Matchs en Direct · BeSoccer Live
+                Matchs en Direct · WeScore Live
               </h3>
               <p className="text-[11px] text-zinc-400 tabular-nums">
                 {liveCount} match{liveCount > 1 ? 's' : ''} en cours maintenant
@@ -97,9 +97,9 @@ export function LiveBeSoccerModal({
               onClick={() => void onRefresh()}
               disabled={isRefreshing}
               aria-label="Actualiser les matchs en direct"
-              className="p-2 rounded-xl bg-zinc-900 border border-zinc-700 text-zinc-200 hover:border-[#FF7A00] transition-colors disabled:opacity-50"
+              className="p-2 rounded-xl bg-zinc-900 border border-zinc-700 text-zinc-200 hover:border-[#38BDF8] transition-colors disabled:opacity-50"
             >
-              <RefreshCw size={15} className={isRefreshing ? 'animate-spin text-[#FF7A00]' : ''} />
+              <RefreshCw size={15} className={isRefreshing ? 'animate-spin text-[#38BDF8]' : ''} />
             </button>
             <button
               type="button"
@@ -122,7 +122,7 @@ export function LiveBeSoccerModal({
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Rechercher équipe ou ligue..."
-                className="w-full bg-zinc-900 border border-zinc-700/80 rounded-xl pl-8 pr-3 py-2 text-xs text-white placeholder-zinc-400 focus:border-[#FF2D00] outline-none"
+                className="w-full bg-zinc-900 border border-zinc-700/80 rounded-xl pl-8 pr-3 py-2 text-xs text-white placeholder-zinc-400 focus:border-[#38BDF8] outline-none"
               />
             </div>
             <button
@@ -130,7 +130,7 @@ export function LiveBeSoccerModal({
               onClick={() => setShowAllStates((prev) => !prev)}
               className={`px-2.5 py-2 rounded-xl text-[11px] font-bold border whitespace-nowrap transition-colors ${
                 showAllStates
-                  ? 'bg-[#FF7A00]/20 border-[#FF7A00] text-[#FF7A00]'
+                  ? 'bg-[#38BDF8]/20 border-[#38BDF8] text-[#38BDF8]'
                   : 'bg-zinc-900 border-zinc-700 text-zinc-300'
               }`}
             >
@@ -146,7 +146,7 @@ export function LiveBeSoccerModal({
                 onClick={() => setSportFilter(sp)}
                 className={`px-2.5 py-1 rounded-lg text-[11px] font-bold whitespace-nowrap border transition-colors ${
                   sportFilter === sp
-                    ? 'bg-[#FF2D00] border-[#FF2D00] text-white'
+                    ? 'bg-[#0284C7] border-[#38BDF8]/70 text-white'
                     : 'bg-zinc-900 border-zinc-800 text-zinc-300 hover:border-zinc-600'
                 }`}
               >
@@ -162,16 +162,16 @@ export function LiveBeSoccerModal({
             <div className="bg-zinc-900/70 border border-zinc-800 rounded-2xl p-6 text-center space-y-2">
               <Radio size={28} className="mx-auto text-zinc-500" />
               <p className="text-xs font-bold text-white">
-                Aucun match en direct trouvé ici pour le moment
+                Aucun match en direct trouvé pour le moment
               </p>
               <p className="text-[11px] text-zinc-400">
-                Ouvrez directement BeSoccer En Direct pour consulter tous les championnats mondiaux en temps réel.
+                Consultez les matchs à venir ou actualisez le direct WeScore dans quelques instants.
               </p>
               {!showAllStates && liveFeed.length > 0 && (
                 <button
                   type="button"
                   onClick={() => setShowAllStates(true)}
-                  className="mt-1 px-3 py-1.5 rounded-xl bg-zinc-800 border border-zinc-700 text-[#FF7A00] text-[11px] font-bold"
+                  className="mt-1 px-3 py-1.5 rounded-xl bg-zinc-800 border border-zinc-700 text-[#38BDF8] text-[11px] font-bold"
                 >
                   Afficher aussi à venir & terminés ({liveFeed.length})
                 </button>
@@ -195,8 +195,8 @@ export function LiveBeSoccerModal({
                       <span>Half-time</span>
                     </span>
                   ) : item.state === 'in' ? (
-                    <span className="bg-[#FF2D00]/20 border border-[#FF2D00]/50 text-[#FF2D00] font-black px-2 py-0.5 rounded-md inline-flex items-center space-x-1 flex-shrink-0 tabular-nums">
-                      <span className="w-1.5 h-1.5 rounded-full bg-[#FF2D00] animate-ping" />
+                    <span className="bg-[#0EA5E9]/20 border border-[#38BDF8]/50 text-[#38BDF8] font-black px-2 py-0.5 rounded-md inline-flex items-center space-x-1 flex-shrink-0 tabular-nums">
+                      <span className="w-1.5 h-1.5 rounded-full bg-[#38BDF8] animate-ping" />
                       <span>{item.clock || 'EN DIRECT'}</span>
                     </span>
                   ) : item.state === 'post' ? (
@@ -204,7 +204,7 @@ export function LiveBeSoccerModal({
                       Terminé
                     </span>
                   ) : (
-                    <span className="bg-zinc-800 border border-zinc-700 text-[#FF7A00] font-bold px-2 py-0.5 rounded-md flex-shrink-0 tabular-nums">
+                    <span className="bg-zinc-800 border border-zinc-700 text-[#7DD3FC] font-bold px-2 py-0.5 rounded-md flex-shrink-0 tabular-nums">
                       {item.clock || 'À venir'}
                     </span>
                   )}
@@ -227,18 +227,6 @@ export function LiveBeSoccerModal({
                     <TeamLogo teamName={item.awayTeam} size="w-7 h-7" />
                   </div>
                 </div>
-
-                <div className="flex justify-end pt-1 border-t border-zinc-800/60">
-                  <a
-                    href={item.besoccerUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center space-x-1 text-[10px] font-bold text-[#FF7A00] hover:text-white transition-colors"
-                  >
-                    <span>Voir ce match sur BeSoccer</span>
-                    <ExternalLink size={11} />
-                  </a>
-                </div>
               </div>
             ))
           )}
@@ -246,16 +234,13 @@ export function LiveBeSoccerModal({
 
         {/* Footer CTA */}
         <div className="p-3.5 border-t border-zinc-800 bg-[#18181B] flex items-center gap-2 flex-shrink-0">
-          <a
-            href="https://fr.besoccer.com/en-direct"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="flex-1 py-2.5 px-4 rounded-xl bg-gradient-to-r from-[#FF2D00] to-[#FF7A00] text-white text-xs font-black flex items-center justify-center space-x-1.5 shadow-lg shadow-[#FF2D00]/25 hover:opacity-95 transition-opacity"
+          <button
+            type="button"
+            onClick={onClose}
+            className="flex-1 py-2.5 px-4 rounded-xl bg-gradient-to-r from-[#0284C7] to-[#38BDF8] text-white text-xs font-black flex items-center justify-center space-x-1.5 shadow-lg shadow-[#0EA5E9]/25 hover:opacity-95 transition-opacity"
           >
-            <Radio size={14} className="animate-pulse" />
-            <span>Ouvrir BeSoccer En Direct</span>
-            <ExternalLink size={13} />
-          </a>
+            <span>Fermer le direct</span>
+          </button>
         </div>
       </motion.div>
     </div>,

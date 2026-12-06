@@ -3,7 +3,6 @@ import { getInitials } from './logo';
 import { isMatchDemoLocked } from './demo';
 
 export interface CouponCanvasOptions {
-  userIsVip: boolean;
   authorName?: string;
   showAuthor?: boolean;
   isDemo?: boolean;
@@ -161,14 +160,14 @@ export async function renderCouponToCanvas(
 
   // Subtle top-left & bottom-right ambient glows
   const topGlow = ctx.createRadialGradient(140, 110, 10, 140, 110, 440);
-  topGlow.addColorStop(0, 'rgba(255, 45, 0, 0.22)');
-  topGlow.addColorStop(1, 'rgba(255, 45, 0, 0)');
+  topGlow.addColorStop(0, 'rgba(14, 165, 233, 0.22)');
+  topGlow.addColorStop(1, 'rgba(14, 165, 233, 0)');
   ctx.fillStyle = topGlow;
   ctx.fillRect(0, 0, width, height);
 
   const bottomGlow = ctx.createRadialGradient(width - 140, height - 120, 10, width - 140, height - 120, 460);
-  bottomGlow.addColorStop(0, 'rgba(255, 122, 0, 0.18)');
-  bottomGlow.addColorStop(1, 'rgba(255, 122, 0, 0)');
+  bottomGlow.addColorStop(0, 'rgba(56, 189, 248, 0.18)');
+  bottomGlow.addColorStop(1, 'rgba(56, 189, 248, 0)');
   ctx.fillStyle = bottomGlow;
   ctx.fillRect(0, 0, width, height);
 
@@ -190,8 +189,8 @@ export async function renderCouponToCanvas(
 
   // Top gradient accent bar
   const accentGrad = ctx.createLinearGradient(0, 0, width, 0);
-  accentGrad.addColorStop(0, '#FF2D00');
-  accentGrad.addColorStop(1, '#FF7A00');
+  accentGrad.addColorStop(0, '#0284C7');
+  accentGrad.addColorStop(1, '#38BDF8');
   ctx.fillStyle = accentGrad;
   ctx.fillRect(0, 0, width, 14);
 
@@ -212,12 +211,12 @@ export async function renderCouponToCanvas(
     ctx.font = '900 34px system-ui, -apple-system, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('WD', paddingX + logoSize / 2, y + logoSize / 2 + 2);
+    ctx.fillText('WS', paddingX + logoSize / 2, y + logoSize / 2 + 2);
   }
   ctx.restore();
 
   // Logo border
-  ctx.strokeStyle = 'rgba(255, 122, 0, 0.6)';
+  ctx.strokeStyle = 'rgba(56, 189, 248, 0.6)';
   ctx.lineWidth = 2;
   drawRoundedRect(ctx, paddingX, y, logoSize, logoSize, 20);
   ctx.stroke();
@@ -227,9 +226,9 @@ export async function renderCouponToCanvas(
   ctx.textBaseline = 'top';
   ctx.fillStyle = '#FFFFFF';
   ctx.font = '900 38px system-ui, -apple-system, sans-serif';
-  ctx.fillText('WinDay', paddingX + logoSize + 20, y + 6);
+  ctx.fillText('WeScore', paddingX + logoSize + 20, y + 6);
 
-  ctx.fillStyle = '#FF7A00';
+  ctx.fillStyle = '#38BDF8';
   ctx.font = '700 18px system-ui, -apple-system, sans-serif';
   ctx.fillText(`SYNTHÈSE DU COUPON · Coupon Nº${getCouponNumber(coupon)}`, paddingX + logoSize + 20, y + 50);
 
@@ -244,13 +243,13 @@ export async function renderCouponToCanvas(
     ? 'rgba(0, 200, 83, 0.16)'
     : hasLost
     ? 'rgba(239, 68, 68, 0.16)'
-    : 'rgba(255, 122, 0, 0.16)';
+    : 'rgba(56, 189, 248, 0.16)';
   const statusBorder = allWon
     ? 'rgba(0, 200, 83, 0.55)'
     : hasLost
     ? 'rgba(239, 68, 68, 0.55)'
-    : 'rgba(255, 122, 0, 0.55)';
-  const statusColor = allWon ? '#00E676' : hasLost ? '#F87171' : '#FF8A00';
+    : 'rgba(56, 189, 248, 0.55)';
+  const statusColor = allWon ? '#00E676' : hasLost ? '#F87171' : '#38BDF8';
 
   ctx.font = '800 18px system-ui, -apple-system, sans-serif';
   const badgeTextW = ctx.measureText(statusLabel).width;
@@ -300,10 +299,7 @@ export async function renderCouponToCanvas(
   if (options.showAuthor && options.authorName) {
     ctx.fillStyle = '#A1A1AA';
     ctx.font = '600 20px system-ui, -apple-system, sans-serif';
-    const authorText = options.userIsVip
-      ? `Partagé par ${options.authorName} · Membre VIP`
-      : `Partagé par ${options.authorName}`;
-    ctx.fillText(authorText, paddingX, y);
+    ctx.fillText(`Partagé par ${options.authorName}`, paddingX, y);
     y += 34;
   }
 
@@ -317,7 +313,7 @@ export async function renderCouponToCanvas(
 
   const kpis = [
     {
-      label: matchCount > 0 ? 'SÉLECTIONS' : 'BOOKMAKER',
+      label: matchCount > 0 ? 'SÉLECTIONS' : 'CATÉGORIE',
       value:
         matchCount > 0
           ? `${matchCount} Match${matchCount > 1 ? 's' : ''}`
@@ -327,12 +323,8 @@ export async function renderCouponToCanvas(
     },
     {
       label: coupon.bookingCode ? 'CODE DE PARI' : 'TOTAL POINTS',
-      value: coupon.bookingCode
-        ? coupon.isVip && !options.userIsVip
-          ? 'VIP'
-          : coupon.bookingCode
-        : `${totalPoints} pts`,
-      color: '#FF7A00',
+      value: coupon.bookingCode ? coupon.bookingCode : `${totalPoints} pts`,
+      color: '#38BDF8',
       highlight: false,
     },
     {
@@ -347,10 +339,10 @@ export async function renderCouponToCanvas(
     const kx = paddingX + index * (kpiWidth + kpiGap);
     if (kpi.highlight) {
       const kpiGrad = ctx.createLinearGradient(kx, y, kx + kpiWidth, y + kpiHeight);
-      kpiGrad.addColorStop(0, 'rgba(255, 45, 0, 0.25)');
-      kpiGrad.addColorStop(1, 'rgba(255, 122, 0, 0.22)');
+      kpiGrad.addColorStop(0, 'rgba(2, 132, 199, 0.25)');
+      kpiGrad.addColorStop(1, 'rgba(56, 189, 248, 0.22)');
       ctx.fillStyle = kpiGrad;
-      ctx.strokeStyle = 'rgba(255, 122, 0, 0.65)';
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.65)';
     } else {
       ctx.fillStyle = '#18181B';
       ctx.strokeStyle = '#27272A';
@@ -362,7 +354,7 @@ export async function renderCouponToCanvas(
 
     ctx.textAlign = 'left';
     ctx.textBaseline = 'top';
-    ctx.fillStyle = kpi.highlight ? '#FFB26B' : '#A1A1AA';
+    ctx.fillStyle = kpi.highlight ? '#7DD3FC' : '#A1A1AA';
     ctx.font = '700 17px system-ui, -apple-system, sans-serif';
     ctx.fillText(kpi.label, kx + 22, y + 20);
 
@@ -377,7 +369,7 @@ export async function renderCouponToCanvas(
   if (matchCount === 0) {
     const codeCardH = 166;
     ctx.fillStyle = '#161619';
-    ctx.strokeStyle = 'rgba(255, 122, 0, 0.5)';
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.5)';
     ctx.lineWidth = 1.5;
     drawRoundedRect(ctx, paddingX, y, contentWidth, codeCardH, 22);
     ctx.fill();
@@ -385,20 +377,17 @@ export async function renderCouponToCanvas(
 
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillStyle = '#FF7A00';
+    ctx.fillStyle = '#38BDF8';
     ctx.font = '800 18px system-ui, -apple-system, sans-serif';
     ctx.fillText(
-      `CODE DE PARI · ${(coupon.bookmaker || 'WINDAY').toUpperCase()}`,
+      `CODE DE PARI · ${(coupon.bookmaker || 'WESCORE').toUpperCase()}`,
       width / 2,
       y + 44
     );
 
     ctx.fillStyle = '#FFFFFF';
     ctx.font = '900 44px system-ui, -apple-system, sans-serif';
-    const shownCode =
-      coupon.isVip && !options.userIsVip
-        ? 'RÉSERVÉ VIP'
-        : coupon.bookingCode || `Coupon Nº${getCouponNumber(coupon)}`;
+    const shownCode = coupon.bookingCode || `Coupon Nº${getCouponNumber(coupon)}`;
     ctx.fillText(truncateText(ctx, shownCode, contentWidth - 80), width / 2, y + 102);
 
     if (coupon.description) {
@@ -415,7 +404,7 @@ export async function renderCouponToCanvas(
       Boolean(options.isDemo),
       options.demoUnlockedIds || new Set<string>()
     );
-    const isLocked = demoLocked || (match.isVip && !options.userIsVip);
+    const isLocked = demoLocked;
     const isWon = match.status === 'won';
     const isLost = match.status === 'lost';
 
@@ -449,16 +438,16 @@ export async function renderCouponToCanvas(
 
     ctx.fillStyle =
       match.isLive && match.status === 'pending'
-        ? 'rgba(255, 45, 0, 0.2)'
+        ? 'rgba(14, 165, 233, 0.2)'
         : 'rgba(39, 39, 42, 0.9)';
     ctx.strokeStyle =
-      match.isLive && match.status === 'pending' ? 'rgba(255, 45, 0, 0.6)' : '#3F3F46';
+      match.isLive && match.status === 'pending' ? 'rgba(56, 189, 248, 0.6)' : '#3F3F46';
     ctx.lineWidth = 1;
     drawRoundedRect(ctx, innerX, metaY, timePillW, timePillH, 8);
     ctx.fill();
     ctx.stroke();
 
-    ctx.fillStyle = match.isLive && match.status === 'pending' ? '#FF5232' : '#E4E4E7';
+    ctx.fillStyle = match.isLive && match.status === 'pending' ? '#38BDF8' : '#E4E4E7';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(timeLabel, innerX + timePillW / 2, metaY + timePillH / 2 + 1);
@@ -473,7 +462,7 @@ export async function renderCouponToCanvas(
     const maxLeagueW = contentWidth - (leagueX - paddingX) - 180;
     ctx.fillText(truncateText(ctx, leagueText, Math.max(120, maxLeagueW)), leagueX, metaY + 15);
 
-    // Match Result / VIP tag on top-right
+    // Match Result tag on top-right
     if (isWon || isLost) {
       const resLabel = isWon ? 'GAGNÉ' : 'PERDU';
       const resW = 104;
@@ -488,19 +477,6 @@ export async function renderCouponToCanvas(
       ctx.font = '800 15px system-ui, -apple-system, sans-serif';
       ctx.textAlign = 'center';
       ctx.fillText(resLabel, resX + resW / 2, metaY + timePillH / 2 + 1);
-    } else if (match.isVip) {
-      const vipW = 74;
-      const vipX = paddingX + contentWidth - 24 - vipW;
-      ctx.fillStyle = 'rgba(245, 158, 11, 0.16)';
-      ctx.strokeStyle = 'rgba(245, 158, 11, 0.5)';
-      ctx.lineWidth = 1;
-      drawRoundedRect(ctx, vipX, metaY, vipW, timePillH, 8);
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = '#FBBF24';
-      ctx.font = '800 15px system-ui, -apple-system, sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText('VIP', vipX + vipW / 2, metaY + timePillH / 2 + 1);
     }
 
     // Middle / Bottom Section inside card: Teams + Pick/Odds/Points
@@ -548,8 +524,6 @@ export async function renderCouponToCanvas(
     // Right Block: Pick badge + Odds + Points
     const pickText = demoLocked
       ? 'COMPTE REQUIS'
-      : isLocked
-      ? 'PRONOSTIC VIP'
       : match.prediction || match.score;
     const pickBoxW = 246;
     const pickBoxH = 44;
@@ -587,7 +561,7 @@ export async function renderCouponToCanvas(
     const metaRightY = pickBoxY + pickBoxH + 10;
 
     if (match.points !== undefined && match.points > 0) {
-      ctx.fillStyle = '#FF7A00';
+      ctx.fillStyle = '#38BDF8';
       ctx.font = '800 18px system-ui, -apple-system, sans-serif';
       const ptsStr = `+${match.points} pts`;
       const ptsW = ctx.measureText(ptsStr).width;
@@ -616,7 +590,7 @@ export async function renderCouponToCanvas(
   ctx.textBaseline = 'top';
   ctx.fillStyle = '#FFFFFF';
   ctx.font = '800 22px system-ui, -apple-system, sans-serif';
-  ctx.fillText('WinDay · Pronostics & Combinés', paddingX + 26, footerY + 18);
+  ctx.fillText('WeScore · Pronostics & Combinés', paddingX + 26, footerY + 18);
 
   ctx.fillStyle = '#A1A1AA';
   ctx.font = '600 16px system-ui, -apple-system, sans-serif';
@@ -677,7 +651,7 @@ export function downloadCouponImage(dataUrl: string, couponTitle: string): void 
 
   const link = document.createElement('a');
   link.href = dataUrl;
-  link.download = `winday-coupon-${safeSlug || 'prono'}.png`;
+  link.download = `wescore-coupon-${safeSlug || 'prono'}.png`;
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);
@@ -707,13 +681,13 @@ export async function nativeShareCouponImage(
     return 'unsupported';
   }
 
-  const file = new File([blob], `winday-coupon-${coupon.id}.png`, { type: 'image/png' });
+  const file = new File([blob], `wescore-coupon-${coupon.id}.png`, { type: 'image/png' });
   const totalPts =
     coupon.totalPoints ?? coupon.matches.reduce((sum, m) => sum + (Number(m.points) || 0), 0);
 
   const shareData: ShareData = {
-    title: `WinDay - ${coupon.title}`,
-    text: `Coupon WinDay : ${coupon.title} · Cote Totale ${coupon.totalOdds} (${totalPts} pts)`,
+    title: `WeScore - ${coupon.title}`,
+    text: `Coupon WeScore : ${coupon.title} · Cote Totale ${coupon.totalOdds} (${totalPts} pts)`,
     files: [file],
   };
 

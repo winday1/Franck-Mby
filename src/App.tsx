@@ -1,16 +1,14 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { AnimatePresence } from 'motion/react';
-import { ExternalLink, PauseCircle, Radio } from 'lucide-react';
 import {
   Match,
   Coupon,
+  MatchComment,
   AppNotification,
+  ChatMessage,
   UserProfile,
-  VipPaymentRequest,
   RegisteredUserRecord,
   generateReferenceNumber,
-  getMatchBetNumber,
-  isExactScoreMatch,
 } from './types';
 import {
   remoteDb,
@@ -24,7 +22,8 @@ import { isRestrictedAccountName } from './utils/restrictedNames';
 import { stadiumAudio } from './utils/stadiumAudio';
 import {
   computeMatchTimingState,
-  getBeSoccerLiveUrl,
+  evaluateMatchScoreStatus,
+  findMatchingLiveFeed,
   parseMatchTargetMs,
   useLiveMatchFeed,
 } from './utils/liveMatchSync';
@@ -40,14 +39,11 @@ import { Navbar } from './components/Navbar';
 import { NotificationsModal } from './components/NotificationsModal';
 import { AdminModal, DraftCouponMatch, CouponPublishMetadata } from './components/AdminModal';
 import { AdminLoginModal } from './components/AdminLoginModal';
-import { VIPUnlockModal } from './components/VIPUnlockModal';
 import { SharedCouponModal } from './components/SharedCouponModal';
-import { LiveBeSoccerModal } from './components/LiveBeSoccerModal';
+import { LiveMatchCenterModal } from './components/LiveMatchCenterModal';
 import { GlobalLoader } from './components/GlobalLoader';
-import { FavoriteHeartButton } from './components/FavoriteHeartButton';
-import { LeagueLogo } from './components/LeagueLogo';
-import { TeamLogo } from './components/TeamLogo';
-import { MatchCountdown, useSharedNowMs } from './components/MatchCountdown';
+import { MatchDetailPage } from './components/MatchDetailPage';
+import { useSharedNowMs } from './components/MatchCountdown';
 import { DemoAuthPromptModal } from './components/DemoAuthPromptModal';
 import { WelcomeModal } from './components/WelcomeModal';
 import { RobotGuideModal } from './components/RobotGuideModal';
@@ -59,12 +55,11 @@ import {
 import { useToast } from './components/ToastProvider';
 import { HomeTab } from './pages/HomeTab';
 import { ScoresTab } from './pages/ScoresTab';
-import { CouponsTab } from './pages/CouponsTab';
-import { VIPTab } from './pages/VIPTab';
+import { ChatTab } from './pages/ChatTab';
 import { ProfileTab } from './pages/ProfileTab';
 import { SwipeableTabs } from './components/SwipeableTabs';
 
-const BOTTOM_TABS = ['accueil', 'scores', 'coupons', 'vip', 'profil'] as const;
+const BOTTOM_TABS = ['accueil', 'scores', 'chat', 'profil'] as const;
 
 export default function App() {
   const [showSplash, setShowSplash] = useState(true);
@@ -77,31 +72,28 @@ export default function App() {
   // Starts empty as requested: "L'application doit démarrer vide. Toutes les données viennent de Firebase et de la page Admin"
   const [matches, setMatches] = useState<Match[]>([]);
   const [coupons, setCoupons] = useState<Coupon[]>([]);
+  const [matchComments, setMatchComments] = useState<MatchComment[]>([]);
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
-  const [vipRequests, setVipRequests] = useState<VipPaymentRequest[]>([]);
   const [registeredUsers, setRegisteredUsers] = useState<RegisteredUserRecord[]>([]);
   const [favoriteMatchIds, setFavoriteMatchIds] = useState<string[]>([]);
+  const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
+  const [favoriteCountSinceReward, setFavoriteCountSinceReward] = useState(0);
   const [sharedCoupon, setSharedCoupon] = useState<Coupon | null>(null);
 
   const [user, setUser] = useState<UserProfile>({
     name: '',
     whatsapp: '',
     avatar: '',
-    isVip: false,
-    vipStatus: 'none',
-    plan: null,
   });
 
   const [isAdminLoginOpen, setIsAdminLoginOpen] = useState(false);
   const [isAdminOpen, setIsAdminOpen] = useState(false);
   const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
-  const [isVipModalOpen, setIsVipModalOpen] = useState(false);
   const [isDemoAuthModalOpen, setIsDemoAuthModalOpen] = useState(false);
-  const [isBeSoccerModalOpen, setIsBeSoccerModalOpen] = useState(false);
+  const [isLiveCenterOpen, setIsLiveCenterOpen] = useState(false);
   const [welcomeAuthType, setWelcomeAuthType] = useState<'signup' | 'login' | 'demo' | null>(null);
   const [hasSeenRobotGuide, setHasSeenRobotGuide] = useState(true);
   const [isRobotGuideOpen, setIsRobotGuideOpen] = useState(false);
-  const [unlockedPlanName, setUnlockedPlanName] = useState('Semaine');
   const [selectedMatch, setSelectedMatch] = useState<Match | null>(null);
   const [supabaseStatus, setSupabaseStatus] = useState<SupabaseSyncStatus>(() =>
     remoteDb.getSupabaseStatus()
@@ -124,6 +116,7 @@ export default function App() {
   const { showToast } = useToast();
   const userRef = useRef(user);
   const matchesRef = useRef<Match[]>(matches);
+  const couponsRef = useRef<Coupon[]>(coupons);
   const deletedAutoIdsRef = useRef<string[]>(loadLocalDeletedAutoIds());
   const hasHydratedRemoteRef = useRef(false);
   const autoSyncInFlightRef = useRef(false);
@@ -136,6 +129,9 @@ export default function App() {
   useEffect(() => {
     matchesRef.current = matches;
   }, [matches]);
+  useEffect(() => {
+    couponsRef.current = coupons;
+  }, [coupons]);
 
   const launchWonCelebration = useCallback(() => {
     triggerHapticFeedback(100);
@@ -210,7 +206,6 @@ export default function App() {
 
   const getToastTypeForNotification = (notif: AppNotification) => {
     const lower = notif.title.toLowerCase();
-    if (lower.includes('vip approuvé')) return 'vip' as const;
     if (lower.includes('non validé') || lower.includes('refus')) return 'error' as const;
     if (lower.includes('vérification')) return 'info' as const;
     return 'notification' as const;
@@ -243,8 +238,9 @@ export default function App() {
       matches: Match[];
       coupons: Coupon[];
       notifications: AppNotification[];
-      vipRequests: VipPaymentRequest[];
       users: RegisteredUserRecord[];
+      comments?: MatchComment[];
+      chats?: ChatMessage[];
       deletedAutoIds?: string[];
     }) => {
       if (snapshot.deletedAutoIds && snapshot.deletedAutoIds.length > 0) {
@@ -310,68 +306,10 @@ export default function App() {
         .sort((a, b) => `${a.date} ${a.time}`.localeCompare(`${b.date} ${b.time}`));
       setMatches([...manualMatches, ...autoMatches]);
       setCoupons(snapshot.coupons);
+      setMatchComments(snapshot.comments || []);
+      setChatMessages(snapshot.chats || []);
       setNotifications(snapshot.notifications);
-      setVipRequests(snapshot.vipRequests);
       setRegisteredUsers(snapshot.users);
-
-      const currentUser = userRef.current;
-      if (
-        currentUser &&
-        !isDemoAccount(currentUser) &&
-        (currentUser.whatsapp || currentUser.name)
-      ) {
-        const cleanPhone = currentUser.whatsapp.replace(/\s+/g, '');
-        const cleanName = currentUser.name.trim().toLowerCase();
-
-        const matchingUserRecord = snapshot.users.find(
-          (u) =>
-            (cleanPhone && u.whatsapp.replace(/\s+/g, '') === cleanPhone) ||
-            (cleanName && u.name.trim().toLowerCase() === cleanName)
-        );
-        const matchingVipReq = snapshot.vipRequests.find(
-          (r) =>
-            (cleanPhone && r.userWhatsapp.replace(/\s+/g, '') === cleanPhone) ||
-            (cleanName && r.userName.trim().toLowerCase() === cleanName)
-        );
-
-        let nextIsVip = currentUser.isVip;
-        let nextVipStatus = currentUser.vipStatus;
-        let nextPlan = currentUser.plan;
-
-        if (matchingUserRecord?.isVip) {
-          nextIsVip = true;
-          nextVipStatus = 'approved';
-          nextPlan = matchingUserRecord.plan ?? nextPlan;
-        } else if (matchingVipReq) {
-          if (matchingVipReq.status === 'approved') {
-            nextIsVip = true;
-            nextVipStatus = 'approved';
-            nextPlan = matchingVipReq.plan;
-          } else if (matchingVipReq.status === 'rejected') {
-            nextIsVip = false;
-            nextVipStatus = 'rejected';
-          } else if (matchingVipReq.status === 'pending') {
-            nextIsVip = false;
-            nextVipStatus = 'pending';
-            nextPlan = matchingVipReq.plan;
-          }
-        }
-
-        if (
-          nextIsVip !== currentUser.isVip ||
-          nextVipStatus !== currentUser.vipStatus ||
-          nextPlan !== currentUser.plan
-        ) {
-          const syncedProfile: UserProfile = {
-            ...currentUser,
-            isVip: nextIsVip,
-            vipStatus: nextVipStatus,
-            plan: nextPlan,
-          };
-          setUser(syncedProfile);
-          sessionStore.saveUser(syncedProfile);
-        }
-      }
     },
     [triggerToastForNotification, launchWonCelebration]
   );
@@ -407,6 +345,7 @@ export default function App() {
       try {
         const diff = await fetchAndComputeAutoMatchUpdates(
           matchesRef.current,
+          couponsRef.current,
           deletedAutoIdsRef.current
         );
         lastAutoSyncAtRef.current = Date.now();
@@ -434,17 +373,36 @@ export default function App() {
           await remoteDb.saveMatchesBatch(diff.toUpsert);
         }
 
+        if (diff.couponsToUpsert.length > 0) {
+          markMutated();
+          const couponUpsertMap = new Map(diff.couponsToUpsert.map((c) => [c.id, c]));
+          setCoupons((prev) => {
+            const updatedExisting = prev.map((c) => couponUpsertMap.get(c.id) || c);
+            const existingIds = new Set(prev.map((c) => c.id));
+            const brandNewCoupons = diff.couponsToUpsert.filter((c) => !existingIds.has(c.id));
+            const manualCoupons = updatedExisting.filter((c) => !c.isAuto && !c.id.startsWith('auto_'));
+            const autoCoupons = [
+              ...brandNewCoupons,
+              ...updatedExisting.filter((c) => c.isAuto || c.id.startsWith('auto_')),
+            ];
+            return [...manualCoupons, ...autoCoupons];
+          });
+
+          await remoteDb.saveCouponsBatch(diff.couponsToUpsert);
+        }
+
         if (manualTrigger) {
+          const totalUpdates = diff.addedCount + diff.updatedCount + diff.addedCouponsCount;
           showToast({
             title:
-              diff.addedCount > 0 || diff.updatedCount > 0
-                ? 'Synchronisation BeSoccer terminée'
-                : 'Matchs déjà à jour',
+              totalUpdates > 0
+                ? 'Synchronisation WeScore terminée'
+                : 'Matchs & coupons à jour',
             message:
-              diff.addedCount > 0 || diff.updatedCount > 0
-                ? `${diff.addedCount} publié(s) · ${diff.updatedCount} mis à jour`
-                : 'Aucun nouveau match avant-match à ajouter pour le moment.',
-            type: diff.addedCount > 0 ? 'success' : 'info',
+              totalUpdates > 0
+                ? `${diff.addedCount} match(s) · ${diff.addedCouponsCount} coupon(s) · ${diff.updatedCount} mis à jour`
+                : 'Aucun nouveau match ou coupon à publier pour le moment.',
+            type: diff.addedCount + diff.addedCouponsCount > 0 ? 'success' : 'info',
             duration: 3200,
           });
         }
@@ -547,7 +505,7 @@ export default function App() {
     };
   }, [applyRemoteSnapshot, syncFromRemote, runAutoMatchSync]);
 
-  // Automatically open WinDay Bot tour on the user's first arrival in the app
+  // Automatically open WeScore Bot tour on the user's first arrival in the app
   useEffect(() => {
     if (
       !showSplash &&
@@ -560,37 +518,79 @@ export default function App() {
     }
   }, [showSplash, isAuthenticated, hasSeenRobotGuide, welcomeAuthType, isLoading]);
 
-  // Automatically promote Pre-Match -> EN DIRECT when countdown hits 00:00 and trigger live feed sync
+  // Automatically promote Pre-Match -> EN DIRECT and transition finished live matches -> Fin
   useEffect(() => {
     if (!isAuthenticated || matches.length === 0) return;
 
-    const toPromote: Match[] = [];
+    const toUpdate: Match[] = [];
+    let promotedAny = false;
+
     for (const m of matches) {
-      if (m.status !== 'pending' || m.isLive || autoPromotedLiveIdsRef.current.has(m.id)) {
+      if (m.status !== 'pending') continue;
+
+      const matched = findMatchingLiveFeed(m, liveFeed);
+      const timing = computeMatchTimingState(m, nowMs, liveFeed);
+
+      // 1) Finished match: external feed is 'post' OR elapsed match clock passed full-time
+      if (timing.isFinished) {
+        const hasRealScore = matched?.state === 'post' && Boolean(matched.score);
+        const evaluatedStatus = hasRealScore
+          ? evaluateMatchScoreStatus(m, matched!.score)
+          : null;
+
+        if (m.isLive || hasRealScore || evaluatedStatus) {
+          const nowDate = new Date(nowMs);
+          const resolvedDate =
+            evaluatedStatus
+              ? `${String(nowDate.getDate()).padStart(2, '0')}/${String(nowDate.getMonth() + 1).padStart(
+                  2,
+                  '0'
+                )}/${nowDate.getFullYear()}`
+              : m.resolvedDate;
+          const resolvedTime =
+            evaluatedStatus
+              ? `${String(nowDate.getHours()).padStart(2, '0')}:${String(nowDate.getMinutes()).padStart(2, '0')}`
+              : m.resolvedTime;
+
+          toUpdate.push({
+            ...m,
+            isLive: false,
+            isPreMatch: false,
+            score: hasRealScore ? matched!.score : m.score,
+            status: evaluatedStatus ?? m.status,
+            resolvedDate,
+            resolvedTime,
+          });
+        }
         continue;
       }
-      const targetMs = parseMatchTargetMs(m.date, m.time);
-      if (targetMs !== null && targetMs <= nowMs) {
-        autoPromotedLiveIdsRef.current.add(m.id);
-        toPromote.push({
-          ...m,
-          isLive: true,
-          isPreMatch: false,
-        });
+
+      // 2) Pre-Match countdown reached 0 -> EN DIRECT
+      if (!m.isLive && !autoPromotedLiveIdsRef.current.has(m.id)) {
+        const targetMs = parseMatchTargetMs(m.date, m.time);
+        if (targetMs !== null && targetMs <= nowMs) {
+          autoPromotedLiveIdsRef.current.add(m.id);
+          promotedAny = true;
+          toUpdate.push({
+            ...m,
+            isLive: true,
+            isPreMatch: false,
+          });
+        }
       }
     }
 
-    if (toPromote.length === 0) return;
+    if (toUpdate.length === 0) return;
 
-    const promotedMap = new Map(toPromote.map((m) => [m.id, m]));
-    setMatches((prev) => prev.map((m) => promotedMap.get(m.id) || m));
+    const updatedMap = new Map(toUpdate.map((m) => [m.id, m]));
+    setMatches((prev) => prev.map((m) => updatedMap.get(m.id) || m));
     setCoupons((prev) =>
       prev.map((coupon) => {
-        if (!coupon.matches.some((cm) => promotedMap.has(cm.id))) return coupon;
+        if (!coupon.matches.some((cm) => updatedMap.has(cm.id))) return coupon;
         const nextCoupon: Coupon = {
           ...coupon,
           matches: coupon.matches.map((cm) => {
-            const p = promotedMap.get(cm.id);
+            const p = updatedMap.get(cm.id);
             return p ? { ...cm, ...p } : cm;
           }),
         };
@@ -599,11 +599,17 @@ export default function App() {
       })
     );
 
-    toPromote.forEach((updated) => {
-      void remoteDb.saveMatch(updated);
-    });
-    void refreshLiveFeed();
-  }, [isAuthenticated, matches, nowMs, refreshLiveFeed]);
+    void remoteDb.saveMatchesBatch(toUpdate);
+    if (promotedAny) {
+      void refreshLiveFeed();
+    }
+  }, [isAuthenticated, matches, nowMs, liveFeed, refreshLiveFeed]);
+
+  const handleSendMessage = (msg: ChatMessage) => {
+    markMutated();
+    setChatMessages((prev) => [msg, ...prev]);
+    void remoteDb.saveChatMessage(msg);
+  };
 
   const toggleFavorite = (matchId: string) => {
     const isAlreadyFav = favoriteMatchIds.includes(matchId);
@@ -616,6 +622,28 @@ export default function App() {
       sessionStore.saveFavorites(next);
       return next;
     });
+
+    if (!isAlreadyFav) {
+      const newCount = favoriteCountSinceReward + 1;
+      setFavoriteCountSinceReward(newCount);
+      if (newCount >= 3) {
+        setFavoriteCountSinceReward(0);
+        setUser(prev => {
+          const nextPoints = (prev.points || 0) + 20;
+          const updatedUser = { ...prev, points: nextPoints };
+          sessionStore.saveUser(updatedUser);
+          return updatedUser;
+        });
+        showToast({
+          title: 'Félicitations ! +20 points bonus 🎉',
+          message: 'Vous favorisez souvent les matchs ! Votre activité rapporte 20 points.',
+          type: 'success',
+          duration: 5000,
+        });
+        triggerConfetti();
+      }
+    }
+
     showToast({
       title: isAlreadyFav ? 'Retiré des favoris' : 'Ajouté aux favoris',
       message: matchLabel,
@@ -710,8 +738,6 @@ export default function App() {
                         country: profile.country,
                         countryCode: profile.countryCode,
                         authType,
-                        isVip: Boolean(profile.isVip),
-                        plan: profile.plan ?? null,
                         firstSeenAt: nowStr,
                         lastLoginAt: nowStr,
                         loginCount: 1,
@@ -729,10 +755,10 @@ export default function App() {
                   message:
                     authType === 'demo'
                       ? 'Créez un compte pour débloquer tous les pronostics.'
-                      : `Bienvenue sur WinDay, ${profile.name} !`,
+                      : `Bienvenue sur WeScore, ${profile.name} !`,
                   type: authType === 'demo' ? 'info' : 'success',
                 });
-              }, 'Connexion à WinDay...');
+              }, 'Connexion à WeScore...');
             }}
           />
         )}
@@ -859,7 +885,6 @@ export default function App() {
         bookingCode: metadata?.bookingCode,
         bookmaker: metadata?.bookmaker,
         description: metadata?.description,
-        isVip: metadata?.isVip,
         date: metadata?.date,
         matches: resolvedMatches,
         totalOdds,
@@ -1065,6 +1090,13 @@ export default function App() {
 
   const handleDeleteCoupon = (couponId: string) => {
     markMutated();
+    const targetCoupon = coupons.find((c) => c.id === couponId);
+    if (couponId.startsWith('auto_') || targetCoupon?.isAuto) {
+      const nextDeleted = Array.from(new Set([...deletedAutoIdsRef.current, couponId]));
+      deletedAutoIdsRef.current = nextDeleted;
+      saveLocalDeletedAutoIds(nextDeleted);
+      void remoteDb.saveDeletedAutoIds(nextDeleted);
+    }
     runWithLoader(() => {
       setCoupons(prev => prev.filter(c => c.id !== couponId));
       void remoteDb.deleteCoupon(couponId);
@@ -1075,175 +1107,46 @@ export default function App() {
     }, 'Suppression du coupon...');
   };
 
-  const handleSubmitVipPaymentProof = (payload: {
-    plan: 'Jour' | 'Semaine' | 'Mois';
-    amount: string;
-    provider: 'Orange Money' | 'Airtel Money';
-    paymentPhone: string;
-    screenshots: string[];
-  }) => {
-    if (isDemoAccount(user)) {
-      return;
+  const handleAddMatchComment = async (matchId: string, text: string): Promise<boolean> => {
+    if (isDemoAccount(user)) return false;
+    const cleanText = text.trim().slice(0, 400);
+    if (!cleanText) return false;
+
+    const now = Date.now();
+    const newComment: MatchComment = {
+      id: `cmt_${now}_${Math.random().toString(36).slice(2, 7)}`,
+      matchId,
+      authorName: user.name?.trim() || 'Membre WeScore',
+      authorCountry: user.country,
+      text: cleanText,
+      createdAt: new Date(now).toLocaleString('fr-FR', {
+        day: '2-digit',
+        month: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+      }),
+      createdAtMs: now,
+    };
+
+    markMutated();
+    setMatchComments((prev) => [newComment, ...prev]);
+    const res = await remoteDb.saveComment(newComment);
+    if (!res.ok) {
+      showToast({
+        title: 'Envoi impossible',
+        message: res.error || 'Le commentaire n’a pas pu être enregistré.',
+        type: 'error',
+      });
+      return false;
     }
-    markMutated();
-    runWithLoader(() => {
-      const now = Date.now();
-      const newRequest: VipPaymentRequest = {
-        id: 'vip_' + now,
-        userName: user.name || 'Utilisateur',
-        userWhatsapp: user.whatsapp || payload.paymentPhone,
-        paymentPhone: payload.paymentPhone,
-        provider: payload.provider,
-        plan: payload.plan,
-        amount: payload.amount,
-        screenshots: payload.screenshots,
-        status: 'pending',
-        submittedAt: new Date().toLocaleString('fr-FR'),
-      };
 
-      setVipRequests(prev => [newRequest, ...prev]);
-      void remoteDb.saveVipRequest(newRequest);
-
-      setUser(prev => {
-        const updated: UserProfile = {
-          ...prev,
-          isVip: false,
-          vipStatus: 'pending',
-          plan: payload.plan,
-        };
-        sessionStore.saveUser(updated);
-        return updated;
-      });
-
-      const newNotif: AppNotification = {
-        id: 'notif_' + now,
-        title: 'Preuve VIP en vérification',
-        message: `Pass ${payload.plan} (${payload.amount}) via ${payload.provider}. En attente de validation Admin.`,
-        time: "À l'instant",
-        read: false,
-      };
-      seenNotificationIdsRef.current?.add(newNotif.id);
-      setNotifications(prev => [newNotif, ...prev]);
-      void remoteDb.saveNotification(newNotif);
-      triggerToastForNotification(newNotif, matches);
-    }, 'Envoi de la preuve...');
-  };
-
-  const handleApproveVipRequest = (reqId: string) => {
-    const target = vipRequests.find(r => r.id === reqId);
-    if (!target) return;
-
-    markMutated();
-    runWithLoader(() => {
-      const updatedReq: VipPaymentRequest = {
-        ...target,
-        status: 'approved',
-        reviewedAt: new Date().toLocaleString('fr-FR'),
-      };
-      setVipRequests(prev => prev.map(r => (r.id === reqId ? updatedReq : r)));
-      void remoteDb.saveVipRequest(updatedReq);
-
-      setUser(prev => {
-        const cleanPrevPhone = prev.whatsapp.replace(/\s+/g, '');
-        const cleanTargetPhone = target.userWhatsapp.replace(/\s+/g, '');
-        const matchesCurrent =
-          (cleanPrevPhone && cleanPrevPhone === cleanTargetPhone) ||
-          prev.name.trim().toLowerCase() === target.userName.trim().toLowerCase();
-        if (!matchesCurrent) return prev;
-        const updatedUser: UserProfile = {
-          ...prev,
-          isVip: true,
-          vipStatus: 'approved',
-          plan: target.plan,
-        };
-        sessionStore.saveUser(updatedUser);
-        return updatedUser;
-      });
-
-      setRegisteredUsers(prev =>
-        prev.map(u => {
-          const matchesPhone =
-            u.whatsapp.replace(/\s+/g, '') === target.userWhatsapp.replace(/\s+/g, '');
-          const matchesName = u.name.trim().toLowerCase() === target.userName.trim().toLowerCase();
-          if (matchesPhone || matchesName) {
-            const nextRec: RegisteredUserRecord = { ...u, isVip: true, plan: target.plan };
-            void remoteDb.saveRegisteredUser(nextRec);
-            return nextRec;
-          }
-          return u;
-        })
-      );
-
-      const newNotif: AppNotification = {
-        id: 'notif_' + Date.now(),
-        title: 'Abonnement VIP Approuvé !',
-        message: `Votre Pass ${target.plan} est activé. Votre badge VIP et l'accès à la chaîne privée sont débloqués.`,
-        time: "À l'instant",
-        read: false,
-      };
-      seenNotificationIdsRef.current?.add(newNotif.id);
-      setNotifications(prev => [newNotif, ...prev]);
-      void remoteDb.saveNotification(newNotif);
-      triggerToastForNotification(newNotif, matches);
-
-      setUnlockedPlanName(target.plan);
-      setIsAdminOpen(false);
-      setIsVipModalOpen(true);
-    }, 'Approbation VIP...');
-  };
-
-  const handleRejectVipRequest = (reqId: string) => {
-    const target = vipRequests.find(r => r.id === reqId);
-    if (!target) return;
-
-    markMutated();
-    runWithLoader(() => {
-      const updatedReq: VipPaymentRequest = {
-        ...target,
-        status: 'rejected',
-        reviewedAt: new Date().toLocaleString('fr-FR'),
-      };
-      setVipRequests(prev => prev.map(r => (r.id === reqId ? updatedReq : r)));
-      void remoteDb.saveVipRequest(updatedReq);
-
-      setUser(prev => {
-        const cleanPrevPhone = prev.whatsapp.replace(/\s+/g, '');
-        const cleanTargetPhone = target.userWhatsapp.replace(/\s+/g, '');
-        const matchesCurrent =
-          (cleanPrevPhone && cleanPrevPhone === cleanTargetPhone) ||
-          prev.name.trim().toLowerCase() === target.userName.trim().toLowerCase();
-        if (!matchesCurrent) return prev;
-        const updatedUser: UserProfile = {
-          ...prev,
-          isVip: false,
-          vipStatus: 'rejected',
-        };
-        sessionStore.saveUser(updatedUser);
-        return updatedUser;
-      });
-
-      const newNotif: AppNotification = {
-        id: 'notif_' + Date.now(),
-        title: 'Paiement VIP non validé',
-        message: 'Votre preuve de paiement a été refusée. Veuillez soumettre une capture claire.',
-        time: "À l'instant",
-        read: false,
-      };
-      seenNotificationIdsRef.current?.add(newNotif.id);
-      setNotifications(prev => [newNotif, ...prev]);
-      void remoteDb.saveNotification(newNotif);
-      triggerToastForNotification(newNotif, matches);
-    }, 'Mise à jour...');
-  };
-
-  const handleDeleteVipRequest = (reqId: string) => {
-    markMutated();
-    setVipRequests(prev => prev.filter(r => r.id !== reqId));
-    void remoteDb.deleteVipRequest(reqId);
     showToast({
-      title: 'Demande VIP supprimée',
-      type: 'info',
+      title: 'Commentaire publié !',
+      message: 'Votre avis est désormais visible par tout le monde.',
+      type: 'success',
+      duration: 2400,
     });
+    return true;
   };
 
   const handleDeleteRegisteredUser = (userId: string) => {
@@ -1308,7 +1211,7 @@ export default function App() {
 
   const isDemo = isDemoAccount(user);
   const effectiveUser: UserProfile = isDemo
-    ? { ...user, isDemo: true, isVip: false, vipStatus: 'none', plan: null }
+    ? { ...user, isDemo: true }
     : user;
   const visibleMatches = matches;
   const visibleCoupons = coupons;
@@ -1318,11 +1221,11 @@ export default function App() {
   ).length;
   const hasLiveMatch = liveMatchCount > 0;
 
-  const showTopHeader = !['scores', 'coupons', 'vip'].includes(currentTab);
+  const showTopHeader = !['scores', 'coupons'].includes(currentTab);
 
   return (
-    <div className="h-[100dvh] w-full bg-[#0A0A0A] text-white font-sans relative selection:bg-[#FF2D00] selection:text-white overflow-hidden flex flex-col">
-      {/* Top Header (hidden on Scores, Coupons, VIP) */}
+    <div className="h-[100dvh] w-full bg-[#0A0A0A] text-white font-sans relative selection:bg-[#0EA5E9] selection:text-white overflow-hidden flex flex-col">
+      {/* Top Header (hidden on Scores, Coupons) */}
       <Header
         unreadCount={unreadCount}
         onOpenNotifications={() => setIsNotificationsOpen(true)}
@@ -1347,7 +1250,7 @@ export default function App() {
           tabs={BOTTOM_TABS}
           currentTab={currentTab}
           onTabChange={setCurrentTab}
-          selfScrollingIndices={[0, 1, 2, 3]}
+          selfScrollingIndices={[0, 1, 2]}
         >
           <HomeTab
             matches={visibleMatches}
@@ -1357,9 +1260,8 @@ export default function App() {
             favoriteMatchIds={favoriteMatchIds}
             onToggleFavorite={toggleFavorite}
             onSelectMatch={(match) => setSelectedMatch(match)}
-            onGoToVip={() => setCurrentTab('vip')}
             onDemoLockedClick={() => setIsDemoAuthModalOpen(true)}
-            onOpenBeSoccerLive={() => setIsBeSoccerModalOpen(true)}
+            onOpenLiveCenter={() => setIsLiveCenterOpen(true)}
           />
           <ScoresTab
             matches={visibleMatches}
@@ -1367,25 +1269,15 @@ export default function App() {
             user={effectiveUser}
             favoriteMatchIds={favoriteMatchIds}
             onToggleFavorite={toggleFavorite}
-            onGoToVip={() => setCurrentTab('vip')}
             onSelectMatch={(match) => setSelectedMatch(match)}
             onDemoLockedClick={() => setIsDemoAuthModalOpen(true)}
-            onOpenBeSoccerLive={() => setIsBeSoccerModalOpen(true)}
+            onOpenLiveCenter={() => setIsLiveCenterOpen(true)}
           />
-          <CouponsTab
-            coupons={visibleCoupons}
-            allMatches={visibleMatches}
-            liveFeed={liveFeed}
-            user={effectiveUser}
-            onGoToVip={() => setCurrentTab('vip')}
-            onDemoLockedClick={() => setIsDemoAuthModalOpen(true)}
-          />
-          <VIPTab
-            user={effectiveUser}
-            vipRequests={isDemo ? [] : vipRequests}
-            isDemo={isDemo}
-            onRequestAuth={handleRequestAuthFromDemo}
-            onSubmitPaymentProof={handleSubmitVipPaymentProof}
+          <ChatTab
+            currentUser={effectiveUser}
+            registeredUsers={registeredUsers}
+            messages={chatMessages}
+            onSendMessage={handleSendMessage}
           />
           <ProfileTab
             user={effectiveUser}
@@ -1461,7 +1353,6 @@ export default function App() {
         onClose={() => setIsAdminOpen(false)}
         matches={matches}
         coupons={coupons}
-        vipRequests={vipRequests}
         registeredUsers={registeredUsers}
         liveFeed={liveFeed}
         supabaseStatus={supabaseStatus}
@@ -1477,17 +1368,7 @@ export default function App() {
         onUpdateMatchScore={handleUpdateMatchScore}
         onDeleteMatch={handleDeleteMatch}
         onDeleteCoupon={handleDeleteCoupon}
-        onApproveVipRequest={handleApproveVipRequest}
-        onRejectVipRequest={handleRejectVipRequest}
-        onDeleteVipRequest={handleDeleteVipRequest}
         onDeleteRegisteredUser={handleDeleteRegisteredUser}
-      />
-
-      {/* VIP Unlock Celebration Modal */}
-      <VIPUnlockModal
-        isOpen={isVipModalOpen}
-        onClose={() => setIsVipModalOpen(false)}
-        planName={unlockedPlanName}
       />
 
       {/* Shared Coupon Modal (opened from shared coupon URL) */}
@@ -1496,15 +1377,14 @@ export default function App() {
         onClose={handleCloseSharedCoupon}
         onSaveToLocal={handleSaveSharedCoupon}
         alreadySaved={sharedCoupon ? coupons.some(c => c.id === sharedCoupon.id) : false}
-        userIsVip={effectiveUser.isVip}
         authorName={effectiveUser.name}
         liveFeed={liveFeed}
       />
 
-      {/* Live Matchs Modal connected to BeSoccer */}
-      <LiveBeSoccerModal
-        isOpen={isBeSoccerModalOpen}
-        onClose={() => setIsBeSoccerModalOpen(false)}
+      {/* Live Matchs Modal */}
+      <LiveMatchCenterModal
+        isOpen={isLiveCenterOpen}
+        onClose={() => setIsLiveCenterOpen(false)}
         liveFeed={liveFeed}
         isRefreshing={isLiveFeedRefreshing}
         onRefresh={refreshLiveFeed}
@@ -1517,7 +1397,7 @@ export default function App() {
         onRequestAuth={handleRequestAuthFromDemo}
       />
 
-      {/* Welcome Modal with WinDay Logo on Signup / Login */}
+      {/* Welcome Modal with WeScore Logo on Signup / Login */}
       <WelcomeModal
         isOpen={welcomeAuthType !== null}
         authType={welcomeAuthType}
@@ -1525,7 +1405,7 @@ export default function App() {
         onClose={() => setWelcomeAuthType(null)}
       />
 
-      {/* First-Time WinDay Bot Interactive Feature Guide */}
+      {/* First-Time WeScore Bot Interactive Feature Guide */}
       <RobotGuideModal
         isOpen={isRobotGuideOpen}
         onNavigateTab={(tab) => setCurrentTab(tab)}
@@ -1539,161 +1419,26 @@ export default function App() {
       {/* Global Center Loader */}
       <GlobalLoader isLoading={isLoading} message={loadingMessage} />
 
-      {/* Match Detail Modal if clicked */}
-      {selectedMatch && (() => {
-        const selectedTiming = computeMatchTimingState(selectedMatch, nowMs, liveFeed);
-        const besoccerHref =
-          selectedMatch.besoccerUrl ||
-          selectedTiming.matchedFeed?.besoccerUrl ||
-          getBeSoccerLiveUrl(selectedMatch.team1, selectedMatch.team2);
-
-        return (
-        <div className="fixed inset-0 bg-black/85 backdrop-blur-md z-[60] flex items-center justify-center p-4">
-          <div className="bg-[#161616] border border-zinc-800 w-full max-w-sm rounded-3xl p-5 space-y-4 shadow-2xl relative">
-            <div className="flex justify-between items-center border-b border-zinc-800 pb-3 gap-2">
-              <div className="flex items-center space-x-1.5 min-w-0">
-                <LeagueLogo
-                  leagueName={selectedMatch.league}
-                  sport={selectedMatch.sport}
-                  size="w-6 h-6"
-                />
-                <span className="text-xs bg-zinc-900 text-[#FF7A00] font-bold px-2.5 py-1 rounded-lg truncate">
-                  {selectedMatch.league}
-                </span>
-                <span className="text-[10px] bg-zinc-900 border border-zinc-700 text-zinc-300 font-bold px-2 py-1 rounded-lg tabular-nums flex-shrink-0">
-                  Nº{getMatchBetNumber(selectedMatch)}
-                </span>
-              </div>
-              <div className="flex items-center space-x-2">
-                <FavoriteHeartButton
-                  isFavorite={favoriteMatchIds.includes(selectedMatch.id)}
-                  onToggle={() => toggleFavorite(selectedMatch.id)}
-                  size={16}
-                  className="p-1.5 rounded-full bg-zinc-800 hover:bg-zinc-700 transition-colors"
-                />
-                <button
-                  onClick={() => setSelectedMatch(null)}
-                  className="text-zinc-400 hover:text-white p-1 rounded-full bg-zinc-800"
-                >
-                  ✕
-                </button>
-              </div>
-            </div>
-
-            <div className="text-center space-y-2 py-2">
-              <div className="flex items-center justify-center flex-wrap gap-2">
-                <p className="text-xs text-[#A0A0A0] tabular-nums">
-                  <MatchCountdown match={selectedMatch} liveFeed={liveFeed} />
-                </p>
-                {(selectedMatch.status === 'won' || selectedMatch.status === 'lost') && (
-                  <span className="text-[10px] bg-zinc-800 border border-zinc-600 text-white font-bold px-2 py-0.5 rounded-full uppercase">
-                    Fin
-                  </span>
-                )}
-                {selectedTiming.isHalfTime && selectedMatch.status === 'pending' && (
-                  <span className="text-[10px] bg-amber-500/20 border border-amber-500/50 text-amber-300 font-black px-2 py-0.5 rounded-md inline-flex items-center space-x-1">
-                    <PauseCircle size={11} />
-                    <span>Half-time</span>
-                  </span>
-                )}
-                {selectedTiming.isLiveNow && !selectedTiming.isHalfTime && selectedMatch.status === 'pending' && (
-                  <span className="text-[10px] bg-[#FF2D00]/20 text-[#FF2D00] font-bold px-2 py-0.5 rounded-full inline-flex items-center space-x-1">
-                    <Radio size={10} className="animate-pulse" />
-                    <span>EN DIRECT</span>
-                  </span>
-                )}
-                {!selectedTiming.isLiveNow && selectedMatch.status === 'pending' && (
-                  <span className="text-[10px] bg-zinc-800 text-zinc-300 font-semibold px-2 py-0.5 rounded-full">
-                    Avant-match
-                  </span>
-                )}
-              </div>
-              <div className="flex items-center justify-center space-x-3 pt-1">
-                <div className="flex items-center space-x-1.5 min-w-0">
-                  <TeamLogo teamName={selectedMatch.team1} size="w-7 h-7" />
-                  <span className="text-sm font-bold text-white truncate">{selectedMatch.team1}</span>
-                </div>
-                <span className="text-xs font-black text-zinc-500">VS</span>
-                <div className="flex items-center space-x-1.5 min-w-0">
-                  <span className="text-sm font-bold text-white truncate">{selectedMatch.team2}</span>
-                  <TeamLogo teamName={selectedMatch.team2} size="w-7 h-7" />
-                </div>
-              </div>
-            </div>
-
-            <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-4 text-center space-y-1.5">
-              <p className="text-xs text-[#A0A0A0] uppercase tracking-wider">
-                {selectedMatch.prediction
-                  ? 'Pronostic Recommandé'
-                  : isExactScoreMatch(selectedMatch)
-                  ? 'Score Exact'
-                  : 'Score / Pronostic'}
-              </p>
-              <div className="text-2xl font-black text-transparent bg-clip-text bg-gradient-to-r from-[#FF2D00] to-[#FF7A00]">
-                {selectedMatch.prediction || selectedMatch.score}
-              </div>
-              {selectedTiming.liveScore && selectedTiming.isLiveNow && selectedMatch.status === 'pending' && (
-                <p className="text-xs text-[#00C853] font-black tabular-nums">
-                  Score en direct : {selectedTiming.liveScore}
-                </p>
-              )}
-              {selectedMatch.prediction && selectedMatch.score && selectedMatch.score !== selectedMatch.prediction && selectedMatch.score !== 'À venir' && (
-                <p className="text-xs text-zinc-400">
-                  {selectedMatch.isPreMatch && selectedMatch.status === 'pending' ? 'Score exact' : 'Score'} :{' '}
-                  <span className="text-white font-bold">{selectedMatch.score}</span>
-                </p>
-              )}
-            </div>
-
-            <div className="grid grid-cols-3 gap-2.5 text-xs">
-              <div className="bg-zinc-900 p-3 rounded-xl border border-zinc-800 text-center">
-                <span className="text-[#A0A0A0] block">Cote</span>
-                <span className="text-white font-bold text-sm tabular-nums">{selectedMatch.odds}</span>
-              </div>
-              <div className="bg-zinc-900 p-3 rounded-xl border border-zinc-800 text-center">
-                <span className="text-[#A0A0A0] block">Points</span>
-                <span className="text-[#FF7A00] font-bold text-sm tabular-nums">
-                  {selectedMatch.points ?? 0} pts
-                </span>
-              </div>
-              <div className="bg-zinc-900 p-3 rounded-xl border border-zinc-800 text-center">
-                <span className="text-[#A0A0A0] block">Confiance</span>
-                <span className="text-[#00C853] font-bold text-sm tabular-nums">{selectedMatch.confidence}%</span>
-              </div>
-            </div>
-
-            {selectedMatch.analysisNote && (
-              <div className="bg-zinc-900/90 border border-[#FF7A00]/30 rounded-2xl p-3 text-left space-y-1">
-                <p className="text-[10px] font-bold uppercase tracking-wider text-[#FF7A00]">
-                  Analyse d’avant-match · BeSoccer
-                </p>
-                <p className="text-[11px] text-zinc-200 leading-relaxed">
-                  {selectedMatch.analysisNote}
-                </p>
-              </div>
-            )}
-
-            <div className="grid grid-cols-2 gap-2">
-              <a
-                href={besoccerHref}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="py-3 bg-zinc-900 border border-[#FF7A00]/50 hover:border-[#FF7A00] text-[#FF7A00] text-xs font-bold rounded-xl flex items-center justify-center space-x-1.5 transition-colors"
-              >
-                <span>BeSoccer</span>
-                <ExternalLink size={13} />
-              </a>
-              <button
-                onClick={() => setSelectedMatch(null)}
-                className="py-3 bg-gradient-to-r from-[#FF2D00] to-[#FF7A00] text-white text-xs font-bold rounded-xl shadow-lg"
-              >
-                Fermer
-              </button>
-            </div>
-          </div>
-        </div>
-        );
-      })()}
+      {/* Full-Page Match Detail with Pitch Rectangle, Minutes, Prediction & Public Comments */}
+      <MatchDetailPage
+        match={
+          selectedMatch
+            ? matches.find((m) => m.id === selectedMatch.id) || selectedMatch
+            : null
+        }
+        liveFeed={liveFeed}
+        user={effectiveUser}
+        isFavorite={selectedMatch ? favoriteMatchIds.includes(selectedMatch.id) : false}
+        comments={
+          selectedMatch
+            ? matchComments.filter((c) => c.matchId === selectedMatch.id)
+            : []
+        }
+        onToggleFavorite={toggleFavorite}
+        onAddComment={handleAddMatchComment}
+        onDemoLockedClick={() => setIsDemoAuthModalOpen(true)}
+        onClose={() => setSelectedMatch(null)}
+      />
       <WonCelebrationBanner visible={showWonBanner} />
     </div>
   );

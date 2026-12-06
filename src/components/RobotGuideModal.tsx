@@ -3,7 +3,6 @@ import {
   Home,
   Trophy,
   Ticket,
-  Crown,
   User,
   Bell,
   Calendar,
@@ -40,17 +39,17 @@ const GUIDE_STEPS: GuideStep[] = [
   {
     id: 'intro',
     tabTarget: 'accueil',
-    title: 'Salut ! Je suis WinDay Bot',
+    title: 'Salut ! Je suis WeScore Bot',
     speech:
-      'Bienvenue sur WinDay ! Comme c’est ta première visite, je vais te montrer rapidement chaque bouton et fonctionnalité de l’application pour que tu maîtrises tout en 30 secondes.',
+      'Bienvenue sur WeScore ! Comme c’est ta première visite, je vais te montrer rapidement chaque bouton et fonctionnalité de l’application pour que tu maîtrises tout en 30 secondes.',
     buttons: [
       {
-        icon: <Home size={16} className="text-[#FF7A00]" />,
+        icon: <Home size={16} className="text-[#38BDF8]" />,
         label: 'Navigation du bas',
-        meaning: 'Accède en un clic à Accueil, Scores, Coupons, VIP et Profil.',
+        meaning: 'Accède en un clic à Accueil, Scores, Coupons et Profil.',
       },
       {
-        icon: <Bell size={16} className="text-[#FF7A00]" />,
+        icon: <Bell size={16} className="text-[#38BDF8]" />,
         label: 'Barre fixe en haut',
         meaning: 'Reste toujours visible en haut pendant le défilement.',
       },
@@ -64,14 +63,9 @@ const GUIDE_STEPS: GuideStep[] = [
       'Même quand tu fais défiler les matchs, la barre du haut reste accrochée pour te garder connecté aux alertes.',
     buttons: [
       {
-        icon: <Bell size={16} className="text-[#FF7A00]" />,
+        icon: <Bell size={16} className="text-[#38BDF8]" />,
         label: 'Cloche de Notifications',
         meaning: 'Affiche les nouveaux pronostics, scores et combinés publiés.',
-      },
-      {
-        icon: <Crown size={16} className="text-amber-400" />,
-        label: 'Badge VIP (si abonné)',
-        meaning: 'Confirme que ton abonnement VIP est actif et vérifié.',
       },
     ],
   },
@@ -83,7 +77,7 @@ const GUIDE_STEPS: GuideStep[] = [
       'Ici tu trouves tous les pronostics du jour, les matchs en direct et les matchs à venir.',
     buttons: [
       {
-        icon: <Calendar size={16} className="text-[#FF7A00]" />,
+        icon: <Calendar size={16} className="text-[#38BDF8]" />,
         label: 'Calendrier & Jours',
         meaning: 'Choisis une date précise pour voir les matchs passés, d’aujourd’hui ou à venir.',
       },
@@ -93,12 +87,12 @@ const GUIDE_STEPS: GuideStep[] = [
         meaning: 'Tape le nom d’une équipe, d’une ligue ou d’un sport pour le trouver instantanément.',
       },
       {
-        icon: <Heart size={16} className="text-[#FF2D00]" />,
+        icon: <Heart size={16} className="text-[#38BDF8]" />,
         label: 'Bouton Cœur (Favoris)',
         meaning: 'Ajoute ou retire un match de tes favoris pour le suivre en priorité.',
       },
       {
-        icon: <Radio size={16} className="text-[#FF2D00]" />,
+        icon: <Radio size={16} className="text-[#38BDF8]" />,
         label: 'Badges En Direct / Avant-match / Fin',
         meaning: 'Indiquent si le match est en cours, pas encore commencé ou déjà terminé.',
       },
@@ -112,7 +106,7 @@ const GUIDE_STEPS: GuideStep[] = [
       'Dans l’onglet Scores, suis les scores exacts pronostiqués et vérifie les résultats validés.',
     buttons: [
       {
-        icon: <Trophy size={16} className="text-[#FF7A00]" />,
+        icon: <Trophy size={16} className="text-[#38BDF8]" />,
         label: 'Onglet Scores',
         meaning: 'Regroupe les scores en direct, avant-match (Score Exact) et les matchs finis.',
       },
@@ -131,7 +125,7 @@ const GUIDE_STEPS: GuideStep[] = [
       'Découvre les tickets combinés préparés avec la cote totale et partage-les facilement !',
     buttons: [
       {
-        icon: <Ticket size={16} className="text-[#FF7A00]" />,
+        icon: <Ticket size={16} className="text-[#38BDF8]" />,
         label: 'Onglet Coupons',
         meaning: 'Liste les paris combinés avec tous leurs matchs, cotes et points cumulés.',
       },
@@ -143,25 +137,6 @@ const GUIDE_STEPS: GuideStep[] = [
     ],
   },
   {
-    id: 'vip',
-    tabTarget: 'vip',
-    title: 'VIP : Pronostics Exclusifs & Chaîne',
-    speech:
-      'Passe au niveau supérieur avec nos analyses VIP haute confiance et les scores exacts réservés.',
-    buttons: [
-      {
-        icon: <Crown size={16} className="text-amber-400" />,
-        label: 'Onglet VIP',
-        meaning: 'Choisis ton Pass (Jour, Semaine ou Mois) et soumets ta preuve Mobile Money.',
-      },
-      {
-        icon: <CheckCircle2 size={16} className="text-[#00C853]" />,
-        label: 'Accès Chaîne Privée',
-        meaning: 'Débloqué automatiquement dès que l’administrateur valide ton abonnement VIP.',
-      },
-    ],
-  },
-  {
     id: 'profil',
     tabTarget: 'profil',
     title: 'Profil : Statistiques & Paramètres',
@@ -169,7 +144,7 @@ const GUIDE_STEPS: GuideStep[] = [
       'Gère tes infos personnelles, ton code promo et suis les performances sur 7 jours !',
     buttons: [
       {
-        icon: <User size={16} className="text-[#FF7A00]" />,
+        icon: <User size={16} className="text-[#38BDF8]" />,
         label: 'Onglet Profil',
         meaning: 'Modifie ton nom, pays (avec drapeau), numéro WhatsApp et Code Promo.',
       },
@@ -182,7 +157,7 @@ const GUIDE_STEPS: GuideStep[] = [
   },
 ];
 
-function WinDayRobotMascot({ reduceMotion }: { reduceMotion: boolean | null }) {
+function WeScoreRobotMascot({ reduceMotion }: { reduceMotion: boolean | null }) {
   return (
     <motion.div
       animate={reduceMotion ? undefined : { y: [0, -5, 0] }}
@@ -195,28 +170,28 @@ function WinDayRobotMascot({ reduceMotion }: { reduceMotion: boolean | null }) {
         <motion.div
           animate={reduceMotion ? undefined : { scale: [1, 1.25, 1], opacity: [0.75, 1, 0.75] }}
           transition={{ repeat: Infinity, duration: 1.5 }}
-          className="w-3 h-3 rounded-full bg-gradient-to-tr from-[#FF2D00] to-[#FF7A00] shadow-[0_0_12px_rgba(255,122,0,0.9)]"
+          className="w-3 h-3 rounded-full bg-gradient-to-tr from-[#0284C7] to-[#38BDF8] shadow-[0_0_12px_rgba(56,189,248,0.9)]"
         />
         <div className="w-1 h-2.5 bg-zinc-600" />
       </div>
 
       {/* Robot Head */}
-      <div className="w-16 h-11 rounded-2xl bg-gradient-to-b from-zinc-800 to-zinc-900 border-2 border-[#FF7A00]/80 shadow-lg flex flex-col items-center justify-center relative">
+      <div className="w-16 h-11 rounded-2xl bg-gradient-to-b from-zinc-800 to-zinc-900 border-2 border-[#38BDF8]/80 shadow-lg flex flex-col items-center justify-center relative">
         {/* Ear pods */}
-        <div className="absolute -left-2 top-3 w-1.5 h-5 rounded-l-md bg-[#FF2D00]" />
-        <div className="absolute -right-2 top-3 w-1.5 h-5 rounded-r-md bg-[#FF2D00]" />
+        <div className="absolute -left-2 top-3 w-1.5 h-5 rounded-l-md bg-[#0EA5E9]" />
+        <div className="absolute -right-2 top-3 w-1.5 h-5 rounded-r-md bg-[#0EA5E9]" />
 
         {/* Visor / Eyes */}
         <div className="w-12 h-6 rounded-lg bg-[#0A0A0A] border border-zinc-700 flex items-center justify-around px-2">
           <motion.span
             animate={reduceMotion ? undefined : { scaleY: [1, 0.2, 1] }}
             transition={{ repeat: Infinity, repeatDelay: 3.2, duration: 0.2 }}
-            className="w-2.5 h-2.5 rounded-full bg-[#FF7A00] shadow-[0_0_8px_#FF7A00]"
+            className="w-2.5 h-2.5 rounded-full bg-[#38BDF8] shadow-[0_0_8px_#38BDF8]"
           />
           <motion.span
             animate={reduceMotion ? undefined : { scaleY: [1, 0.2, 1] }}
             transition={{ repeat: Infinity, repeatDelay: 3.2, duration: 0.2 }}
-            className="w-2.5 h-2.5 rounded-full bg-[#FF7A00] shadow-[0_0_8px_#FF7A00]"
+            className="w-2.5 h-2.5 rounded-full bg-[#38BDF8] shadow-[0_0_8px_#38BDF8]"
           />
         </div>
       </div>
@@ -224,8 +199,8 @@ function WinDayRobotMascot({ reduceMotion }: { reduceMotion: boolean | null }) {
       {/* Neck */}
       <div className="w-5 h-1.5 bg-zinc-700" />
 
-      {/* Robot Torso with Official WinDay Logo */}
-      <div className="relative w-20 h-14 rounded-2xl bg-gradient-to-b from-zinc-800 to-zinc-950 border-2 border-[#FF2D00]/80 shadow-xl shadow-[#FF2D00]/25 flex items-center justify-center">
+      {/* Robot Torso with Official WeScore Logo */}
+      <div className="relative w-20 h-14 rounded-2xl bg-gradient-to-b from-zinc-800 to-zinc-950 border-2 border-[#0EA5E9]/80 shadow-xl shadow-[#0EA5E9]/25 flex items-center justify-center">
         {/* Left & Right waving arms */}
         <motion.div
           animate={reduceMotion ? undefined : { rotate: [-8, 12, -8] }}
@@ -237,14 +212,14 @@ function WinDayRobotMascot({ reduceMotion }: { reduceMotion: boolean | null }) {
           animate={reduceMotion ? undefined : { rotate: [10, -24, 10] }}
           transition={{ repeat: Infinity, duration: 1.4, ease: 'easeInOut' }}
           style={{ transformOrigin: 'top center' }}
-          className="absolute -right-3.5 top-1.5 w-2.5 h-9 rounded-full bg-gradient-to-b from-[#FF2D00] to-[#FF7A00] border border-[#FF7A00]"
+          className="absolute -right-3.5 top-1.5 w-2.5 h-9 rounded-full bg-gradient-to-b from-[#0284C7] to-[#38BDF8] border border-[#38BDF8]"
         />
 
-        {/* Chest WinDay Logo Screen */}
-        <div className="w-11 h-11 rounded-xl overflow-hidden border border-[#FF7A00]/80 shadow-md shadow-[#FF2D00]/40 bg-black">
+        {/* Chest WeScore Logo Screen */}
+        <div className="w-11 h-11 rounded-xl overflow-hidden border border-[#38BDF8]/80 shadow-md shadow-[#0EA5E9]/40 bg-black">
           <img
             src="/assets/aistudio/IMG-20261130-WA1460_cdd03570.jpg"
-            alt="Logo WinDay sur le robot"
+            alt="Logo WeScore sur le robot"
             className="w-full h-full object-cover"
           />
         </div>
@@ -289,15 +264,15 @@ export function RobotGuideModal({ isOpen, onClose, onNavigateTab }: RobotGuideMo
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.94, y: 12 }}
             transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
-            className="bg-[#141414] border border-[#FF7A00]/50 w-full max-w-md rounded-3xl p-5 shadow-2xl shadow-[#FF2D00]/25 relative overflow-hidden max-h-[90dvh] flex flex-col"
+            className="bg-[#141414] border border-[#38BDF8]/50 w-full max-w-md rounded-3xl p-5 shadow-2xl shadow-[#0EA5E9]/25 relative overflow-hidden max-h-[90dvh] flex flex-col"
           >
             {/* Ambient Glow */}
-            <div className="absolute -top-24 -right-24 w-48 h-48 bg-[#FF2D00]/20 rounded-full blur-3xl pointer-events-none" />
+            <div className="absolute -top-24 -right-24 w-48 h-48 bg-[#0EA5E9]/20 rounded-full blur-3xl pointer-events-none" />
 
             {/* Top bar */}
             <div className="flex items-center justify-between mb-2 relative z-10">
-              <span className="text-[11px] font-bold text-[#FF7A00] tabular-nums">
-                Guide WinDay Bot · {stepIndex + 1} / {GUIDE_STEPS.length}
+              <span className="text-[11px] font-bold text-[#38BDF8] tabular-nums">
+                Guide WeScore Bot · {stepIndex + 1} / {GUIDE_STEPS.length}
               </span>
               <button
                 type="button"
@@ -309,9 +284,9 @@ export function RobotGuideModal({ isOpen, onClose, onNavigateTab }: RobotGuideMo
               </button>
             </div>
 
-            {/* Robot Mascot with WinDay Logo */}
+            {/* Robot Mascot with WeScore Logo */}
             <div className="mb-2 relative z-10">
-              <WinDayRobotMascot reduceMotion={shouldReduceMotion} />
+              <WeScoreRobotMascot reduceMotion={shouldReduceMotion} />
             </div>
 
             {/* Step Content */}
@@ -354,46 +329,46 @@ export function RobotGuideModal({ isOpen, onClose, onNavigateTab }: RobotGuideMo
                   onClick={() => goToStep(idx)}
                   aria-label={`Étape ${idx + 1}`}
                   className={`h-2 rounded-full transition-all ${
-                    idx === stepIndex
-                      ? 'w-6 bg-gradient-to-r from-[#FF2D00] to-[#FF7A00]'
-                      : 'w-2 bg-zinc-700 hover:bg-zinc-500'
-                  }`}
-                />
-              ))}
-            </div>
+                      idx === stepIndex
+                        ? 'w-6 bg-gradient-to-r from-[#0284C7] to-[#38BDF8]'
+                        : 'w-2 bg-zinc-700 hover:bg-zinc-500'
+                    }`}
+                  />
+                ))}
+              </div>
 
-            {/* Navigation Footer */}
-            <div className="flex items-center justify-between gap-2.5 relative z-10">
-              {stepIndex > 0 ? (
+              {/* Navigation Footer */}
+              <div className="flex items-center justify-between gap-2.5 relative z-10">
+                {stepIndex > 0 ? (
+                  <button
+                    type="button"
+                    onClick={() => goToStep(stepIndex - 1)}
+                    className="min-h-[44px] px-4 py-2.5 bg-zinc-900 border border-zinc-700 hover:border-zinc-500 text-white text-xs font-bold rounded-xl flex items-center justify-center space-x-1.5 transition-colors whitespace-nowrap shrink-0"
+                  >
+                    <ArrowLeft size={14} />
+                    <span>Précédent</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={onClose}
+                    className="min-h-[44px] px-4 py-2.5 bg-zinc-900 border border-zinc-800 text-zinc-400 hover:text-white text-xs font-bold rounded-xl transition-colors whitespace-nowrap shrink-0"
+                  >
+                    Passer
+                  </button>
+                )}
+
                 <button
                   type="button"
-                  onClick={() => goToStep(stepIndex - 1)}
-                  className="min-h-[44px] px-4 py-2.5 bg-zinc-900 border border-zinc-700 hover:border-zinc-500 text-white text-xs font-bold rounded-xl flex items-center justify-center space-x-1.5 transition-colors whitespace-nowrap shrink-0"
+                  onClick={() => {
+                    if (isLastStep) {
+                      onClose();
+                    } else {
+                      goToStep(stepIndex + 1);
+                    }
+                  }}
+                  className="flex-1 min-h-[44px] py-2.5 px-4 bg-gradient-to-r from-[#0284C7] to-[#38BDF8] text-white text-xs font-bold rounded-xl shadow-lg shadow-[#0EA5E9]/35 hover:opacity-95 transition-all flex items-center justify-center space-x-1.5 whitespace-nowrap shrink-0"
                 >
-                  <ArrowLeft size={14} />
-                  <span>Précédent</span>
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={onClose}
-                  className="min-h-[44px] px-4 py-2.5 bg-zinc-900 border border-zinc-800 text-zinc-400 hover:text-white text-xs font-bold rounded-xl transition-colors whitespace-nowrap shrink-0"
-                >
-                  Passer
-                </button>
-              )}
-
-              <button
-                type="button"
-                onClick={() => {
-                  if (isLastStep) {
-                    onClose();
-                  } else {
-                    goToStep(stepIndex + 1);
-                  }
-                }}
-                className="flex-1 min-h-[44px] py-2.5 px-4 bg-gradient-to-r from-[#FF2D00] to-[#FF7A00] text-white text-xs font-bold rounded-xl shadow-lg shadow-[#FF2D00]/35 hover:opacity-95 transition-all flex items-center justify-center space-x-1.5 whitespace-nowrap shrink-0"
-              >
                 <span>{isLastStep ? 'C’est parti !' : 'Suivant'}</span>
                 <ArrowRight size={14} />
               </button>

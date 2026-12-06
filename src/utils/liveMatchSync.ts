@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Match, SportType } from '../types';
+import { LiveMatchEventsSummary, Match, SportType } from '../types';
 
 export interface LiveFeedMatch {
   id: string;
@@ -15,7 +15,15 @@ export interface LiveFeedMatch {
   isHalfTime: boolean;
   statusDetail: string;
   startDateIso?: string;
-  besoccerUrl: string;
+  yellowHome?: number;
+  yellowAway?: number;
+  redHome?: number;
+  redAway?: number;
+  subCountHome?: number;
+  subCountAway?: number;
+  latestSub?: string;
+  hasVar?: boolean;
+  varLabel?: string;
 }
 
 export type MatchTimingPhase = 'prematch' | 'live' | 'halftime' | 'finished';
@@ -28,6 +36,15 @@ export interface MatchTimingState {
   displayClock: string;
   liveScore: string | null;
   matchedFeed: LiveFeedMatch | null;
+  homeYellow: number;
+  awayYellow: number;
+  homeRed: number;
+  awayRed: number;
+  subCountHome: number;
+  subCountAway: number;
+  latestSub?: string;
+  hasVar: boolean;
+  varLabel?: string;
 }
 
 const ESPN_LIVE_FEEDS: Array<{ url: string; sport: SportType }> = [
@@ -82,13 +99,6 @@ export function parseMatchTargetMs(dateStr?: string, timeStr?: string): number |
   return Number.isNaN(target) ? null : target;
 }
 
-export function getBeSoccerLiveUrl(team1?: string, team2?: string): string {
-  if (team1 && team2) {
-    return `https://fr.besoccer.com/recherche?q=${encodeURIComponent(`${team1} ${team2}`)}`;
-  }
-  return 'https://fr.besoccer.com/en-direct';
-}
-
 function normalizeTeamName(name: string): string {
   return name
     .toLowerCase()
@@ -115,25 +125,59 @@ function teamsRoughlyMatch(a: string, b: string): boolean {
   return tokensA.some((ta) => tokensB.some((tb) => ta === tb));
 }
 
-export function findMatchingLiveFeed(
+function findMatchingLiveFeedWithOrder(
   match: Pick<Match, 'team1' | 'team2'>,
   liveFeed: LiveFeedMatch[]
-): LiveFeedMatch | null {
+): { item: LiveFeedMatch; reversed: boolean } | null {
   if (!liveFeed || liveFeed.length === 0) return null;
 
   for (const item of liveFeed) {
     const directOrder =
       teamsRoughlyMatch(match.team1, item.homeTeam) &&
       teamsRoughlyMatch(match.team2, item.awayTeam);
+    if (directOrder) return { item, reversed: false };
+
     const reverseOrder =
       teamsRoughlyMatch(match.team1, item.awayTeam) &&
       teamsRoughlyMatch(match.team2, item.homeTeam);
-
-    if (directOrder || reverseOrder) {
-      return item;
-    }
+    if (reverseOrder) return { item, reversed: true };
   }
   return null;
+}
+
+export function findMatchingLiveFeed(
+  match: Pick<Match, 'team1' | 'team2'>,
+  liveFeed: LiveFeedMatch[]
+): LiveFeedMatch | null {
+  return findMatchingLiveFeedWithOrder(match, liveFeed)?.item || null;
+}
+
+function extractFeedEventStats(matched: { item: LiveFeedMatch; reversed: boolean } | null) {
+  if (!matched) {
+    return {
+      homeYellow: 0,
+      awayYellow: 0,
+      homeRed: 0,
+      awayRed: 0,
+      subCountHome: 0,
+      subCountAway: 0,
+      latestSub: undefined as string | undefined,
+      hasVar: false,
+      varLabel: undefined as string | undefined,
+    };
+  }
+  const { item, reversed } = matched;
+  return {
+    homeYellow: (reversed ? item.yellowAway : item.yellowHome) || 0,
+    awayYellow: (reversed ? item.yellowHome : item.yellowAway) || 0,
+    homeRed: (reversed ? item.redAway : item.redHome) || 0,
+    awayRed: (reversed ? item.redHome : item.redAway) || 0,
+    subCountHome: (reversed ? item.subCountAway : item.subCountHome) || 0,
+    subCountAway: (reversed ? item.subCountHome : item.subCountAway) || 0,
+    latestSub: item.latestSub,
+    hasVar: Boolean(item.hasVar),
+    varLabel: item.varLabel,
+  };
 }
 
 export function computeMatchTimingState(
@@ -141,7 +185,14 @@ export function computeMatchTimingState(
   nowMs: number,
   liveFeed?: LiveFeedMatch[]
 ): MatchTimingState {
-  const matchedFeed = liveFeed ? findMatchingLiveFeed(match, liveFeed) : null;
+  const matchedPair = liveFeed ? findMatchingLiveFeedWithOrder(match, liveFeed) : null;
+  const matchedFeed = matchedPair?.item || null;
+  const feedScore = matchedPair
+    ? matchedPair.reversed
+      ? `${matchedPair.item.awayScore}-${matchedPair.item.homeScore}`
+      : matchedPair.item.score
+    : null;
+  const evStats = extractFeedEventStats(matchedPair);
   const isDbFinished = match.status === 'won' || match.status === 'lost';
 
   if (isDbFinished) {
@@ -155,12 +206,13 @@ export function computeMatchTimingState(
       isHalfTime: false,
       isFinished: true,
       displayClock: finishedClock,
-      liveScore: matchedFeed ? matchedFeed.score : null,
+      liveScore: feedScore,
       matchedFeed,
+      ...evStats,
     };
   }
 
-  // If external BeSoccer/Live feed has real-time match status, prioritize it cleanly
+  // If external live feed has real-time match status, prioritize it cleanly
   if (matchedFeed) {
     if (matchedFeed.isHalfTime) {
       return {
@@ -169,8 +221,9 @@ export function computeMatchTimingState(
         isHalfTime: true,
         isFinished: false,
         displayClock: 'Half-time',
-        liveScore: matchedFeed.score,
+        liveScore: feedScore,
         matchedFeed,
+        ...evStats,
       };
     }
 
@@ -181,8 +234,9 @@ export function computeMatchTimingState(
         isHalfTime: false,
         isFinished: false,
         displayClock: matchedFeed.clock || 'En direct',
-        liveScore: matchedFeed.score,
+        liveScore: feedScore,
         matchedFeed,
+        ...evStats,
       };
     }
 
@@ -192,9 +246,10 @@ export function computeMatchTimingState(
         isLiveNow: false,
         isHalfTime: false,
         isFinished: true,
-        displayClock: 'Terminé',
-        liveScore: matchedFeed.score,
+        displayClock: 'Fin',
+        liveScore: feedScore,
         matchedFeed,
+        ...evStats,
       };
     }
   }
@@ -210,6 +265,7 @@ export function computeMatchTimingState(
       displayClock: match.isLive ? 'En cours' : match.time,
       liveScore: null,
       matchedFeed,
+      ...evStats,
     };
   }
 
@@ -239,6 +295,7 @@ export function computeMatchTimingState(
       displayClock: countdownLabel,
       liveScore: null,
       matchedFeed,
+      ...evStats,
     };
   }
 
@@ -253,6 +310,7 @@ export function computeMatchTimingState(
       displayClock: "1'",
       liveScore: null,
       matchedFeed,
+      ...evStats,
     };
   }
 
@@ -273,6 +331,7 @@ export function computeMatchTimingState(
         displayClock: `${displayMin}'`,
         liveScore: null,
         matchedFeed,
+        ...evStats,
       };
     }
 
@@ -286,6 +345,7 @@ export function computeMatchTimingState(
         displayClock: 'Half-time',
         liveScore: null,
         matchedFeed,
+        ...evStats,
       };
     }
 
@@ -300,18 +360,34 @@ export function computeMatchTimingState(
         displayClock: `${secondHalfMin}'`,
         liveScore: null,
         matchedFeed,
+        ...evStats,
       };
     }
 
-    // Stoppage time 90+'
+    // Stoppage time 90+' (up to 114 min elapsed)
+    if (elapsedMin < 115) {
+      return {
+        phase: 'live',
+        isLiveNow: true,
+        isHalfTime: false,
+        isFinished: false,
+        displayClock: "90+'",
+        liveScore: null,
+        matchedFeed,
+        ...evStats,
+      };
+    }
+
+    // Match finished (>= 115 min since kickoff) -> transition from EN DIRECT to Fin
     return {
-      phase: 'live',
-      isLiveNow: true,
+      phase: 'finished',
+      isLiveNow: false,
       isHalfTime: false,
-      isFinished: false,
-      displayClock: "90+'",
+      isFinished: true,
+      displayClock: 'Fin',
       liveScore: null,
       matchedFeed,
+      ...evStats,
     };
   }
 
@@ -325,6 +401,7 @@ export function computeMatchTimingState(
       displayClock: `${elapsedMin + 1}'`,
       liveScore: null,
       matchedFeed,
+      ...evStats,
     };
   }
   if (elapsedMin < 55) {
@@ -336,17 +413,64 @@ export function computeMatchTimingState(
       displayClock: 'Half-time',
       liveScore: null,
       matchedFeed,
+      ...evStats,
     };
   }
+  const fullDurationMin = match.sport === 'Basketball' ? 150 : 120;
+  if (elapsedMin < fullDurationMin) {
+    return {
+      phase: 'live',
+      isLiveNow: true,
+      isHalfTime: false,
+      isFinished: false,
+      displayClock: `${Math.min(90, elapsedMin - 15)}'`,
+      liveScore: null,
+      matchedFeed,
+      ...evStats,
+    };
+  }
+
   return {
-    phase: 'live',
-    isLiveNow: true,
+    phase: 'finished',
+    isLiveNow: false,
     isHalfTime: false,
-    isFinished: false,
-    displayClock: `${Math.min(90, elapsedMin - 15)}'`,
+    isFinished: true,
+    displayClock: 'Fin',
     liveScore: null,
     matchedFeed,
+    ...evStats,
   };
+}
+
+export function evaluateMatchScoreStatus(
+  match: Pick<Match, 'prediction' | 'score'>,
+  finalScore: string
+): 'won' | 'lost' | null {
+  const parts = finalScore.trim().match(/^(\d+)\s*[-:]\s*(\d+)$/);
+  if (!parts) return null;
+  const h = Number(parts[1]);
+  const a = Number(parts[2]);
+  if (!Number.isFinite(h) || !Number.isFinite(a)) return null;
+
+  if (!match.prediction) {
+    const cleanTarget = match.score.trim().replace(/\s+/g, '');
+    return cleanTarget === `${h}-${a}` ? 'won' : 'lost';
+  }
+
+  const p = match.prediction.trim().toLowerCase();
+  const total = h + a;
+  if (p === 'v1') return h > a ? 'won' : 'lost';
+  if (p === 'v2') return a > h ? 'won' : 'lost';
+  if (p === '1x') return h >= a ? 'won' : 'lost';
+  if (p === 'x2') return a >= h ? 'won' : 'lost';
+  if (p === '12') return h !== a ? 'won' : 'lost';
+  if (p === 'v1 & +1.5 buts') return h > a && total >= 2 ? 'won' : 'lost';
+  if (p === 'v2 & +1.5 buts') return a > h && total >= 2 ? 'won' : 'lost';
+  if (p === '+1.5 buts') return total >= 2 ? 'won' : 'lost';
+  if (p === '+2.5 buts') return total >= 3 ? 'won' : 'lost';
+  if (p === '-3.5 buts') return total <= 3 ? 'won' : 'lost';
+  if (p.includes('deux marquent')) return h > 0 && a > 0 ? 'won' : 'lost';
+  return null;
 }
 
 // Singleton live scoreboard store
@@ -372,10 +496,16 @@ function parseEspnEvents(data: unknown, sport: SportType): LiveFeedMatch[] {
       };
       competitions?: Array<{
         league?: { name?: string; abbreviation?: string };
+        details?: Array<{
+          redCard?: boolean;
+          yellowCard?: boolean;
+          team?: { id?: string };
+        }>;
         competitors?: Array<{
+          id?: string;
           homeAway?: string;
           score?: string;
-          team?: { displayName?: string; shortDisplayName?: string; name?: string };
+          team?: { id?: string; displayName?: string; shortDisplayName?: string; name?: string };
         }>;
       }>;
     }>;
@@ -395,6 +525,25 @@ function parseEspnEvents(data: unknown, sport: SportType): LiveFeedMatch[] {
     const homeTeam = home.team?.shortDisplayName || home.team?.displayName || home.team?.name || '';
     const awayTeam = away.team?.shortDisplayName || away.team?.displayName || away.team?.name || '';
     if (!homeTeam || !awayTeam) continue;
+
+    const homeId = String(home.team?.id || home.id || '');
+    const awayId = String(away.team?.id || away.id || '');
+
+    let redHome = 0;
+    let redAway = 0;
+    let yellowHome = 0;
+    let yellowAway = 0;
+    for (const det of comp?.details || []) {
+      const tid = String(det.team?.id || '');
+      if (det.redCard) {
+        if (tid && tid === homeId) redHome++;
+        else if (tid && tid === awayId) redAway++;
+      }
+      if (det.yellowCard) {
+        if (tid && tid === homeId) yellowHome++;
+        else if (tid && tid === awayId) yellowAway++;
+      }
+    }
 
     const statusType = ev.status?.type;
     const rawState = statusType?.state;
@@ -432,11 +581,36 @@ function parseEspnEvents(data: unknown, sport: SportType): LiveFeedMatch[] {
       isHalfTime,
       statusDetail: detail || shortDetail || statusType?.description || '',
       startDateIso: ev.date,
-      besoccerUrl: getBeSoccerLiveUrl(homeTeam, awayTeam),
+      redHome,
+      redAway,
+      yellowHome,
+      yellowAway,
     });
   }
 
   return results;
+}
+
+function mergeEventSummariesIntoFeed(
+  items: LiveFeedMatch[],
+  summaries: Record<string, LiveMatchEventsSummary>
+): LiveFeedMatch[] {
+  return items.map((item) => {
+    const s = summaries[item.id];
+    if (!s) return item;
+    return {
+      ...item,
+      yellowHome: Math.max(item.yellowHome || 0, s.yellowHome || 0),
+      yellowAway: Math.max(item.yellowAway || 0, s.yellowAway || 0),
+      redHome: Math.max(item.redHome || 0, s.redHome || 0),
+      redAway: Math.max(item.redAway || 0, s.redAway || 0),
+      subCountHome: s.subCountHome || 0,
+      subCountAway: s.subCountAway || 0,
+      latestSub: s.latestSub,
+      hasVar: s.hasVar,
+      varLabel: s.varLabel,
+    };
+  });
 }
 
 export async function refreshLiveFeed(force = false): Promise<LiveFeedMatch[]> {
@@ -474,6 +648,31 @@ export async function refreshLiveFeed(force = false): Promise<LiveFeedMatch[]> {
         cachedLiveFeed = combined;
         lastFetchAt = Date.now();
         feedListeners.forEach((cb) => cb(cachedLiveFeed));
+
+        // Enrich active & recent football matches with yellow/red cards, substitutions & VAR decisions
+        const activeFootballIds = combined
+          .filter(
+            (item) =>
+              item.sport === 'Football' &&
+              (item.state === 'in' || item.state === 'post') &&
+              /^\d+$/.test(item.id)
+          )
+          .slice(0, 20)
+          .map((item) => item.id);
+
+        if (activeFootballIds.length > 0) {
+          void fetch(`/api/matches/live-events?ids=${encodeURIComponent(activeFootballIds.join(','))}`)
+            .then((r) => (r.ok ? r.json() : null))
+            .then((json: { ok?: boolean; summaries?: Record<string, LiveMatchEventsSummary> } | null) => {
+              if (json?.ok && json.summaries && Object.keys(json.summaries).length > 0) {
+                cachedLiveFeed = mergeEventSummariesIntoFeed(cachedLiveFeed, json.summaries);
+                feedListeners.forEach((cb) => cb(cachedLiveFeed));
+              }
+            })
+            .catch(() => {
+              // Silent fallback to scoreboard details
+            });
+        }
       }
       return cachedLiveFeed;
     } catch {

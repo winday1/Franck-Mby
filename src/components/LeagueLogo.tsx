@@ -65,7 +65,7 @@ export function LeagueLogo({ leagueName, sport, size = 'w-6 h-6', className = ''
         title={leagueName || 'Compétition'}
         className={`${size} rounded-lg bg-zinc-900/95 border border-zinc-700/80 flex items-center justify-center flex-shrink-0 text-[11px] shadow ${className}`}
       >
-        {sport ? <span>{getSportEmoji(sport)}</span> : <Trophy size={14} className="text-[#FF7A00]" />}
+        {sport ? <span>{getSportEmoji(sport)}</span> : <Trophy size={14} className="text-[#38BDF8]" />}
       </div>
     );
   }

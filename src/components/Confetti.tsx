@@ -2,7 +2,7 @@ import React from 'react';
 import confetti from 'canvas-confetti';
 import { AnimatePresence, motion } from 'motion/react';
 
-const WINDAY_CONFETTI_COLORS = ['#FF2D00', '#FFFFFF', '#FFD600', '#00C853'];
+const WESCORE_CONFETTI_COLORS = ['#0EA5E9', '#38BDF8', '#FFFFFF', '#00C853'];
 
 let activeRafId: number | null = null;
 
@@ -32,7 +32,7 @@ export function triggerConfetti() {
       angle: 270,
       spread: 70,
       origin: { x: 0.5, y: 0 },
-      colors: WINDAY_CONFETTI_COLORS,
+      colors: WESCORE_CONFETTI_COLORS,
       zIndex: 130,
       disableForReducedMotion: true,
     });
@@ -54,7 +54,7 @@ export function triggerConfetti() {
       ticks: 210,
       scalar: 0.95,
       origin: { x: xPos, y: -0.02 },
-      colors: WINDAY_CONFETTI_COLORS,
+      colors: WESCORE_CONFETTI_COLORS,
       zIndex: 130,
     });
   });
@@ -77,7 +77,7 @@ export function triggerConfetti() {
         ticks: 210,
         scalar: 0.9 + Math.random() * 0.2,
         origin: { x: Math.random(), y: -0.04 },
-        colors: WINDAY_CONFETTI_COLORS,
+        colors: WESCORE_CONFETTI_COLORS,
         zIndex: 130,
       });
     }
@@ -104,7 +104,7 @@ export function WonCelebrationBanner({ visible }: WonCelebrationBannerProps) {
             transition={{ type: 'spring', stiffness: 380, damping: 24 }}
             className="relative overflow-hidden bg-[#141414]/92 backdrop-blur-xl border border-[#00C853]/70 rounded-2xl px-7 py-3.5 shadow-2xl shadow-[#00C853]/30 text-center"
           >
-            <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-[#FF2D00] via-[#FFD600] to-[#00C853]" />
+            <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-[#0284C7] via-[#38BDF8] to-[#00C853]" />
             <p className="text-xl font-black text-white tracking-tight drop-shadow">
               Gagné 🎉
             </p>

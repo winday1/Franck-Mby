@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Ticket, Copy, Link2, Check, X, BookmarkPlus, Radio, Image as ImageIcon, Lock } from 'lucide-react';
+import { Ticket, Copy, Link2, Check, X, BookmarkPlus, Radio, Image as ImageIcon } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Coupon, formatSportWithEmoji, getCouponNumber } from '../types';
 import { TeamLogo } from './TeamLogo';
@@ -15,7 +15,6 @@ interface SharedCouponModalProps {
   onClose: () => void;
   onSaveToLocal: (coupon: Coupon) => void;
   alreadySaved: boolean;
-  userIsVip?: boolean;
   authorName?: string;
   liveFeed?: LiveFeedMatch[];
 }
@@ -25,7 +24,6 @@ export function SharedCouponModal({
   onClose,
   onSaveToLocal,
   alreadySaved,
-  userIsVip = false,
   authorName,
   liveFeed,
 }: SharedCouponModalProps) {
@@ -40,11 +38,9 @@ export function SharedCouponModal({
     coupon.totalPoints ?? coupon.matches.reduce((sum, m) => sum + (Number(m.points) || 0), 0);
 
   const couponNum = getCouponNumber(coupon);
-  const isCouponVipLocked =
-    (Boolean(coupon.isVip) || coupon.matches.some((m) => m.isVip)) && !userIsVip;
 
   const handleCopyCode = async () => {
-    if (!coupon.bookingCode || isCouponVipLocked) return;
+    if (!coupon.bookingCode) return;
     await copyToClipboard(coupon.bookingCode);
     setCopiedMode('code');
     showToast({
@@ -57,10 +53,9 @@ export function SharedCouponModal({
   };
 
   const handleCopyText = async () => {
-    const codeLine =
-      coupon.bookingCode && !isCouponVipLocked
-        ? `Code de pari (${coupon.bookmaker || 'Bookmaker'}) : ${coupon.bookingCode}\n`
-        : '';
+    const codeLine = coupon.bookingCode
+      ? `Code de pari (${coupon.bookmaker || 'WeScore'}) : ${coupon.bookingCode}\n`
+      : '';
     const matchesBlock =
       coupon.matches.length > 0
         ? `Matchs :\n` +
@@ -77,7 +72,7 @@ export function SharedCouponModal({
         : '';
 
     const text =
-      `WinDay Coupon : ${coupon.title}\nCoupon Nº${couponNum}\n${codeLine}` +
+      `WeScore Coupon : ${coupon.title}\nCoupon Nº${couponNum}\n${codeLine}` +
       `Total Points : ${totalPoints} pts | Cote Totale : ${coupon.totalOdds}\n${matchesBlock}`;
 
     await copyToClipboard(text);
@@ -112,17 +107,17 @@ export function SharedCouponModal({
           exit={{ scale: 0.92, opacity: 0 }}
           className="bg-[#161616] border border-zinc-800 w-full max-w-md rounded-3xl overflow-hidden shadow-2xl relative"
         >
-          <div className="h-1 bg-gradient-to-r from-[#FF2D00] to-[#FF7A00]" />
+          <div className="h-1 bg-gradient-to-r from-[#0284C7] to-[#38BDF8]" />
 
           <div className="p-4 border-b border-zinc-800 flex items-center justify-between bg-[#1A1A1A]">
             <div className="flex items-center space-x-2">
-              <div className="p-2 rounded-xl bg-gradient-to-r from-[#FF2D00]/20 to-[#FF7A00]/20 text-[#FF7A00]">
+              <div className="p-2 rounded-xl bg-gradient-to-r from-[#0EA5E9]/20 to-[#38BDF8]/20 text-[#38BDF8]">
                 <Ticket size={18} />
               </div>
               <div>
-                <h3 className="text-sm font-bold text-white">Coupon Partagé WinDay</h3>
+                <h3 className="text-sm font-bold text-white">Coupon Partagé WeScore</h3>
                 <p className="text-[10px] text-[#A0A0A0] tabular-nums">
-                  <span className="text-[#FF7A00] font-bold">Coupon Nº{couponNum}</span>
+                  <span className="text-[#38BDF8] font-bold">Coupon Nº{couponNum}</span>
                   {coupon.matches.length > 0
                     ? ` · ${coupon.matches.length} Match${coupon.matches.length > 1 ? 's' : ''}`
                     : coupon.bookmaker
@@ -154,9 +149,9 @@ export function SharedCouponModal({
                 <span className="text-[10px] text-[#A0A0A0] block">Total Points / Cote</span>
                 <div className="flex items-baseline justify-end space-x-1.5">
                   {totalPoints > 0 && (
-                    <span className="text-sm font-black text-[#FF7A00]">{totalPoints} pts</span>
+                    <span className="text-sm font-black text-[#38BDF8]">{totalPoints} pts</span>
                   )}
-                  <span className="text-lg font-black text-transparent bg-clip-text bg-gradient-to-r from-[#FF2D00] to-[#FF7A00]">
+                  <span className="text-lg font-black text-transparent bg-clip-text bg-gradient-to-r from-[#38BDF8] to-[#7DD3FC]">
                     {coupon.totalOdds}
                   </span>
                 </div>
@@ -164,34 +159,27 @@ export function SharedCouponModal({
             </div>
 
             {coupon.bookingCode && (
-              <div className="bg-zinc-900/95 border border-[#FF7A00]/45 rounded-2xl p-3 flex items-center justify-between gap-3">
+              <div className="bg-zinc-900/95 border border-[#38BDF8]/45 rounded-2xl p-3 flex items-center justify-between gap-3">
                 <div className="min-w-0">
-                  <span className="text-[10px] font-bold text-[#FF7A00] uppercase tracking-wider block">
-                    Code de Pari · {coupon.bookmaker || 'Bookmaker'}
+                  <span className="text-[10px] font-bold text-[#38BDF8] uppercase tracking-wider block">
+                    Code de Pari · {coupon.bookmaker || 'WeScore'}
                   </span>
                   <span className="text-base font-mono font-black tracking-widest text-white">
-                    {isCouponVipLocked ? '••••••' : coupon.bookingCode}
+                    {coupon.bookingCode}
                   </span>
                 </div>
-                {isCouponVipLocked ? (
-                  <span className="px-3 py-2 rounded-xl bg-amber-500/20 border border-amber-500/40 text-amber-300 text-xs font-bold inline-flex items-center space-x-1">
-                    <Lock size={13} />
-                    <span>VIP</span>
-                  </span>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={handleCopyCode}
-                    className={`px-3 py-2 rounded-xl text-xs font-bold flex items-center space-x-1.5 transition-colors flex-shrink-0 ${
-                      copiedMode === 'code'
-                        ? 'bg-[#00C853] text-white'
-                        : 'bg-gradient-to-r from-[#FF2D00] to-[#FF7A00] text-white shadow'
-                    }`}
-                  >
-                    {copiedMode === 'code' ? <Check size={14} /> : <Copy size={14} />}
-                    <span>{copiedMode === 'code' ? 'Copié !' : 'Copier code'}</span>
-                  </button>
-                )}
+                <button
+                  type="button"
+                  onClick={handleCopyCode}
+                  className={`px-3 py-2 rounded-xl text-xs font-bold flex items-center space-x-1.5 transition-colors flex-shrink-0 ${
+                    copiedMode === 'code'
+                      ? 'bg-[#00C853] text-white'
+                      : 'bg-gradient-to-r from-[#0284C7] to-[#0EA5E9] text-white shadow'
+                  }`}
+                >
+                  {copiedMode === 'code' ? <Check size={14} /> : <Copy size={14} />}
+                  <span>{copiedMode === 'code' ? 'Copié !' : 'Copier code'}</span>
+                </button>
               </div>
             )}
 
@@ -219,7 +207,7 @@ export function SharedCouponModal({
                               </span>
                             )}
                             {timing.isLiveNow && !timing.isHalfTime && m.status === 'pending' && (
-                              <span className="text-[9px] bg-[#FF2D00]/20 text-[#FF2D00] font-bold px-1.5 py-0.2 rounded inline-flex items-center space-x-1">
+                              <span className="text-[9px] bg-[#0EA5E9]/20 text-[#38BDF8] font-bold px-1.5 py-0.2 rounded inline-flex items-center space-x-1">
                                 <Radio size={8} className="animate-pulse" />
                                 <span>EN DIRECT</span>
                               </span>
@@ -238,13 +226,13 @@ export function SharedCouponModal({
                         </div>
                       </div>
                       <div className="flex items-center space-x-2 flex-shrink-0 tabular-nums">
-                        <span className="bg-gradient-to-r from-[#FF2D00] to-[#FF7A00] text-white px-2 py-0.5 rounded-lg text-xs font-black">
+                        <span className="bg-gradient-to-r from-[#0284C7] to-[#0EA5E9] text-white px-2 py-0.5 rounded-lg text-xs font-black">
                           {m.prediction || m.score}
                         </span>
                         <div className="text-right leading-tight">
                           <span className="text-[11px] text-[#A0A0A0] font-semibold block">({m.odds})</span>
                           {m.points !== undefined && m.points > 0 && (
-                            <span className="text-[10px] text-[#FF7A00] font-bold block">+{m.points} pts</span>
+                            <span className="text-[10px] text-[#38BDF8] font-bold block">+{m.points} pts</span>
                           )}
                         </div>
                       </div>
@@ -288,7 +276,7 @@ export function SharedCouponModal({
               type="button"
               whileTap={{ scale: 0.96 }}
               onClick={() => setIsImageModalOpen(true)}
-              className="w-full py-2.5 px-3 bg-zinc-900 border border-[#FF7A00]/60 hover:border-[#FF7A00] text-[#FF7A00] text-xs font-bold rounded-xl flex items-center justify-center space-x-2 transition-colors"
+              className="w-full py-2.5 px-3 bg-zinc-900 border border-[#38BDF8]/60 hover:border-[#38BDF8] text-[#38BDF8] text-xs font-bold rounded-xl flex items-center justify-center space-x-2 transition-colors"
             >
               <ImageIcon size={15} />
               <span>Générer l'image de synthèse (PNG)</span>
@@ -298,7 +286,7 @@ export function SharedCouponModal({
               <button
                 type="button"
                 onClick={() => onSaveToLocal(coupon)}
-                className="w-full py-3 bg-gradient-to-r from-[#FF2D00] to-[#FF7A00] text-white text-xs font-bold rounded-xl shadow-lg flex items-center justify-center space-x-2"
+                className="w-full py-3 bg-gradient-to-r from-[#0284C7] to-[#38BDF8] text-white text-xs font-bold rounded-xl shadow-lg flex items-center justify-center space-x-2"
               >
                 <BookmarkPlus size={15} />
                 <span>Sauvegarder dans mes coupons</span>
@@ -309,7 +297,6 @@ export function SharedCouponModal({
 
         <CouponImageShareModal
           coupon={isImageModalOpen ? coupon : null}
-          userIsVip={userIsVip}
           authorName={authorName}
           onClose={() => setIsImageModalOpen(false)}
         />

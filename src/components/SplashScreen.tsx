@@ -30,11 +30,11 @@ const SPORT_DOTS: SportDotConfig[] = [
   { id: 'slot-4', kind: 'volleyball', label: 'Volleyball', revealDelay: 1.46 },
   { id: 'slot-5', kind: 'rugby', label: 'Rugby', revealDelay: 1.76 },
   { id: 'slot-6', kind: 'bowling', label: 'Bowling', revealDelay: 2.06 },
-  { id: 'slot-7', kind: 'championship', label: 'WinDay', revealDelay: 2.36 },
+  { id: 'slot-7', kind: 'championship', label: 'WeScore', revealDelay: 2.36 },
 ];
 
 function SportBallIcon({ kind }: { kind: SportBallKind }) {
-  const maskId = `winday-ball-mask-${kind}`;
+  const maskId = `wescore-ball-mask-${kind}`;
   const isFinale = kind === 'championship';
 
   return (
@@ -42,15 +42,15 @@ function SportBallIcon({ kind }: { kind: SportBallKind }) {
       viewBox="0 0 24 24"
       className={`w-full h-full overflow-visible ${
         isFinale
-          ? 'drop-shadow-[0_0_10px_rgba(255,122,0,0.85)]'
-          : 'drop-shadow-[0_0_6px_rgba(255,69,0,0.45)]'
+          ? 'drop-shadow-[0_0_10px_rgba(56,189,248,0.85)]'
+          : 'drop-shadow-[0_0_6px_rgba(14,165,233,0.45)]'
       }`}
       aria-hidden="true"
     >
       <defs>
         <linearGradient id={`${maskId}-grad`} x1="0%" y1="0%" x2="100%" y2="100%">
-          <stop offset="0%" stopColor="#FF2D00" />
-          <stop offset="100%" stopColor="#FF8800" />
+          <stop offset="0%" stopColor="#0284C7" />
+          <stop offset="100%" stopColor="#7DD3FC" />
         </linearGradient>
 
         <mask id={maskId}>
@@ -170,13 +170,13 @@ export function SplashScreen({ onComplete }: SplashScreenProps) {
       transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
       className="fixed inset-0 z-50 bg-[#0A0A0A] flex flex-col items-center justify-center overflow-hidden select-none px-6"
     >
-      {/* WinDay top fiery accent bar */}
+      {/* WeScore top sky-blue accent bar */}
       <div
-        className="fixed top-0 left-0 right-0 w-full bg-gradient-to-r from-[#FF2D00] to-[#FF7A00] z-20"
+        className="fixed top-0 left-0 right-0 w-full bg-gradient-to-r from-[#0284C7] via-[#0EA5E9] to-[#38BDF8] z-20"
         style={{ height: 'max(env(safe-area-inset-top, 0px), 3px)' }}
       />
 
-      {/* Subtle WinDay warm radial glow */}
+      {/* Subtle WeScore light-blue radial glow */}
       <motion.div
         initial={{ opacity: 0.12, scale: 0.9 }}
         animate={
@@ -185,24 +185,24 @@ export function SplashScreen({ onComplete }: SplashScreenProps) {
             : { opacity: [0.15, 0.34, 0.24], scale: [0.92, 1.08, 1] }
         }
         transition={{ duration: 2.6, ease: 'easeOut' }}
-        className="absolute w-80 h-80 sm:w-96 sm:h-96 rounded-full bg-gradient-to-tr from-[#FF2D00]/25 via-[#FF6A00]/15 to-transparent blur-3xl pointer-events-none"
+        className="absolute w-80 h-80 sm:w-96 sm:h-96 rounded-full bg-gradient-to-tr from-[#0EA5E9]/25 via-[#38BDF8]/15 to-transparent blur-3xl pointer-events-none"
       />
 
-      {/* Centered WinDay Lockup + 8-Ball Sequence */}
+      {/* Centered WeScore Lockup + 8-Ball Sequence */}
       <div className="relative z-10 flex flex-col items-center justify-center w-full max-w-[340px]">
-        {/* Compact WinDay Lightning-W Emblem */}
+        {/* Compact WeScore Lightning Emblem */}
         <motion.div
           initial={shouldReduceMotion ? { opacity: 1, y: 0, scale: 1 } : { opacity: 0, y: 10, scale: 0.88 }}
           animate={{ opacity: 1, y: 0, scale: 1 }}
           transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
-          className="w-14 h-12 sm:w-16 sm:h-14 mb-2.5 drop-shadow-[0_0_18px_rgba(255,75,0,0.45)]"
+          className="w-14 h-12 sm:w-16 sm:h-14 mb-2.5 drop-shadow-[0_0_18px_rgba(56,189,248,0.45)]"
         >
           <svg viewBox="0 0 240 220" className="w-full h-full overflow-visible" aria-hidden="true">
             <defs>
               <linearGradient id="splashEmblemGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-                <stop offset="0%" stopColor="#FF2D00" />
-                <stop offset="55%" stopColor="#FF5E00" />
-                <stop offset="100%" stopColor="#FF8800" />
+                <stop offset="0%" stopColor="#0284C7" />
+                <stop offset="55%" stopColor="#0EA5E9" />
+                <stop offset="100%" stopColor="#7DD3FC" />
               </linearGradient>
               <mask id="splashEmblemBallCutout">
                 <rect x="96" y="36" width="48" height="48" fill="white" />
@@ -232,58 +232,45 @@ export function SplashScreen({ onComplete }: SplashScreenProps) {
           </svg>
         </motion.div>
 
-        {/* Bold Athletic Slanted WINDAY Wordmark */}
+        {/* Bold Athletic Slanted WESCORE Wordmark */}
         <motion.div
           initial={shouldReduceMotion ? { opacity: 1, y: 0, scale: 1 } : { opacity: 0, y: 8, scale: 0.94 }}
           animate={{ opacity: 1, y: 0, scale: 1 }}
           transition={{ duration: 0.45, delay: 0.06, ease: [0.16, 1, 0.3, 1] }}
-          className="w-[248px] sm:w-[290px] mb-6"
+          className="w-[260px] sm:w-[300px] mb-6"
         >
           <svg
             viewBox="0 0 320 60"
             className="w-full h-auto overflow-visible"
             role="img"
-            aria-label="WinDay"
+            aria-label="WeScore"
           >
             <defs>
-              <linearGradient id="windayOrangeWord" x1="0%" y1="0%" x2="100%" y2="100%">
-                <stop offset="0%" stopColor="#FF2D00" />
-                <stop offset="55%" stopColor="#FF5500" />
-                <stop offset="100%" stopColor="#FF8400" />
+              <linearGradient id="wescoreOrangeWord" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stopColor="#0284C7" />
+                <stop offset="55%" stopColor="#38BDF8" />
+                <stop offset="100%" stopColor="#7DD3FC" />
               </linearGradient>
-              <mask id="windaySpeedCutMask">
+              <mask id="wescoreSpeedCutMask">
                 <rect x="0" y="0" width="320" height="60" fill="white" />
                 {/* Subtle athletic speed-slice matching sporty broadcast typography */}
-                <path d="M 10 34.5 L 315 34.5 L 315 36.7 L 10 36.7 Z" fill="black" />
+                <path d="M 8 34.5 L 315 34.5 L 315 36.7 L 8 36.7 Z" fill="black" />
               </mask>
             </defs>
 
-            <g transform="translate(18, 0) skewX(-12)" mask="url(#windaySpeedCutMask)">
-              {/* WIN (Crisp White) */}
-              <g fill="#FFFFFF">
-                {/* W */}
-                <path d="M0 8 H10 L18 37 L24 18 H32 L38 37 L46 8 H56 L43 52 H34 L28 31 L22 52 H13 Z" />
-                {/* I */}
-                <rect x="68" y="8" width="10" height="44" />
-                {/* N */}
-                <path d="M92 8 H102 L120 37 V8 H130 V52 H120 L102 23 V52 H92 Z" />
-              </g>
-
-              {/* DAY (WinDay Fiery Gradient) */}
-              <g fill="url(#windayOrangeWord)">
-                {/* D */}
-                <path
-                  fillRule="evenodd"
-                  d="M146 8 H165 C178 8 185 16 185 30 C185 44 178 52 165 52 H146 Z M156 17 V43 H164 C171 43 175 39 175 30 C175 21 171 17 164 17 Z"
-                />
-                {/* A */}
-                <path
-                  fillRule="evenodd"
-                  d="M209 8 H221 L237 52 H226 L222 41 H208 L204 52 H193 Z M215 17 L209 33 H221 Z"
-                />
-                {/* Y */}
-                <path d="M244 8 H255 L264 25 L273 8 H284 L269 34 V52 H259 V34 Z" />
-              </g>
+            <g transform="translate(8, 0) skewX(-11)" mask="url(#wescoreSpeedCutMask)">
+              <text
+                x="156"
+                y="45"
+                textAnchor="middle"
+                fontFamily="system-ui, -apple-system, 'Arial Black', sans-serif"
+                fontWeight="900"
+                fontSize="50"
+                letterSpacing="-1.5"
+              >
+                <tspan fill="#FFFFFF">We</tspan>
+                <tspan fill="url(#wescoreOrangeWord)">Score</tspan>
+              </text>
             </g>
           </svg>
         </motion.div>
@@ -292,7 +279,7 @@ export function SplashScreen({ onComplete }: SplashScreenProps) {
         <div
           className="flex items-center justify-center gap-2.5 sm:gap-3"
           role="progressbar"
-          aria-label="Chargement de WinDay"
+          aria-label="Chargement de WeScore"
         >
           {SPORT_DOTS.map((dot) => (
             <div
@@ -301,9 +288,9 @@ export function SplashScreen({ onComplete }: SplashScreenProps) {
               title={dot.label}
             >
               {/* Muted unlit base circle (always visible before & under pop-in) */}
-              <div className="absolute inset-0 rounded-full bg-[#FF5500]/22 border border-[#FF7A00]/20" />
+              <div className="absolute inset-0 rounded-full bg-[#0EA5E9]/22 border border-[#38BDF8]/25" />
 
-              {/* Soft fiery pulse ring on reveal */}
+              {/* Soft sky-blue pulse ring on reveal */}
               {!shouldReduceMotion && (
                 <motion.div
                   initial={{ opacity: 0, scale: 0.7 }}
@@ -313,7 +300,7 @@ export function SplashScreen({ onComplete }: SplashScreenProps) {
                     delay: dot.revealDelay,
                     ease: 'easeOut',
                   }}
-                  className="absolute inset-0 rounded-full bg-[#FF5500]/45 pointer-events-none"
+                  className="absolute inset-0 rounded-full bg-[#38BDF8]/45 pointer-events-none"
                 />
               )}
 

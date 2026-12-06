@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Bell, LogIn, UserPlus, Crown } from 'lucide-react';
+import { Bell, LogIn, UserPlus } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { UserProfile } from '../types';
 
@@ -116,7 +116,7 @@ export function Header({
       }`}
     >
       <div
-        className="w-full bg-gradient-to-r from-[#FF2D00] to-[#FF7A00]"
+        className="w-full bg-gradient-to-r from-[#0284C7] via-[#0EA5E9] to-[#38BDF8]"
         style={{ height: 'max(env(safe-area-inset-top, 0px), 3px)' }}
       />
       <div className="w-full px-4 py-3 flex justify-between items-center">
@@ -124,42 +124,14 @@ export function Header({
         <div
           onClick={handleLogoClick}
           className="flex items-center space-x-2 cursor-pointer select-none"
-          title={hasLiveMatch ? `WinDay · ${liveMatchCount || 1} match en direct` : 'WinDay'}
+          title={hasLiveMatch ? `WeScore · ${liveMatchCount || 1} match en direct` : 'WeScore'}
         >
-          <div className="relative flex-shrink-0">
-            <div
-              className={`w-8 h-8 rounded-lg overflow-hidden shadow-md flex-shrink-0 transition-all ${
-                hasLiveMatch
-                  ? 'border border-[#FF2D00] ring-2 ring-[#FF2D00]/45 shadow-[#FF2D00]/40'
-                  : 'border border-[#FF2D00]/50 shadow-[#FF2D00]/20'
-              }`}
-            >
-              <img
-                src="/assets/aistudio/IMG-20261130-WA1460_cdd03570.jpg"
-                alt="WinDay Logo"
-                className="w-full h-full object-cover"
-              />
-            </div>
-            {hasLiveMatch && (
-              <span
-                aria-label="Match en direct"
-                className="absolute -bottom-1.5 left-1/2 -translate-x-1/2 bg-[#FF2D00] text-white text-[7px] font-black uppercase tracking-wider px-1.5 py-[1px] rounded border border-[#0A0A0A] shadow-md shadow-[#FF2D00]/60 inline-flex items-center space-x-0.5 whitespace-nowrap z-10"
-              >
-                <span className="w-1 h-1 rounded-full bg-white animate-ping" />
-                <span>DIRECT</span>
-              </span>
-            )}
-          </div>
-          <div>
-            <div className="overflow-hidden py-0.5">
-              <motion.h1
-                animate={{ x: [-15, 15, -15], opacity: [0.3, 1, 0.3] }}
-                transition={{ repeat: Infinity, duration: 4, ease: 'easeInOut' }}
-                className="text-lg font-black tracking-tight text-white font-sans whitespace-nowrap"
-              >
-                WinDay
-              </motion.h1>
-            </div>
+          <div className="flex items-center">
+            <h1 className="text-lg font-black tracking-tight text-white font-sans whitespace-nowrap flex items-center">
+              <span>WeSc</span>
+              <span className="inline-block mx-0.5 text-base" role="img" aria-label="ballon">⚽</span>
+              <span>re</span>
+            </h1>
           </div>
         </div>
 
@@ -196,7 +168,7 @@ export function Header({
                 role="tooltip"
                 className="absolute top-full left-0 mt-2 z-50 whitespace-nowrap bg-zinc-900/95 backdrop-blur-md border border-zinc-700 text-white text-[11px] font-semibold px-2.5 py-1.5 rounded-xl shadow-xl"
               >
-                Pays détecté : <span className="text-[#FF7A00] font-bold">{countryName}</span>
+                Pays détecté : <span className="text-[#38BDF8] font-bold">{countryName}</span>
               </motion.div>
             )}
           </AnimatePresence>
@@ -204,24 +176,18 @@ export function Header({
       </div>
 
       <div className="flex items-center space-x-2">
-        {user.isVip && (
-          <div className="px-2.5 py-1 rounded-full bg-gradient-to-r from-amber-400 to-[#FF7A00] text-black text-[10px] font-black uppercase tracking-wider flex items-center space-x-1 shadow-md shadow-amber-500/30">
-            <Crown size={12} className="fill-black" />
-            <span>VIP</span>
-          </div>
-        )}
         {isDemo && (
           <div className="flex items-center space-x-1.5">
             <button
               onClick={onLogout}
-              className="px-2.5 py-1.5 bg-[#FF7A00] text-white text-[10px] font-bold rounded-lg shadow hover:opacity-90 transition-all flex items-center space-x-1"
+              className="px-2.5 py-1.5 bg-[#0EA5E9] text-white text-[10px] font-bold rounded-lg shadow hover:opacity-90 transition-all flex items-center space-x-1"
             >
               <LogIn size={12} />
               <span>Se connecter</span>
             </button>
             <button
               onClick={onLogout}
-              className="px-2.5 py-1.5 bg-[#FF2D00] text-white text-[10px] font-bold rounded-lg shadow hover:opacity-90 transition-all flex items-center space-x-1"
+              className="px-2.5 py-1.5 bg-[#0284C7] text-white text-[10px] font-bold rounded-lg shadow hover:opacity-90 transition-all flex items-center space-x-1"
             >
               <UserPlus size={12} />
               <span>S'inscrire</span>
@@ -259,17 +225,17 @@ export function Header({
           onClick={onOpenNotifications}
           className="relative p-2 rounded-xl bg-zinc-900 border border-zinc-800 text-white hover:bg-zinc-800 transition-all"
         >
-          <Bell size={18} className={unreadCount > 0 ? 'text-[#FF7A00]' : 'text-[#A0A0A0]'} />
+          <Bell size={18} className={unreadCount > 0 ? 'text-[#38BDF8]' : 'text-[#A0A0A0]'} />
           
           {unreadCount > 0 && (
             <>
-              {/* Blinking orange-red dot */}
+              {/* Blinking light-blue dot */}
               <motion.span
                 animate={{ scale: [1, 1.4, 1], opacity: [1, 0.4, 1] }}
                 transition={{ repeat: Infinity, duration: 1.5 }}
-                className="absolute top-1 right-1 w-2.5 h-2.5 bg-[#FF2D00] rounded-full"
+                className="absolute top-1 right-1 w-2.5 h-2.5 bg-[#38BDF8] rounded-full"
               />
-              <span className="absolute -top-1 -right-1 bg-gradient-to-r from-[#FF2D00] to-[#FF7A00] text-white text-[10px] font-bold px-1.5 py-0.2 rounded-full border border-black shadow-md">
+              <span className="absolute -top-1 -right-1 bg-gradient-to-r from-[#0284C7] to-[#38BDF8] text-white text-[10px] font-bold px-1.5 py-0.2 rounded-full border border-black shadow-md">
                 {unreadCount}
               </span>
             </>

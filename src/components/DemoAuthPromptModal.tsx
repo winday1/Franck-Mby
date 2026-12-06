@@ -23,7 +23,7 @@ export function DemoAuthPromptModal({
             exit={{ scale: 0.92, opacity: 0 }}
             className="bg-[#161616] border border-zinc-800 w-full max-w-sm rounded-3xl overflow-hidden shadow-2xl relative"
           >
-            <div className="h-1 bg-gradient-to-r from-[#FF2D00] to-[#FF7A00]" />
+            <div className="h-1 bg-gradient-to-r from-[#0284C7] to-[#38BDF8]" />
 
             <div className="p-5 text-center space-y-4">
               <button
@@ -35,7 +35,7 @@ export function DemoAuthPromptModal({
                 <X size={16} />
               </button>
 
-              <div className="w-14 h-14 rounded-2xl bg-gradient-to-tr from-[#FF2D00]/20 to-[#FF7A00]/20 border border-[#FF7A00]/40 flex items-center justify-center mx-auto text-[#FF7A00]">
+              <div className="w-14 h-14 rounded-2xl bg-gradient-to-tr from-[#0EA5E9]/20 to-[#38BDF8]/20 border border-[#38BDF8]/40 flex items-center justify-center mx-auto text-[#38BDF8]">
                 <Lock size={26} />
               </div>
 
@@ -55,7 +55,7 @@ export function DemoAuthPromptModal({
                     onClose();
                     onRequestAuth('signup');
                   }}
-                  className="w-full py-3 bg-gradient-to-r from-[#FF2D00] to-[#FF7A00] text-white text-xs font-bold rounded-xl shadow-lg shadow-[#FF2D00]/30 hover:opacity-95 transition-all flex items-center justify-center space-x-2 uppercase tracking-wider"
+                  className="w-full py-3 bg-gradient-to-r from-[#0284C7] to-[#38BDF8] text-white text-xs font-bold rounded-xl shadow-lg shadow-[#0EA5E9]/30 hover:opacity-95 transition-all flex items-center justify-center space-x-2 uppercase tracking-wider"
                 >
                   <UserPlus size={15} />
                   <span>Créer un compte</span>
@@ -67,9 +67,9 @@ export function DemoAuthPromptModal({
                     onClose();
                     onRequestAuth('login');
                   }}
-                  className="w-full py-2.5 bg-zinc-900 border border-zinc-700 hover:border-[#FF7A00] text-white text-xs font-bold rounded-xl transition-all flex items-center justify-center space-x-2"
+                  className="w-full py-2.5 bg-zinc-900 border border-zinc-700 hover:border-[#38BDF8] text-white text-xs font-bold rounded-xl transition-all flex items-center justify-center space-x-2"
                 >
-                  <LogIn size={15} className="text-[#FF7A00]" />
+                  <LogIn size={15} className="text-[#38BDF8]" />
                   <span>Se connecter</span>
                 </button>
               </div>

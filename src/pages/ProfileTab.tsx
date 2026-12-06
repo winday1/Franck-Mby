@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { User, Crown, Phone, LogOut, Edit3, BarChart3, BadgeCheck, Clock, Globe, ChevronRight } from 'lucide-react';
+import { User, Phone, LogOut, Edit3, BarChart3, Globe, ChevronRight } from 'lucide-react';
 import {
   ResponsiveContainer,
   BarChart,
@@ -132,66 +132,30 @@ export function ProfileTab({ user, matches, onUpdateUser, onLogout, onOpenRobotG
   return (
     <div className="pb-24 pt-3 px-4 sm:px-6 w-full space-y-4">
       <h2 className="text-lg font-bold text-white flex items-center space-x-2">
-        <User className="text-[#FF2D00]" size={22} />
-        <span>Mon Profil WinDay</span>
+        <User className="text-[#38BDF8]" size={22} />
+        <span>Mon Profil WeScore</span>
       </h2>
 
       {/* User Card */}
       <div className="bg-[#1A1A1A] border border-zinc-800 rounded-3xl p-5 text-center space-y-3 relative overflow-hidden shadow-xl">
-        <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-[#FF2D00] to-[#FF7A00]" />
+        <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-[#0284C7] to-[#38BDF8]" />
 
         <div className="relative w-20 h-20 mx-auto">
-          <div className="w-20 h-20 rounded-full bg-gradient-to-tr from-[#FF2D00] to-[#FF7A00] p-1 shadow-lg shadow-[#FF2D00]/30">
+          <div className="w-20 h-20 rounded-full bg-gradient-to-tr from-[#0284C7] to-[#38BDF8] p-1 shadow-lg shadow-[#0EA5E9]/30">
             <div className="w-full h-full rounded-full bg-zinc-900 flex items-center justify-center text-white text-2xl font-black uppercase">
-              {name ? name.substring(0, 2) : 'WD'}
+              {name ? name.substring(0, 2) : 'WS'}
             </div>
           </div>
-          {user.isVip && (
-            <div
-              title="Compte VIP Vérifié"
-              className="absolute -bottom-1 -right-1 w-7 h-7 rounded-full bg-gradient-to-tr from-amber-400 to-[#FF7A00] border-2 border-[#1A1A1A] flex items-center justify-center shadow-lg"
-            >
-              <Crown size={14} className="text-black fill-black" />
-            </div>
-          )}
         </div>
 
         <div>
           <div className="flex items-center justify-center space-x-1.5">
             <h3 className="text-base font-bold text-white">{user.name}</h3>
-            {user.isVip && <BadgeCheck size={16} className="text-amber-400" />}
           </div>
           <p className="text-xs text-[#A0A0A0] flex items-center justify-center space-x-1 mt-0.5">
             <Phone size={12} />
             <span>{user.whatsapp || 'Aucun numéro WhatsApp'}</span>
           </p>
-        </div>
-
-        <div
-          className={`inline-flex items-center space-x-1.5 px-3.5 py-1.5 rounded-full text-xs font-bold ${
-            user.isVip
-              ? 'bg-gradient-to-r from-amber-400/20 to-[#FF7A00]/20 border border-amber-400/50 text-amber-300'
-              : user.vipStatus === 'pending'
-              ? 'bg-amber-500/15 border border-amber-500/40 text-amber-300'
-              : 'bg-zinc-900 border border-zinc-800 text-[#A0A0A0]'
-          }`}
-        >
-          {user.isVip ? (
-            <>
-              <Crown size={14} className="text-amber-400 fill-amber-400" />
-              <span>Badge VIP Vérifié ({user.plan || 'Actif'})</span>
-            </>
-          ) : user.vipStatus === 'pending' ? (
-            <>
-              <Clock size={14} className="text-amber-400 animate-pulse" />
-              <span>Paiement VIP en vérification</span>
-            </>
-          ) : (
-            <>
-              <span className="w-2 h-2 rounded-full bg-zinc-500" />
-              <span>Membre Gratuit</span>
-            </>
-          )}
         </div>
       </div>
 
@@ -199,7 +163,7 @@ export function ProfileTab({ user, matches, onUpdateUser, onLogout, onOpenRobotG
       <div className="bg-[#1A1A1A] border border-zinc-800 rounded-2xl p-4 space-y-3">
         <div className="flex items-center justify-between gap-2">
           <h4 className="text-xs font-bold text-[#A0A0A0] uppercase tracking-wider flex items-center space-x-1.5">
-            <BarChart3 size={14} className="text-[#FF7A00]" />
+            <BarChart3 size={14} className="text-[#38BDF8]" />
             <span>Performances 7 jours</span>
           </h4>
           <div className="flex items-center space-x-2 text-xs tabular-nums">
@@ -258,7 +222,7 @@ export function ProfileTab({ user, matches, onUpdateUser, onLogout, onOpenRobotG
                         ? '#27272a'
                         : entry.winRate >= 50
                         ? '#00C853'
-                        : '#FF7A00'
+                        : '#38BDF8'
                     }
                   />
                 ))}
@@ -280,7 +244,7 @@ export function ProfileTab({ user, matches, onUpdateUser, onLogout, onOpenRobotG
           <h4 className="text-xs font-bold text-[#A0A0A0] uppercase tracking-wider">Informations Personnelles</h4>
           <button
             onClick={handleToggleEdit}
-            className="text-xs text-[#FF7A00] font-bold flex items-center space-x-1 hover:underline"
+            className="text-xs text-[#38BDF8] font-bold flex items-center space-x-1 hover:underline"
           >
             <Edit3 size={14} />
             <span>{isEditing ? 'Annuler' : 'Modifier'}</span>
@@ -298,7 +262,7 @@ export function ProfileTab({ user, matches, onUpdateUser, onLogout, onOpenRobotG
                   setName(e.target.value);
                   if (editError) setEditError(null);
                 }}
-                className="w-full bg-zinc-900 border border-zinc-700 text-white rounded-xl p-2.5 text-xs focus:border-[#FF2D00] outline-none"
+                className="w-full bg-zinc-900 border border-zinc-700 text-white rounded-xl p-2.5 text-xs focus:border-[#38BDF8] outline-none"
                 required
               />
             </div>
@@ -307,10 +271,10 @@ export function ProfileTab({ user, matches, onUpdateUser, onLogout, onOpenRobotG
               <button
                 type="button"
                 onClick={() => setIsCountryPickerOpen(true)}
-                className="w-full bg-zinc-900 border border-zinc-700 hover:border-[#FF7A00] text-white rounded-xl p-2.5 text-xs flex items-center justify-between transition-colors text-left"
+                className="w-full bg-zinc-900 border border-zinc-700 hover:border-[#38BDF8] text-white rounded-xl p-2.5 text-xs flex items-center justify-between transition-colors text-left"
               >
                 <span className="flex items-center space-x-2 min-w-0">
-                  <Globe size={14} className="text-[#FF7A00] flex-shrink-0" />
+                  <Globe size={14} className="text-[#38BDF8] flex-shrink-0" />
                   {country ? (
                     <span className="truncate font-medium">
                       {countryCode ? `${countryCode} · ` : ''}
@@ -329,7 +293,7 @@ export function ProfileTab({ user, matches, onUpdateUser, onLogout, onOpenRobotG
                 type="tel"
                 value={whatsapp}
                 onChange={(e) => setWhatsApp(e.target.value)}
-                className="w-full bg-zinc-900 border border-zinc-700 text-white rounded-xl p-2.5 text-xs focus:border-[#FF2D00] outline-none"
+                className="w-full bg-zinc-900 border border-zinc-700 text-white rounded-xl p-2.5 text-xs focus:border-[#38BDF8] outline-none"
                 required
               />
             </div>
@@ -339,18 +303,18 @@ export function ProfileTab({ user, matches, onUpdateUser, onLogout, onOpenRobotG
                 type="text"
                 value={promoCode}
                 onChange={(e) => setPromoCode(e.target.value)}
-                placeholder="Ex: WINDAY2026"
-                className="w-full bg-zinc-900 border border-zinc-700 text-white rounded-xl p-2.5 text-xs uppercase focus:border-[#FF2D00] outline-none"
+                placeholder="Ex: WESCORE2026"
+                className="w-full bg-zinc-900 border border-zinc-700 text-white rounded-xl p-2.5 text-xs uppercase focus:border-[#38BDF8] outline-none"
               />
             </div>
             {editError && (
-              <p className="text-xs text-[#FF2D00] bg-[#FF2D00]/10 border border-[#FF2D00]/30 rounded-xl px-3 py-2 font-medium">
+              <p className="text-xs text-red-400 bg-red-500/10 border border-red-500/30 rounded-xl px-3 py-2 font-medium">
                 {editError}
               </p>
             )}
             <button
               type="submit"
-              className="w-full py-2.5 bg-gradient-to-r from-[#FF2D00] to-[#FF7A00] text-white text-xs font-bold rounded-xl shadow"
+              className="w-full py-2.5 bg-gradient-to-r from-[#0284C7] to-[#38BDF8] text-white text-xs font-bold rounded-xl shadow"
             >
               Enregistrer les modifications
             </button>
@@ -375,7 +339,7 @@ export function ProfileTab({ user, matches, onUpdateUser, onLogout, onOpenRobotG
             </div>
             <div className="flex justify-between py-1">
               <span className="text-[#A0A0A0]">Code Promo</span>
-              <span className="text-[#FF7A00] font-bold uppercase">{user.promoCode || 'Aucun'}</span>
+              <span className="text-[#38BDF8] font-bold uppercase">{user.promoCode || 'Aucun'}</span>
             </div>
           </div>
         )}
@@ -385,9 +349,9 @@ export function ProfileTab({ user, matches, onUpdateUser, onLogout, onOpenRobotG
         <button
           type="button"
           onClick={onOpenRobotGuide}
-          className="w-full py-3 bg-[#1A1A1A] border border-zinc-800 hover:border-[#FF7A00]/60 text-zinc-200 hover:text-white text-xs font-bold rounded-xl flex items-center justify-center space-x-2 transition-all"
+          className="w-full py-3 bg-[#1A1A1A] border border-zinc-800 hover:border-[#38BDF8]/60 text-zinc-200 hover:text-white text-xs font-bold rounded-xl flex items-center justify-center space-x-2 transition-all"
         >
-          <span>Revoir le guide WinDay Bot</span>
+          <span>Revoir le guide WeScore Bot</span>
         </button>
       )}
 

@@ -12,8 +12,6 @@ import {
   Award,
   Pencil,
   Check,
-  Crown,
-  ZoomIn,
   Users,
   Phone,
   Globe,
@@ -30,7 +28,6 @@ import {
   Coupon,
   ALL_SPORTS,
   SportType,
-  VipPaymentRequest,
   RegisteredUserRecord,
   formatSportWithEmoji,
   getMatchBetNumber,
@@ -51,19 +48,14 @@ export interface CouponPublishMetadata {
   bookingCode?: string;
   bookmaker?: string;
   description?: string;
-  isVip?: boolean;
   totalOddsOverride?: string;
   totalPointsOverride?: number;
   date?: string;
 }
 
-const BOOKMAKERS = [
-  '1xBet',
-  'Betwinner',
-  'Melbet',
-  'PremierBet',
-  'Megapari',
-  '22Bet',
+const CODE_CATEGORIES = [
+  'Code WeScore',
+  'Combiné Sûr',
   'Autre',
 ] as const;
 
@@ -72,7 +64,6 @@ interface AdminModalProps {
   onClose: () => void;
   matches: Match[];
   coupons: Coupon[];
-  vipRequests: VipPaymentRequest[];
   registeredUsers: RegisteredUserRecord[];
   liveFeed?: LiveFeedMatch[];
   supabaseStatus?: SupabaseSyncStatus;
@@ -90,9 +81,6 @@ interface AdminModalProps {
   onUpdateMatchScore: (matchId: string, newScore: string) => void;
   onDeleteMatch: (matchId: string) => void;
   onDeleteCoupon: (couponId: string) => void;
-  onApproveVipRequest: (reqId: string) => void;
-  onRejectVipRequest: (reqId: string) => void;
-  onDeleteVipRequest: (reqId: string) => void;
   onDeleteRegisteredUser: (userId: string) => void;
 }
 
@@ -101,7 +89,6 @@ export function AdminModal({
   onClose,
   matches,
   coupons,
-  vipRequests,
   registeredUsers,
   liveFeed,
   supabaseStatus = 'connected',
@@ -115,14 +102,10 @@ export function AdminModal({
   onUpdateMatchScore,
   onDeleteMatch,
   onDeleteCoupon,
-  onApproveVipRequest,
-  onRejectVipRequest,
-  onDeleteVipRequest,
   onDeleteRegisteredUser,
 }: AdminModalProps) {
-  const [activeTab, setActiveTab] = useState<'add' | 'codes' | 'manage' | 'vip' | 'users'>('add');
+  const [activeTab, setActiveTab] = useState<'add' | 'codes' | 'manage' | 'users'>('add');
   const [publishType, setPublishType] = useState<'simple' | 'coupon'>('simple');
-  const [zoomedPhoto, setZoomedPhoto] = useState<string | null>(null);
   const [userSearch, setUserSearch] = useState('');
   const [sqlCopied, setSqlCopied] = useState(false);
   const [isSyncingNow, setIsSyncingNow] = useState(false);
@@ -151,25 +134,23 @@ export function AdminModal({
   const [odds, setOdds] = useState('1.85');
   const [points, setPoints] = useState('20');
   const [confidence, setConfidence] = useState('90');
-  const [isVip, setIsVip] = useState(false);
 
   // Coupon (Combiné) fields
   const [couponTitle, setCouponTitle] = useState('Super Combiné du Jour');
   const [couponBookingCode, setCouponBookingCode] = useState('');
-  const [couponBookmaker, setCouponBookmaker] = useState<string>('1xBet');
+  const [couponBookmaker, setCouponBookmaker] = useState<string>('Code WeScore');
   const [couponDraftMatches, setCouponDraftMatches] = useState<DraftCouponMatch[]>([]);
   const [formError, setFormError] = useState<string | null>(null);
 
   // Standalone Coupon & Bet Code fields ('codes' tab)
   const [codeTitle, setCodeTitle] = useState('Coupon Code du Jour');
   const [codeValue, setCodeValue] = useState('');
-  const [codeBookmaker, setCodeBookmaker] = useState<string>('1xBet');
+  const [codeBookmaker, setCodeBookmaker] = useState<string>('Code WeScore');
   const [codeCustomBookmaker, setCodeCustomBookmaker] = useState('');
   const [codeOdds, setCodeOdds] = useState('');
   const [codePoints, setCodePoints] = useState('30');
   const [codeDate, setCodeDate] = useState(getLocalTodayDate);
   const [codeDescription, setCodeDescription] = useState('');
-  const [codeIsVip, setCodeIsVip] = useState(false);
   const [codeFormError, setCodeFormError] = useState<string | null>(null);
   const [copiedCodeId, setCopiedCodeId] = useState<string | null>(null);
 
@@ -196,7 +177,7 @@ export function AdminModal({
       odds: odds.trim() || '1.00',
       points: Math.max(0, Number(points) || 0),
       confidence: Math.min(100, Math.max(1, Number(confidence) || 85)),
-      isVip,
+      isVip: false,
       isLive: matchPhase === 'live',
       isPreMatch: matchPhase === 'prematch',
       isExactScore: isExactOnly,
@@ -258,7 +239,7 @@ export function AdminModal({
         odds: existingMatch.odds,
         points: existingMatch.points ?? 20,
         confidence: existingMatch.confidence,
-        isVip: existingMatch.isVip,
+        isVip: false,
         isLive: existingMatch.isLive,
         isPreMatch: existingMatch.isPreMatch,
         isExactScore: existingMatch.isExactScore,
@@ -345,7 +326,7 @@ export function AdminModal({
       try {
         const cleanCode = couponBookingCode.trim().toUpperCase();
         const res = await onAddCoupon(
-          couponTitle.trim() || 'Coupon Combiné WinDay',
+          couponTitle.trim() || 'Coupon Combiné WeScore',
           finalMatches,
           cleanCode
             ? {
@@ -386,7 +367,7 @@ export function AdminModal({
 
     const resolvedBookmaker =
       codeBookmaker === 'Autre'
-        ? codeCustomBookmaker.trim() || 'Bookmaker'
+        ? codeCustomBookmaker.trim() || 'Code WeScore'
         : codeBookmaker;
 
     setIsSubmitting(true);
@@ -398,7 +379,6 @@ export function AdminModal({
           bookingCode: cleanCode,
           bookmaker: resolvedBookmaker,
           description: codeDescription.trim() || undefined,
-          isVip: codeIsVip,
           totalOddsOverride: codeOdds.trim() || undefined,
           totalPointsOverride: Math.max(0, Number(codePoints) || 0),
           date: codeDate || getLocalTodayDate(),
@@ -415,7 +395,6 @@ export function AdminModal({
       setCodeValue('');
       setCodeOdds('');
       setCodeDescription('');
-      setCodeIsVip(false);
       showToast({
         title: 'Code de pari publié !',
         message: `${resolvedBookmaker} · ${cleanCode}`,
@@ -438,11 +417,11 @@ export function AdminModal({
         {/* Header */}
         <div className="p-4 border-b border-zinc-800 flex justify-between items-center bg-[#1A1A1A]">
           <div className="flex items-center space-x-2">
-            <div className="p-2 rounded-xl bg-gradient-to-r from-[#FF2D00] to-[#FF7A00] text-white">
+            <div className="p-2 rounded-xl bg-gradient-to-r from-[#0284C7] to-[#38BDF8] text-white">
               <ShieldAlert size={20} />
             </div>
             <div>
-              <h2 className="text-base font-bold text-white">Espace Admin WinDay</h2>
+              <h2 className="text-base font-bold text-white">Espace Admin WeScore</h2>
               <p className="text-[10px] text-[#A0A0A0]">
                 Pronostics avant-match, direct & paris combinés
               </p>
@@ -463,7 +442,7 @@ export function AdminModal({
             type="button"
             onClick={() => setActiveTab('add')}
             className={`flex-1 py-2.5 px-2 text-[11px] font-bold border-b-2 transition-colors whitespace-nowrap ${
-              activeTab === 'add' ? 'border-[#FF2D00] text-[#FF7A00]' : 'border-transparent text-[#A0A0A0]'
+              activeTab === 'add' ? 'border-[#0EA5E9] text-[#38BDF8]' : 'border-transparent text-[#A0A0A0]'
             }`}
           >
             Publier
@@ -472,7 +451,7 @@ export function AdminModal({
             type="button"
             onClick={() => setActiveTab('codes')}
             className={`flex-1 py-2.5 px-2 text-[11px] font-bold border-b-2 transition-colors flex items-center justify-center space-x-1 whitespace-nowrap ${
-              activeTab === 'codes' ? 'border-[#FF2D00] text-[#FF7A00]' : 'border-transparent text-[#A0A0A0]'
+              activeTab === 'codes' ? 'border-[#0EA5E9] text-[#38BDF8]' : 'border-transparent text-[#A0A0A0]'
             }`}
           >
             <Ticket size={12} />
@@ -482,30 +461,16 @@ export function AdminModal({
             type="button"
             onClick={() => setActiveTab('manage')}
             className={`flex-1 py-2.5 px-2 text-[11px] font-bold border-b-2 transition-colors whitespace-nowrap ${
-              activeTab === 'manage' ? 'border-[#FF2D00] text-[#FF7A00]' : 'border-transparent text-[#A0A0A0]'
+              activeTab === 'manage' ? 'border-[#0EA5E9] text-[#38BDF8]' : 'border-transparent text-[#A0A0A0]'
             }`}
           >
             Gérer ({matches.length})
           </button>
           <button
             type="button"
-            onClick={() => setActiveTab('vip')}
-            className={`flex-1 py-2.5 px-2 text-[11px] font-bold border-b-2 transition-colors flex items-center justify-center space-x-1 whitespace-nowrap ${
-              activeTab === 'vip' ? 'border-[#FF2D00] text-[#FF7A00]' : 'border-transparent text-[#A0A0A0]'
-            }`}
-          >
-            <span>VIP</span>
-            {vipRequests.filter((r) => r.status === 'pending').length > 0 && (
-              <span className="bg-[#FF2D00] text-white text-[9px] font-black px-1.5 py-0.2 rounded-full">
-                {vipRequests.filter((r) => r.status === 'pending').length}
-              </span>
-            )}
-          </button>
-          <button
-            type="button"
             onClick={() => setActiveTab('users')}
             className={`flex-1 py-2.5 px-2 text-[11px] font-bold border-b-2 transition-colors flex items-center justify-center space-x-1 whitespace-nowrap ${
-              activeTab === 'users' ? 'border-[#FF2D00] text-[#FF7A00]' : 'border-transparent text-[#A0A0A0]'
+              activeTab === 'users' ? 'border-[#0EA5E9] text-[#38BDF8]' : 'border-transparent text-[#A0A0A0]'
             }`}
           >
             <Users size={12} />
@@ -589,7 +554,7 @@ export function AdminModal({
                   }}
                   className={`py-2.5 px-3 rounded-xl text-xs font-bold border transition-all flex items-center justify-center space-x-1.5 ${
                     publishType === 'simple'
-                      ? 'bg-gradient-to-r from-[#FF2D00] to-[#FF7A00] border-transparent text-white shadow'
+                      ? 'bg-gradient-to-r from-[#0284C7] to-[#38BDF8] border-transparent text-white shadow'
                       : 'bg-zinc-900 border-zinc-800 text-[#A0A0A0] hover:text-white'
                   }`}
                 >
@@ -604,7 +569,7 @@ export function AdminModal({
                   }}
                   className={`py-2.5 px-3 rounded-xl text-xs font-bold border transition-all flex items-center justify-center space-x-1.5 ${
                     publishType === 'coupon'
-                      ? 'bg-gradient-to-r from-[#FF2D00] to-[#FF7A00] border-transparent text-white shadow'
+                      ? 'bg-gradient-to-r from-[#0284C7] to-[#38BDF8] border-transparent text-white shadow'
                       : 'bg-zinc-900 border-zinc-800 text-[#A0A0A0] hover:text-white'
                   }`}
                 >
@@ -621,7 +586,7 @@ export function AdminModal({
                       type="text"
                       value={couponTitle}
                       onChange={(e) => setCouponTitle(e.target.value)}
-                      className="w-full bg-zinc-900 border border-zinc-700 text-white rounded-xl p-2.5 text-xs focus:border-[#FF2D00] outline-none"
+                      className="w-full bg-zinc-900 border border-zinc-700 text-white rounded-xl p-2.5 text-xs focus:border-[#38BDF8] outline-none"
                       placeholder="Ex: Combiné Champions League"
                       required
                     />
@@ -636,18 +601,18 @@ export function AdminModal({
                         type="text"
                         value={couponBookingCode}
                         onChange={(e) => setCouponBookingCode(e.target.value.toUpperCase())}
-                        className="w-full bg-zinc-900 border border-zinc-700 text-white rounded-xl p-2 text-xs font-mono font-bold uppercase focus:border-[#FF7A00] outline-none"
+                        className="w-full bg-zinc-900 border border-zinc-700 text-white rounded-xl p-2 text-xs font-mono font-bold uppercase focus:border-[#38BDF8] outline-none"
                         placeholder="Ex: XK84P"
                       />
                     </div>
                     <div>
-                      <label className="text-[11px] text-[#A0A0A0] block mb-1">Bookmaker</label>
+                      <label className="text-[11px] text-[#A0A0A0] block mb-1">Catégorie du code</label>
                       <select
                         value={couponBookmaker}
                         onChange={(e) => setCouponBookmaker(e.target.value)}
-                        className="w-full bg-zinc-900 border border-zinc-700 text-white rounded-xl p-2 text-xs focus:border-[#FF7A00] outline-none"
+                        className="w-full bg-zinc-900 border border-zinc-700 text-white rounded-xl p-2 text-xs focus:border-[#38BDF8] outline-none"
                       >
-                        {BOOKMAKERS.filter((b) => b !== 'Autre').map((bk) => (
+                        {CODE_CATEGORIES.filter((b) => b !== 'Autre').map((bk) => (
                           <option key={bk} value={bk}>
                             {bk}
                           </option>
@@ -670,7 +635,7 @@ export function AdminModal({
                             onClick={() => handleImportExistingToCoupon(m)}
                             className="text-[10px] bg-zinc-800 hover:bg-zinc-700 text-white border border-zinc-700 px-2 py-1 rounded-lg flex items-center space-x-1 transition-colors"
                           >
-                            <Plus size={11} className="text-[#FF7A00]" />
+                            <Plus size={11} className="text-[#38BDF8]" />
                             <span>
                               {m.team1} - {m.team2} ({m.points ?? 20} pts)
                             </span>
@@ -687,7 +652,7 @@ export function AdminModal({
                         <span className="font-bold text-white">
                           Matchs dans le combiné ({couponDraftMatches.length})
                         </span>
-                        <span className="text-[#FF7A00] font-bold tabular-nums">
+                        <span className="text-[#38BDF8] font-bold tabular-nums">
                           Total : {totalCouponPoints} pts · Cote {totalCouponOdds}
                         </span>
                       </div>
@@ -700,9 +665,9 @@ export function AdminModal({
                           >
                             <div className="min-w-0 flex-1">
                               <div className="flex items-center space-x-1.5">
-                                <span className="text-[10px] text-[#FF7A00] font-bold">#{idx + 1}</span>
+                                <span className="text-[10px] text-[#38BDF8] font-bold">#{idx + 1}</span>
                                 {m.isLive ? (
-                                  <span className="text-[9px] bg-[#FF2D00]/20 text-[#FF2D00] font-bold px-1.5 py-0.5 rounded uppercase">
+                                  <span className="text-[9px] bg-[#0EA5E9]/20 text-[#38BDF8] font-bold px-1.5 py-0.5 rounded uppercase">
                                     En direct
                                   </span>
                                 ) : (
@@ -742,7 +707,7 @@ export function AdminModal({
                                   className="w-10 bg-transparent text-white text-[11px] font-bold text-center outline-none tabular-nums"
                                   title="Points de ce match"
                                 />
-                                <span className="text-[9px] text-[#FF7A00] font-bold">pts</span>
+                                <span className="text-[9px] text-[#38BDF8] font-bold">pts</span>
                               </div>
                               <button
                                 type="button"
@@ -764,7 +729,7 @@ export function AdminModal({
               {/* Match Editor Card */}
               <div className="space-y-3 bg-zinc-900/30 border border-zinc-800/80 rounded-2xl p-3">
                 {publishType === 'coupon' && (
-                  <p className="text-[11px] font-bold text-[#FF7A00] uppercase tracking-wider">
+                  <p className="text-[11px] font-bold text-[#38BDF8] uppercase tracking-wider">
                     + Ajouter un match au combiné
                   </p>
                 )}
@@ -778,11 +743,11 @@ export function AdminModal({
                       onClick={() => setMatchPhase('prematch')}
                       className={`py-2 px-3 rounded-xl text-xs font-bold border flex items-center justify-center space-x-1.5 transition-all ${
                         matchPhase === 'prematch'
-                          ? 'bg-zinc-800 border-[#FF7A00] text-white'
+                          ? 'bg-zinc-800 border-[#38BDF8] text-white'
                           : 'bg-zinc-900 border-zinc-800 text-[#A0A0A0] hover:text-white'
                       }`}
                     >
-                      <Clock size={13} className="text-[#FF7A00]" />
+                      <Clock size={13} className="text-[#38BDF8]" />
                       <span>Avant-match</span>
                     </button>
                     <button
@@ -790,11 +755,11 @@ export function AdminModal({
                       onClick={() => setMatchPhase('live')}
                       className={`py-2 px-3 rounded-xl text-xs font-bold border flex items-center justify-center space-x-1.5 transition-all ${
                         matchPhase === 'live'
-                          ? 'bg-[#FF2D00]/20 border-[#FF2D00] text-[#FF2D00]'
+                          ? 'bg-[#0EA5E9]/20 border-[#38BDF8] text-[#38BDF8]'
                           : 'bg-zinc-900 border-zinc-800 text-[#A0A0A0] hover:text-white'
                       }`}
                     >
-                      <Radio size={13} className={matchPhase === 'live' ? 'animate-pulse text-[#FF2D00]' : ''} />
+                      <Radio size={13} className={matchPhase === 'live' ? 'animate-pulse text-[#38BDF8]' : ''} />
                       <span>En direct</span>
                     </button>
                   </div>
@@ -809,11 +774,11 @@ export function AdminModal({
                       onClick={() => setBetCategory('classic')}
                       className={`py-2 px-3 rounded-xl text-xs font-bold border flex items-center justify-center space-x-1.5 transition-all ${
                         betCategory === 'classic'
-                          ? 'bg-zinc-800 border-[#FF7A00] text-white'
+                          ? 'bg-zinc-800 border-[#38BDF8] text-white'
                           : 'bg-zinc-900 border-zinc-800 text-[#A0A0A0] hover:text-white'
                       }`}
                     >
-                      <Layers size={13} className="text-[#FF7A00]" />
+                      <Layers size={13} className="text-[#38BDF8]" />
                       <span>Pronostic Classique</span>
                     </button>
                     <button
@@ -821,11 +786,11 @@ export function AdminModal({
                       onClick={() => setBetCategory('exact')}
                       className={`py-2 px-3 rounded-xl text-xs font-bold border flex items-center justify-center space-x-1.5 transition-all ${
                         betCategory === 'exact'
-                          ? 'bg-gradient-to-r from-[#FF2D00]/25 to-[#FF7A00]/25 border-[#FF7A00] text-[#FF7A00]'
+                          ? 'bg-gradient-to-r from-[#0284C7]/25 to-[#38BDF8]/25 border-[#38BDF8] text-[#7DD3FC]'
                           : 'bg-zinc-900 border-zinc-800 text-[#A0A0A0] hover:text-white'
                       }`}
                     >
-                      <Target size={13} className="text-[#FF7A00]" />
+                      <Target size={13} className="text-[#38BDF8]" />
                       <span>Score Exact uniquement</span>
                     </button>
                   </div>
@@ -837,7 +802,7 @@ export function AdminModal({
                     <select
                       value={sport}
                       onChange={(e) => setSport(e.target.value as SportType)}
-                      className="w-full bg-zinc-900 border border-zinc-700 text-white rounded-xl p-2.5 text-xs focus:border-[#FF2D00] outline-none"
+                      className="w-full bg-zinc-900 border border-zinc-700 text-white rounded-xl p-2.5 text-xs focus:border-[#38BDF8] outline-none"
                     >
                       {ALL_SPORTS.map((s) => (
                         <option key={s} value={s}>
@@ -852,7 +817,7 @@ export function AdminModal({
                       type="text"
                       value={league}
                       onChange={(e) => setLeague(e.target.value)}
-                      className="w-full bg-zinc-900 border border-zinc-700 text-white rounded-xl p-2.5 text-xs focus:border-[#FF2D00] outline-none"
+                      className="w-full bg-zinc-900 border border-zinc-700 text-white rounded-xl p-2.5 text-xs focus:border-[#38BDF8] outline-none"
                       placeholder="Ex: Champions League"
                     />
                   </div>
@@ -865,7 +830,7 @@ export function AdminModal({
                       type="date"
                       value={date}
                       onChange={(e) => setDate(e.target.value)}
-                      className="w-full bg-zinc-900 border border-zinc-700 text-white rounded-xl p-2.5 text-xs focus:border-[#FF2D00] outline-none"
+                      className="w-full bg-zinc-900 border border-zinc-700 text-white rounded-xl p-2.5 text-xs focus:border-[#38BDF8] outline-none"
                     />
                   </div>
                   <div>
@@ -874,7 +839,7 @@ export function AdminModal({
                       type="text"
                       value={time}
                       onChange={(e) => setTime(e.target.value)}
-                      className="w-full bg-zinc-900 border border-zinc-700 text-white rounded-xl p-2.5 text-xs focus:border-[#FF2D00] outline-none"
+                      className="w-full bg-zinc-900 border border-zinc-700 text-white rounded-xl p-2.5 text-xs focus:border-[#38BDF8] outline-none"
                       placeholder="21:00"
                     />
                   </div>
@@ -887,7 +852,7 @@ export function AdminModal({
                       type="text"
                       value={team1}
                       onChange={(e) => setTeam1(e.target.value)}
-                      className="w-full bg-zinc-900 border border-zinc-700 text-white rounded-xl p-2.5 text-xs focus:border-[#FF2D00] outline-none"
+                      className="w-full bg-zinc-900 border border-zinc-700 text-white rounded-xl p-2.5 text-xs focus:border-[#38BDF8] outline-none"
                       placeholder="Real Madrid"
                     />
                   </div>
@@ -897,7 +862,7 @@ export function AdminModal({
                       type="text"
                       value={team2}
                       onChange={(e) => setTeam2(e.target.value)}
-                      className="w-full bg-zinc-900 border border-zinc-700 text-white rounded-xl p-2.5 text-xs focus:border-[#FF2D00] outline-none"
+                      className="w-full bg-zinc-900 border border-zinc-700 text-white rounded-xl p-2.5 text-xs focus:border-[#38BDF8] outline-none"
                       placeholder="Manchester City"
                     />
                   </div>
@@ -905,8 +870,8 @@ export function AdminModal({
 
                 {/* Pronostic & Score exact */}
                 {betCategory === 'exact' ? (
-                  <div className="bg-[#FF7A00]/10 border border-[#FF7A00]/35 rounded-xl p-2.5 space-y-1.5">
-                    <label className="text-[11px] text-[#FF7A00] font-bold flex items-center space-x-1.5">
+                  <div className="bg-[#38BDF8]/10 border border-[#38BDF8]/35 rounded-xl p-2.5 space-y-1.5">
+                    <label className="text-[11px] text-[#38BDF8] font-bold flex items-center space-x-1.5">
                       <Target size={12} />
                       <span>Score Exact uniquement</span>
                     </label>
@@ -914,12 +879,12 @@ export function AdminModal({
                       type="text"
                       value={score}
                       onChange={(e) => setScore(e.target.value)}
-                      className="w-full bg-zinc-900 border border-[#FF7A00]/50 text-white rounded-xl p-2.5 text-xs font-bold focus:border-[#FF2D00] outline-none tabular-nums"
+                      className="w-full bg-zinc-900 border border-[#38BDF8]/50 text-white rounded-xl p-2.5 text-xs font-bold focus:border-[#38BDF8] outline-none tabular-nums"
                       placeholder="Ex: 2-1, 1-0, 3-2"
                     />
                     {publishType === 'simple' && (
                       <p className="text-[10px] text-zinc-300">
-                        Ce match apparaîtra dans le carrousel <span className="text-[#FF7A00] font-bold">Scores Exacts</span> sur l'accueil.
+                        Ce match apparaîtra dans le carrousel <span className="text-[#38BDF8] font-bold">Scores Exacts</span> sur l'accueil.
                       </p>
                     )}
                   </div>
@@ -933,7 +898,7 @@ export function AdminModal({
                         type="text"
                         value={prediction}
                         onChange={(e) => setPrediction(e.target.value)}
-                        className="w-full bg-zinc-900 border border-zinc-700 text-white rounded-xl p-2.5 text-xs focus:border-[#FF2D00] outline-none"
+                        className="w-full bg-zinc-900 border border-zinc-700 text-white rounded-xl p-2.5 text-xs focus:border-[#38BDF8] outline-none"
                         placeholder="Ex: V1, 1X, +2.5 Buts"
                       />
                     </div>
@@ -945,7 +910,7 @@ export function AdminModal({
                         type="text"
                         value={score}
                         onChange={(e) => setScore(e.target.value)}
-                        className="w-full bg-zinc-900 border border-zinc-700 text-white rounded-xl p-2.5 text-xs focus:border-[#FF2D00] outline-none"
+                        className="w-full bg-zinc-900 border border-zinc-700 text-white rounded-xl p-2.5 text-xs focus:border-[#38BDF8] outline-none"
                         placeholder={matchPhase === 'prematch' ? 'Ex: 2-1, 1-0, 3-1' : 'Ex: 1-0'}
                       />
                     </div>
@@ -960,18 +925,18 @@ export function AdminModal({
                       type="text"
                       value={odds}
                       onChange={(e) => setOdds(e.target.value)}
-                      className="w-full bg-zinc-900 border border-zinc-700 text-white rounded-xl p-2.5 text-xs focus:border-[#FF2D00] outline-none tabular-nums"
+                      className="w-full bg-zinc-900 border border-zinc-700 text-white rounded-xl p-2.5 text-xs focus:border-[#38BDF8] outline-none tabular-nums"
                       placeholder="1.85"
                     />
                   </div>
                   <div>
-                    <label className="text-[11px] text-[#FF7A00] font-semibold block mb-1">Points</label>
+                    <label className="text-[11px] text-[#38BDF8] font-semibold block mb-1">Points</label>
                     <input
                       type="number"
                       min={0}
                       value={points}
                       onChange={(e) => setPoints(e.target.value)}
-                      className="w-full bg-zinc-900 border border-[#FF7A00]/50 text-white rounded-xl p-2.5 text-xs focus:border-[#FF2D00] outline-none tabular-nums font-bold"
+                      className="w-full bg-zinc-900 border border-[#38BDF8]/50 text-white rounded-xl p-2.5 text-xs focus:border-[#38BDF8] outline-none tabular-nums font-bold"
                       placeholder="20"
                     />
                   </div>
@@ -983,23 +948,10 @@ export function AdminModal({
                       max={100}
                       value={confidence}
                       onChange={(e) => setConfidence(e.target.value)}
-                      className="w-full bg-zinc-900 border border-zinc-700 text-white rounded-xl p-2.5 text-xs focus:border-[#FF2D00] outline-none tabular-nums"
+                      className="w-full bg-zinc-900 border border-zinc-700 text-white rounded-xl p-2.5 text-xs focus:border-[#38BDF8] outline-none tabular-nums"
                       placeholder="90"
                     />
                   </div>
-                </div>
-
-                <div className="flex items-center space-x-3 bg-zinc-900/60 p-2.5 rounded-xl border border-zinc-800">
-                  <input
-                    type="checkbox"
-                    id="isVip"
-                    checked={isVip}
-                    onChange={(e) => setIsVip(e.target.checked)}
-                    className="w-4 h-4 accent-[#FF2D00] rounded cursor-pointer"
-                  />
-                  <label htmlFor="isVip" className="text-xs text-white font-medium cursor-pointer">
-                    🔒 Réservé aux abonnés VIP
-                  </label>
                 </div>
 
                 {publishType === 'coupon' && (
@@ -1008,7 +960,7 @@ export function AdminModal({
                     onClick={handleAddToCouponDraft}
                     className="w-full py-2.5 bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-white text-xs font-bold rounded-xl transition-all flex items-center justify-center space-x-1.5"
                   >
-                    <Plus size={15} className="text-[#FF7A00]" />
+                    <Plus size={15} className="text-[#38BDF8]" />
                     <span>Ajouter ce match au combiné</span>
                   </button>
                 )}
@@ -1016,9 +968,9 @@ export function AdminModal({
 
               {/* Combined Total Summary */}
               {publishType === 'coupon' && (
-                <div className="bg-gradient-to-r from-[#FF2D00]/15 to-[#FF7A00]/15 border border-[#FF7A00]/40 rounded-2xl p-3 flex items-center justify-between">
+                <div className="bg-gradient-to-r from-[#0284C7]/15 to-[#38BDF8]/15 border border-[#38BDF8]/40 rounded-2xl p-3 flex items-center justify-between">
                   <div className="flex items-center space-x-2">
-                    <Award size={18} className="text-[#FF7A00]" />
+                    <Award size={18} className="text-[#38BDF8]" />
                     <div>
                       <p className="text-[10px] text-zinc-300 uppercase font-bold">Total Combiné</p>
                       <p className="text-xs text-white font-bold tabular-nums">
@@ -1028,7 +980,7 @@ export function AdminModal({
                     </div>
                   </div>
                   <div className="text-right tabular-nums">
-                    <p className="text-sm font-black text-[#FF7A00]">
+                    <p className="text-sm font-black text-[#38BDF8]">
                       {totalCouponPoints} pts
                     </p>
                     <p className="text-[11px] text-zinc-300 font-semibold">
@@ -1039,7 +991,7 @@ export function AdminModal({
               )}
 
               {formError && (
-                <p className="text-xs text-[#FF2D00] bg-[#FF2D00]/10 border border-[#FF2D00]/30 rounded-xl px-3 py-2 font-medium">
+                <p className="text-xs text-red-400 bg-red-500/10 border border-red-500/30 rounded-xl px-3 py-2 font-medium">
                   {formError}
                 </p>
               )}
@@ -1047,7 +999,7 @@ export function AdminModal({
               <button
                 type="submit"
                 disabled={isSubmitting}
-                className="w-full py-3 bg-gradient-to-r from-[#FF2D00] to-[#FF7A00] text-white text-xs font-bold rounded-xl shadow-lg shadow-[#FF2D00]/30 hover:opacity-95 disabled:opacity-60 transition-all flex items-center justify-center space-x-2"
+                className="w-full py-3 bg-gradient-to-r from-[#0284C7] to-[#38BDF8] text-white text-xs font-bold rounded-xl shadow-lg shadow-[#0EA5E9]/30 hover:opacity-95 disabled:opacity-60 transition-all flex items-center justify-center space-x-2"
               >
                 <Plus size={16} />
                 <span>
@@ -1072,7 +1024,7 @@ export function AdminModal({
                 className="bg-zinc-900/50 border border-zinc-800 rounded-2xl p-3.5 space-y-3"
               >
                 <div className="flex items-center space-x-2">
-                  <div className="p-2 rounded-xl bg-gradient-to-r from-[#FF2D00]/20 to-[#FF7A00]/20 text-[#FF7A00]">
+                  <div className="p-2 rounded-xl bg-gradient-to-r from-[#0284C7]/20 to-[#38BDF8]/20 text-[#38BDF8]">
                     <Ticket size={16} />
                   </div>
                   <div>
@@ -1086,14 +1038,14 @@ export function AdminModal({
                 </div>
 
                 <div>
-                  <label className="text-[11px] text-[#FF7A00] font-bold block mb-1">
+                  <label className="text-[11px] text-[#38BDF8] font-bold block mb-1">
                     Code de Pari *
                   </label>
                   <input
                     type="text"
                     value={codeValue}
                     onChange={(e) => setCodeValue(e.target.value.toUpperCase())}
-                    className="w-full bg-zinc-950 border border-[#FF7A00]/60 text-white rounded-xl p-3 text-base font-mono font-black tracking-widest uppercase focus:border-[#FF2D00] outline-none"
+                    className="w-full bg-zinc-950 border border-[#38BDF8]/60 text-white rounded-xl p-3 text-base font-mono font-black tracking-widest uppercase focus:border-[#38BDF8] outline-none"
                     placeholder="EX: X8K4P"
                     required
                   />
@@ -1101,17 +1053,17 @@ export function AdminModal({
 
                 <div>
                   <label className="text-[11px] text-[#A0A0A0] block mb-1.5">
-                    Bookmaker / Plateforme
+                    Catégorie du code
                   </label>
                   <div className="flex flex-wrap gap-1.5">
-                    {BOOKMAKERS.map((bk) => (
+                    {CODE_CATEGORIES.map((bk) => (
                       <button
                         key={bk}
                         type="button"
                         onClick={() => setCodeBookmaker(bk)}
                         className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold border transition-all ${
                           codeBookmaker === bk
-                            ? 'bg-gradient-to-r from-[#FF2D00] to-[#FF7A00] border-transparent text-white shadow'
+                            ? 'bg-gradient-to-r from-[#0284C7] to-[#38BDF8] border-transparent text-white shadow'
                             : 'bg-zinc-900 border-zinc-700 text-zinc-300 hover:border-zinc-500'
                         }`}
                       >
@@ -1124,8 +1076,8 @@ export function AdminModal({
                       type="text"
                       value={codeCustomBookmaker}
                       onChange={(e) => setCodeCustomBookmaker(e.target.value)}
-                      className="mt-2 w-full bg-zinc-900 border border-zinc-700 text-white rounded-xl p-2 text-xs focus:border-[#FF2D00] outline-none"
-                      placeholder="Nom du bookmaker..."
+                      className="mt-2 w-full bg-zinc-900 border border-zinc-700 text-white rounded-xl p-2 text-xs focus:border-[#38BDF8] outline-none"
+                      placeholder="Libellé personnalisé..."
                     />
                   )}
                 </div>
@@ -1136,8 +1088,8 @@ export function AdminModal({
                     type="text"
                     value={codeTitle}
                     onChange={(e) => setCodeTitle(e.target.value)}
-                    className="w-full bg-zinc-900 border border-zinc-700 text-white rounded-xl p-2.5 text-xs focus:border-[#FF2D00] outline-none"
-                    placeholder="Ex: Coupon Code VIP Cote 10+"
+                    className="w-full bg-zinc-900 border border-zinc-700 text-white rounded-xl p-2.5 text-xs focus:border-[#38BDF8] outline-none"
+                    placeholder="Ex: Coupon Code WeScore Cote 10+"
                   />
                 </div>
 
@@ -1148,7 +1100,7 @@ export function AdminModal({
                       type="date"
                       value={codeDate}
                       onChange={(e) => setCodeDate(e.target.value)}
-                      className="w-full bg-zinc-900 border border-zinc-700 text-white rounded-xl p-2 text-xs focus:border-[#FF2D00] outline-none"
+                      className="w-full bg-zinc-900 border border-zinc-700 text-white rounded-xl p-2 text-xs focus:border-[#38BDF8] outline-none"
                     />
                   </div>
                   <div>
@@ -1157,12 +1109,12 @@ export function AdminModal({
                       type="text"
                       value={codeOdds}
                       onChange={(e) => setCodeOdds(e.target.value)}
-                      className="w-full bg-zinc-900 border border-zinc-700 text-white rounded-xl p-2 text-xs tabular-nums focus:border-[#FF2D00] outline-none"
+                      className="w-full bg-zinc-900 border border-zinc-700 text-white rounded-xl p-2 text-xs tabular-nums focus:border-[#38BDF8] outline-none"
                       placeholder="Ex: 12.50"
                     />
                   </div>
                   <div>
-                    <label className="text-[11px] text-[#FF7A00] font-semibold block mb-1">
+                    <label className="text-[11px] text-[#38BDF8] font-semibold block mb-1">
                       Points
                     </label>
                     <input
@@ -1170,7 +1122,7 @@ export function AdminModal({
                       min={0}
                       value={codePoints}
                       onChange={(e) => setCodePoints(e.target.value)}
-                      className="w-full bg-zinc-900 border border-[#FF7A00]/50 text-white rounded-xl p-2 text-xs font-bold tabular-nums focus:border-[#FF2D00] outline-none"
+                      className="w-full bg-zinc-900 border border-[#38BDF8]/50 text-white rounded-xl p-2 text-xs font-bold tabular-nums focus:border-[#38BDF8] outline-none"
                       placeholder="30"
                     />
                   </div>
@@ -1184,26 +1136,13 @@ export function AdminModal({
                     type="text"
                     value={codeDescription}
                     onChange={(e) => setCodeDescription(e.target.value)}
-                    className="w-full bg-zinc-900 border border-zinc-700 text-white rounded-xl p-2.5 text-xs focus:border-[#FF2D00] outline-none"
+                    className="w-full bg-zinc-900 border border-zinc-700 text-white rounded-xl p-2.5 text-xs focus:border-[#38BDF8] outline-none"
                     placeholder="Ex: 5 sélections · Valable avant 20h00"
                   />
                 </div>
 
-                <div className="flex items-center space-x-3 bg-zinc-900/70 p-2.5 rounded-xl border border-zinc-800">
-                  <input
-                    type="checkbox"
-                    id="codeIsVip"
-                    checked={codeIsVip}
-                    onChange={(e) => setCodeIsVip(e.target.checked)}
-                    className="w-4 h-4 accent-[#FF2D00] rounded cursor-pointer"
-                  />
-                  <label htmlFor="codeIsVip" className="text-xs text-white font-medium cursor-pointer">
-                    🔒 Code réservé aux abonnés VIP
-                  </label>
-                </div>
-
                 {codeFormError && (
-                  <p className="text-xs text-[#FF2D00] bg-[#FF2D00]/10 border border-[#FF2D00]/30 rounded-xl px-3 py-2 font-medium">
+                  <p className="text-xs text-red-400 bg-red-500/10 border border-red-500/30 rounded-xl px-3 py-2 font-medium">
                     {codeFormError}
                   </p>
                 )}
@@ -1211,7 +1150,7 @@ export function AdminModal({
                 <button
                   type="submit"
                   disabled={isSubmitting}
-                  className="w-full py-3 bg-gradient-to-r from-[#FF2D00] to-[#FF7A00] text-white text-xs font-bold rounded-xl shadow-lg shadow-[#FF2D00]/30 hover:opacity-95 disabled:opacity-60 transition-all flex items-center justify-center space-x-2"
+                  className="w-full py-3 bg-gradient-to-r from-[#0284C7] to-[#38BDF8] text-white text-xs font-bold rounded-xl shadow-lg shadow-[#0EA5E9]/30 hover:opacity-95 disabled:opacity-60 transition-all flex items-center justify-center space-x-2"
                 >
                   <Plus size={16} />
                   <span>
@@ -1240,13 +1179,8 @@ export function AdminModal({
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center flex-wrap gap-1.5">
                             {c.bookmaker && (
-                              <span className="text-[10px] bg-[#FF7A00]/20 border border-[#FF7A00]/40 text-[#FF7A00] font-black px-2 py-0.5 rounded-md">
+                              <span className="text-[10px] bg-[#38BDF8]/20 border border-[#38BDF8]/40 text-[#7DD3FC] font-black px-2 py-0.5 rounded-md">
                                 {c.bookmaker}
-                              </span>
-                            )}
-                            {c.isVip && (
-                              <span className="text-[10px] bg-amber-500/20 text-amber-400 font-bold px-1.5 py-0.5 rounded">
-                                VIP
                               </span>
                             )}
                             <span className="text-[10px] text-zinc-400 tabular-nums">
@@ -1255,7 +1189,7 @@ export function AdminModal({
                           </div>
                           <p className="text-xs font-bold text-white truncate mt-1">{c.title}</p>
                           {c.bookingCode && (
-                            <p className="text-sm font-mono font-black text-[#FF7A00] tracking-wider mt-0.5">
+                            <p className="text-sm font-mono font-black text-[#38BDF8] tracking-wider mt-0.5">
                               {c.bookingCode}
                             </p>
                           )}
@@ -1279,7 +1213,7 @@ export function AdminModal({
                               className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold flex items-center space-x-1 transition-colors ${
                                 isCopied
                                   ? 'bg-[#00C853] text-white'
-                                  : 'bg-zinc-800 border border-zinc-700 text-white hover:border-[#FF7A00]'
+                                  : 'bg-zinc-800 border border-zinc-700 text-white hover:border-[#38BDF8]'
                               }`}
                             >
                               {isCopied ? <Check size={12} /> : <Copy size={12} />}
@@ -1305,10 +1239,10 @@ export function AdminModal({
 
           {activeTab === 'manage' && (
             <div className="space-y-3">
-              <div className="bg-zinc-900/90 border border-[#FF7A00]/35 rounded-2xl p-3 flex items-center justify-between gap-2">
+              <div className="bg-zinc-900/90 border border-[#38BDF8]/35 rounded-2xl p-3 flex items-center justify-between gap-2">
                 <div className="min-w-0">
                   <p className="text-[11px] font-bold text-white">
-                    Publication Automatique · BeSoccer
+                    Publication Automatique WeScore
                   </p>
                   <p className="text-[10px] text-zinc-400">
                     {matches.filter((m) => m.isAuto || m.id.startsWith('auto_')).length} match(s) auto-analysés (aujourd’hui & jours à venir)
@@ -1319,7 +1253,7 @@ export function AdminModal({
                     type="button"
                     disabled={isAutoSyncing}
                     onClick={() => void onTriggerAutoSync()}
-                    className="px-3 py-1.5 rounded-xl bg-gradient-to-r from-[#FF2D00] to-[#FF7A00] text-white text-[11px] font-bold flex items-center space-x-1.5 flex-shrink-0 disabled:opacity-60 shadow"
+                    className="px-3 py-1.5 rounded-xl bg-gradient-to-r from-[#0284C7] to-[#38BDF8] text-white text-[11px] font-bold flex items-center space-x-1.5 flex-shrink-0 disabled:opacity-60 shadow"
                   >
                     <RefreshCw size={12} className={isAutoSyncing ? 'animate-spin' : ''} />
                     <span>{isAutoSyncing ? 'Analyse...' : 'Synchroniser'}</span>
@@ -1342,40 +1276,35 @@ export function AdminModal({
                               Auto
                             </span>
                           )}
-                          <span className="text-[10px] bg-zinc-800 text-[#FF7A00] font-bold px-1.5 py-0.5 rounded">
+                          <span className="text-[10px] bg-zinc-800 text-[#38BDF8] font-bold px-1.5 py-0.5 rounded">
                             {formatSportWithEmoji(m.sport)} · {m.league}
                           </span>
                           <span className="text-[10px] bg-zinc-950 border border-zinc-700 text-zinc-300 font-bold px-1.5 py-0.5 rounded tabular-nums">
                             Nº{getMatchBetNumber(m)}
                           </span>
                           {isExactScoreMatch(m) && (
-                            <span className="text-[10px] bg-[#FF7A00]/20 border border-[#FF7A00]/40 text-[#FF7A00] font-bold px-1.5 py-0.5 rounded uppercase">
+                            <span className="text-[10px] bg-[#38BDF8]/20 border border-[#38BDF8]/40 text-[#7DD3FC] font-bold px-1.5 py-0.5 rounded uppercase">
                               Score Exact
                             </span>
                           )}
-                          {m.isVip && (
-                            <span className="text-[10px] bg-amber-500/20 text-amber-400 font-bold px-1.5 py-0.5 rounded">
-                              VIP
-                            </span>
-                          )}
-                          {(m.status === 'won' || m.status === 'lost') && (
+                          {(m.status === 'won' || m.status === 'lost' || timing.isFinished) && (
                             <span className="text-[10px] bg-zinc-800 border border-zinc-600 text-white font-bold px-1.5 py-0.5 rounded uppercase">
                               Fin
                             </span>
                           )}
-                          {timing.isHalfTime && m.status === 'pending' && (
+                          {timing.isHalfTime && !timing.isFinished && m.status === 'pending' && (
                             <span className="text-[10px] bg-amber-500/20 border border-amber-500/50 text-amber-300 font-black px-1.5 py-0.5 rounded inline-flex items-center space-x-1">
                               <PauseCircle size={10} />
                               <span>Half-time</span>
                             </span>
                           )}
-                          {timing.isLiveNow && !timing.isHalfTime && m.status === 'pending' && (
-                            <span className="text-[10px] bg-[#FF2D00]/20 text-[#FF2D00] font-bold px-1.5 py-0.5 rounded inline-flex items-center space-x-1 tabular-nums">
+                          {timing.isLiveNow && !timing.isHalfTime && !timing.isFinished && m.status === 'pending' && (
+                            <span className="text-[10px] bg-[#0EA5E9]/20 text-[#38BDF8] font-bold px-1.5 py-0.5 rounded inline-flex items-center space-x-1 tabular-nums">
                               <Radio size={10} className="animate-pulse" />
                               <span>EN DIRECT · {timing.displayClock}</span>
                             </span>
                           )}
-                          {!timing.isLiveNow && m.status === 'pending' && (
+                          {!timing.isLiveNow && !timing.isFinished && m.status === 'pending' && (
                             <span className="text-[10px] bg-zinc-800 text-zinc-300 font-semibold px-1.5 py-0.5 rounded tabular-nums">
                               Avant-match · {timing.displayClock}
                             </span>
@@ -1406,8 +1335,8 @@ export function AdminModal({
                             onClick={() => onToggleMatchLive(m.id)}
                             className={`p-1.5 rounded-lg border text-xs font-bold transition-all ${
                               m.isLive
-                                ? 'bg-[#FF2D00] border-[#FF2D00] text-white'
-                                : 'bg-zinc-800 border-zinc-700 text-zinc-300 hover:border-[#FF2D00]'
+                                ? 'bg-[#0EA5E9] border-[#0EA5E9] text-white'
+                                : 'bg-zinc-800 border-zinc-700 text-zinc-300 hover:border-[#38BDF8]'
                             }`}
                             title={m.isLive ? 'Retirer En direct' : 'Passer En direct'}
                           >
@@ -1442,12 +1371,12 @@ export function AdminModal({
                           onClick={() => onUpdateMatchStatus(m.id, 'lost')}
                           className={`p-1.5 rounded-lg border text-xs font-bold transition-all ${
                             m.status === 'lost'
-                              ? 'bg-[#FF2D00] border-[#FF2D00] text-white'
-                              : 'bg-zinc-800 border-zinc-700 text-zinc-300 hover:bg-[#FF2D00]/20'
+                              ? 'bg-red-600 border-red-500 text-white'
+                              : 'bg-zinc-800 border-zinc-700 text-zinc-300 hover:bg-red-500/20'
                           }`}
                           title="Marquer comme Perdu"
                         >
-                          <XCircle size={15} className={m.status === 'lost' ? 'text-white' : 'text-[#FF2D00]'} />
+                          <XCircle size={15} className={m.status === 'lost' ? 'text-white' : 'text-red-500'} />
                         </button>
                         <button
                           type="button"
@@ -1467,7 +1396,7 @@ export function AdminModal({
                           value={editingScoreVal}
                           onChange={(e) => setEditingScoreVal(e.target.value)}
                           placeholder="Nouveau score (ex: 2-1)"
-                          className="flex-1 bg-zinc-950 border border-zinc-700 rounded-lg px-2.5 py-1.5 text-xs text-white outline-none focus:border-[#FF2D00]"
+                          className="flex-1 bg-zinc-950 border border-zinc-700 rounded-lg px-2.5 py-1.5 text-xs text-white outline-none focus:border-[#38BDF8]"
                         />
                         <button
                           type="button"
@@ -1506,12 +1435,12 @@ export function AdminModal({
                         <div>
                           <div className="flex items-center space-x-1.5 flex-wrap gap-y-1">
                             <p className="text-xs font-bold text-white">{c.title}</p>
-                            <span className="text-[10px] bg-zinc-950 border border-zinc-700 text-[#FF7A00] font-bold px-1.5 py-0.5 rounded tabular-nums">
+                            <span className="text-[10px] bg-zinc-950 border border-zinc-700 text-[#38BDF8] font-bold px-1.5 py-0.5 rounded tabular-nums">
                               Coupon Nº{getCouponNumber(c)}
                             </span>
                           </div>
                           <p className="text-[10px] text-[#A0A0A0] tabular-nums mt-0.5">
-                            {c.matches.length} match(s) · Total: <span className="text-[#FF7A00] font-bold">{couponPts} pts</span> · Cote totale: {c.totalOdds}
+                            {c.matches.length} match(s) · Total: <span className="text-[#38BDF8] font-bold">{couponPts} pts</span> · Cote totale: {c.totalOdds}
                           </p>
                         </div>
                         <button
@@ -1530,126 +1459,10 @@ export function AdminModal({
             </div>
           )}
 
-          {activeTab === 'vip' && (
-            <div className="space-y-3">
-              {vipRequests.length === 0 ? (
-                <div className="text-center py-10 space-y-2">
-                  <Crown size={32} className="mx-auto text-zinc-600" />
-                  <p className="text-xs font-bold text-white">Aucune demande VIP reçue</p>
-                  <p className="text-[11px] text-[#A0A0A0]">
-                    Les captures de paiement envoyées par les utilisateurs apparaîtront ici.
-                  </p>
-                </div>
-              ) : (
-                vipRequests.map((req) => (
-                  <div
-                    key={req.id}
-                    className={`bg-zinc-900 border rounded-2xl p-3.5 space-y-3 ${
-                      req.status === 'pending'
-                        ? 'border-amber-500/50'
-                        : req.status === 'approved'
-                        ? 'border-[#00C853]/50'
-                        : 'border-[#FF2D00]/40'
-                    }`}
-                  >
-                    <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <div className="flex items-center space-x-2">
-                          <span className="text-xs font-bold text-white">{req.userName || 'Utilisateur'}</span>
-                          <span
-                            className={`text-[9px] font-bold px-2 py-0.5 rounded-full uppercase ${
-                              req.status === 'pending'
-                                ? 'bg-amber-500/20 text-amber-300'
-                                : req.status === 'approved'
-                                ? 'bg-[#00C853]/20 text-[#00C853]'
-                                : 'bg-[#FF2D00]/20 text-[#FF2D00]'
-                            }`}
-                          >
-                            {req.status === 'pending'
-                              ? 'En vérification'
-                              : req.status === 'approved'
-                              ? 'Approuvé VIP'
-                              : 'Refusé'}
-                          </span>
-                        </div>
-                        <p className="text-[11px] text-[#FF7A00] font-bold mt-0.5 tabular-nums">
-                          Pass {req.plan} · {req.amount} · {req.provider}
-                        </p>
-                        <p className="text-[10px] text-[#A0A0A0] tabular-nums">
-                          N° paiement : {req.paymentPhone} · WhatsApp : {req.userWhatsapp || '-'}
-                        </p>
-                        <p className="text-[10px] text-zinc-500 tabular-nums">Envoyé le {req.submittedAt}</p>
-                      </div>
-
-                      <button
-                        type="button"
-                        onClick={() => onDeleteVipRequest(req.id)}
-                        className="p-1.5 bg-zinc-800 border border-zinc-700 text-red-400 rounded-lg hover:bg-red-500/20"
-                        title="Supprimer cette preuve"
-                      >
-                        <Trash2 size={14} />
-                      </button>
-                    </div>
-
-                    {/* Stored Screenshot Proofs */}
-                    {req.screenshots.length > 0 && (
-                      <div className="space-y-1.5">
-                        <p className="text-[10px] text-zinc-400 font-semibold">
-                          Preuve(s) envoyée(s) ({req.screenshots.length}) — cliquez pour agrandir :
-                        </p>
-                        <div className="grid grid-cols-3 gap-2">
-                          {req.screenshots.map((src, idx) => (
-                            <button
-                              key={idx}
-                              type="button"
-                              onClick={() => setZoomedPhoto(src)}
-                              className="relative group rounded-xl overflow-hidden border border-zinc-700 hover:border-[#FF7A00] transition-colors"
-                            >
-                              <img
-                                src={src}
-                                alt={`Capture paiement ${idx + 1}`}
-                                className="w-full h-24 object-cover"
-                              />
-                              <div className="absolute inset-0 bg-black/35 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity">
-                                <ZoomIn size={16} className="text-white" />
-                              </div>
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-                    )}
-
-                    {/* Action buttons */}
-                    <div className="grid grid-cols-2 gap-2 pt-1">
-                      <button
-                        type="button"
-                        onClick={() => onApproveVipRequest(req.id)}
-                        disabled={req.status === 'approved'}
-                        className="py-2 px-3 rounded-xl text-xs font-bold bg-[#00C853] hover:opacity-95 disabled:opacity-50 text-white flex items-center justify-center space-x-1.5 transition-all"
-                      >
-                        <CheckCircle size={14} />
-                        <span>{req.status === 'approved' ? 'VIP Approuvé' : 'Approuver VIP'}</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => onRejectVipRequest(req.id)}
-                        disabled={req.status === 'rejected'}
-                        className="py-2 px-3 rounded-xl text-xs font-bold bg-[#FF2D00]/20 border border-[#FF2D00]/50 text-[#FF2D00] hover:bg-[#FF2D00] hover:text-white disabled:opacity-50 flex items-center justify-center space-x-1.5 transition-all"
-                      >
-                        <XCircle size={14} />
-                        <span>{req.status === 'rejected' ? 'Refusé' : 'Refuser'}</span>
-                      </button>
-                    </div>
-                  </div>
-                ))
-              )}
-            </div>
-          )}
-
           {activeTab === 'users' && (
             <div className="space-y-3">
               {/* Summary stats */}
-              <div className="grid grid-cols-3 gap-2">
+              <div className="grid grid-cols-2 gap-2">
                 <div className="bg-zinc-900 border border-zinc-800 rounded-xl p-2.5 text-center">
                   <span className="text-[10px] text-[#A0A0A0] block">Total</span>
                   <span className="text-sm font-black text-white tabular-nums">
@@ -1658,14 +1471,8 @@ export function AdminModal({
                 </div>
                 <div className="bg-zinc-900 border border-zinc-800 rounded-xl p-2.5 text-center">
                   <span className="text-[10px] text-[#A0A0A0] block">Inscrits / Conn.</span>
-                  <span className="text-sm font-black text-[#FF7A00] tabular-nums">
+                  <span className="text-sm font-black text-[#38BDF8] tabular-nums">
                     {registeredUsers.filter((u) => u.authType !== 'demo').length}
-                  </span>
-                </div>
-                <div className="bg-zinc-900 border border-zinc-800 rounded-xl p-2.5 text-center">
-                  <span className="text-[10px] text-[#A0A0A0] block">Comptes VIP</span>
-                  <span className="text-sm font-black text-[#00C853] tabular-nums">
-                    {registeredUsers.filter((u) => u.isVip).length}
                   </span>
                 </div>
               </div>
@@ -1676,7 +1483,7 @@ export function AdminModal({
                   value={userSearch}
                   onChange={(e) => setUserSearch(e.target.value)}
                   placeholder="Rechercher un membre (nom, numéro, pays)..."
-                  className="w-full bg-zinc-900 border border-zinc-700 text-white rounded-xl px-3 py-2 text-xs focus:border-[#FF2D00] outline-none"
+                  className="w-full bg-zinc-900 border border-zinc-700 text-white rounded-xl px-3 py-2 text-xs focus:border-[#38BDF8] outline-none"
                 />
               )}
 
@@ -1714,7 +1521,7 @@ export function AdminModal({
                     <div className="space-y-1 min-w-0 flex-1">
                       <div className="flex items-center flex-wrap gap-1.5">
                         <span className="text-xs font-bold text-white flex items-center space-x-1">
-                          <UserCheck size={13} className="text-[#FF7A00] flex-shrink-0" />
+                          <UserCheck size={13} className="text-[#38BDF8] flex-shrink-0" />
                           <span className="truncate">{member.name}</span>
                         </span>
                         <span
@@ -1722,7 +1529,7 @@ export function AdminModal({
                             member.authType === 'signup'
                               ? 'bg-[#00C853]/20 text-[#00C853]'
                               : member.authType === 'login'
-                              ? 'bg-[#FF7A00]/20 text-[#FF7A00]'
+                              ? 'bg-[#38BDF8]/20 text-[#7DD3FC]'
                               : 'bg-zinc-800 text-zinc-300'
                           }`}
                         >
@@ -1732,12 +1539,6 @@ export function AdminModal({
                             ? 'Connecté'
                             : 'Démo'}
                         </span>
-                        {member.isVip && (
-                          <span className="text-[9px] font-black bg-gradient-to-r from-amber-400 to-[#FF7A00] text-black px-2 py-0.5 rounded-full uppercase inline-flex items-center space-x-0.5">
-                            <Crown size={9} className="fill-black" />
-                            <span>VIP {member.plan || ''}</span>
-                          </span>
-                        )}
                       </div>
 
                       <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-zinc-300 tabular-nums">
@@ -1777,28 +1578,6 @@ export function AdminModal({
           )}
         </div>
       </div>
-
-      {/* Lightbox for inspecting payment screenshot */}
-      {zoomedPhoto && (
-        <div
-          onClick={() => setZoomedPhoto(null)}
-          className="fixed inset-0 bg-black/95 z-[60] flex items-center justify-center p-4"
-        >
-          <button
-            type="button"
-            onClick={() => setZoomedPhoto(null)}
-            className="absolute top-4 right-4 p-2 rounded-full bg-zinc-800 text-white hover:bg-[#FF2D00]"
-          >
-            <X size={20} />
-          </button>
-          <img
-            src={zoomedPhoto}
-            alt="Preuve de paiement agrandie"
-            onClick={(e) => e.stopPropagation()}
-            className="max-w-full max-h-[85vh] object-contain rounded-2xl border border-zinc-700 shadow-2xl"
-          />
-        </div>
-      )}
     </div>
   );
 }

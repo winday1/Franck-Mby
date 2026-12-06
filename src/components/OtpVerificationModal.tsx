@@ -44,7 +44,7 @@ export function OtpVerificationModal({
       if (entered === sentCode) {
         showToast({
           title: 'Numéro vérifié !',
-          message: 'Votre compte WinDay est validé.',
+          message: 'Votre compte WeScore est validé.',
           type: 'success',
         });
         onVerified();
@@ -123,7 +123,7 @@ export function OtpVerificationModal({
   };
 
   const whatsappLink = `https://wa.me/?text=${encodeURIComponent(
-    `*WinDay Verification* %0ABonjour ${userName}, votre code de validation de compte unique est : *${sentCode}*. Ne le partagez avec personne.`
+    `*WeScore Verification* %0ABonjour ${userName}, votre code de validation de compte unique est : *${sentCode}*. Ne le partagez avec personne.`
   )}`;
 
   return (
@@ -147,7 +147,7 @@ export function OtpVerificationModal({
         </div>
 
         <div className="space-y-2">
-          <div className="w-14 h-14 rounded-2xl bg-[#FF2D00]/15 border border-[#FF2D00]/30 flex items-center justify-center mx-auto text-[#FF7A00]">
+          <div className="w-14 h-14 rounded-2xl bg-[#0EA5E9]/15 border border-[#38BDF8]/30 flex items-center justify-center mx-auto text-[#38BDF8]">
             <ShieldCheck size={28} />
           </div>
           <h4 className="text-base font-black text-white">Vérifiez votre numéro</h4>
@@ -166,7 +166,7 @@ export function OtpVerificationModal({
             href={whatsappLink}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-block text-[10px] text-[#FF7A00] font-semibold hover:underline pt-1"
+            className="inline-block text-[10px] text-[#38BDF8] font-semibold hover:underline pt-1"
           >
             ↗ Ouvrir le message WhatsApp simulé
           </a>
@@ -188,14 +188,14 @@ export function OtpVerificationModal({
                 onChange={(e) => handleChange(index, e.target.value)}
                 onPaste={(e) => handlePaste(index, e)}
                 onKeyDown={(e) => handleKeyDown(index, e)}
-                className="w-12 h-14 bg-zinc-900 border border-zinc-700 focus:border-[#FF2D00] text-white text-xl font-black rounded-2xl text-center outline-none tabular-nums disabled:opacity-60"
+                className="w-12 h-14 bg-zinc-900 border border-zinc-700 focus:border-[#38BDF8] text-white text-xl font-black rounded-2xl text-center outline-none tabular-nums disabled:opacity-60"
                 autoFocus={index === 0}
               />
             ))}
           </div>
 
           {isVerifying ? (
-            <div className="flex items-center justify-center space-x-2 text-xs text-[#FF7A00] font-semibold py-1">
+            <div className="flex items-center justify-center space-x-2 text-xs text-[#38BDF8] font-semibold py-1">
               <RefreshCw size={14} className="animate-spin" />
               <span>Validation automatique...</span>
             </div>
@@ -206,7 +206,7 @@ export function OtpVerificationModal({
           )}
 
           {error && (
-            <p className="text-xs text-[#FF2D00] bg-[#FF2D00]/10 border border-[#FF2D00]/30 rounded-xl px-3 py-2 font-medium">
+            <p className="text-xs text-red-400 bg-red-500/10 border border-red-500/30 rounded-xl px-3 py-2 font-medium">
               {error}
             </p>
           )}

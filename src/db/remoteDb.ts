@@ -1,22 +1,31 @@
 import { supabase } from './supabase';
 import {
   AppNotification,
+  ChatMessage,
   Coupon,
   Match,
+  MatchComment,
   RegisteredUserRecord,
   UserProfile,
-  VipPaymentRequest,
 } from '../types';
 
-export type StoreKind = 'matches' | 'coupons' | 'notifications' | 'vipRequests' | 'users' | 'settings';
+export type StoreKind =
+  | 'matches'
+  | 'coupons'
+  | 'notifications'
+  | 'users'
+  | 'settings'
+  | 'comments'
+  | 'chats';
 export type SupabaseSyncStatus = 'checking' | 'connected' | 'missing_table' | 'error';
 
 export interface RemoteDbSnapshot {
   matches: Match[];
   coupons: Coupon[];
   notifications: AppNotification[];
-  vipRequests: VipPaymentRequest[];
   users: RegisteredUserRecord[];
+  comments: MatchComment[];
+  chats: ChatMessage[];
   deletedAutoIds: string[];
 }
 
@@ -66,8 +75,9 @@ const EMPTY_SNAPSHOT: RemoteDbSnapshot = {
   matches: [],
   coupons: [],
   notifications: [],
-  vipRequests: [],
   users: [],
+  comments: [],
+  chats: [],
   deletedAutoIds: [],
 };
 
@@ -227,14 +237,16 @@ export const remoteDb = {
       matches: Array<{ item: Match; createdAt: number }>;
       coupons: Array<{ item: Coupon; createdAt: number }>;
       notifications: Array<{ item: AppNotification; createdAt: number }>;
-      vipRequests: Array<{ item: VipPaymentRequest; createdAt: number }>;
       users: Array<{ item: RegisteredUserRecord; createdAt: number }>;
+      comments: Array<{ item: MatchComment; createdAt: number }>;
+      chats: Array<{ item: ChatMessage; createdAt: number }>;
     } = {
       matches: [],
       coupons: [],
       notifications: [],
-      vipRequests: [],
       users: [],
+      comments: [],
+      chats: [],
     };
     let deletedAutoIds: string[] = [];
 
@@ -254,15 +266,21 @@ export const remoteDb = {
             createdAt,
           });
           break;
-        case 'vipRequests':
-          buckets.vipRequests.push({
-            item: row.payload as unknown as VipPaymentRequest,
-            createdAt,
-          });
-          break;
         case 'users':
           buckets.users.push({
             item: row.payload as unknown as RegisteredUserRecord,
+            createdAt,
+          });
+          break;
+        case 'comments':
+          buckets.comments.push({
+            item: row.payload as unknown as MatchComment,
+            createdAt,
+          });
+          break;
+        case 'chats':
+          buckets.chats.push({
+            item: row.payload as unknown as ChatMessage,
             createdAt,
           });
           break;
@@ -283,8 +301,9 @@ export const remoteDb = {
         matches: sortSnapshotItems(buckets.matches),
         coupons: sortSnapshotItems(buckets.coupons),
         notifications: sortSnapshotItems(buckets.notifications),
-        vipRequests: sortSnapshotItems(buckets.vipRequests),
         users: sortSnapshotItems(buckets.users),
+        comments: sortSnapshotItems(buckets.comments),
+        chats: sortSnapshotItems(buckets.chats),
         deletedAutoIds,
       },
     };
@@ -329,8 +348,34 @@ export const remoteDb = {
     return upsertRow('coupons', coupon.id, coupon);
   },
 
+  async saveCouponsBatch(coupons: Coupon[]): Promise<RemoteMutationResult> {
+    if (coupons.length === 0) return { ok: true };
+    const rows = coupons.map((c) => ({
+      id: c.id,
+      kind: 'coupons' as StoreKind,
+      payload: c as unknown as Record<string, unknown>,
+      created_at: extractCreatedAt(c.id),
+    }));
+
+    const { error } = await supabase.from('winday_data').upsert(rows, { onConflict: 'id' });
+    if (error) {
+      const missing = isMissingTableError(error);
+      setSupabaseStatus(missing ? 'missing_table' : 'error');
+      const errMsg = formatSupabaseError(error);
+      console.error('Supabase batch coupons upsert error:', error);
+      return { ok: false, error: errMsg };
+    }
+
+    setSupabaseStatus('connected');
+    return { ok: true };
+  },
+
   async deleteCoupon(couponId: string): Promise<RemoteMutationResult> {
     return deleteRow('coupons', couponId);
+  },
+
+  async saveComment(comment: MatchComment): Promise<RemoteMutationResult> {
+    return upsertRow('comments', comment.id, comment);
   },
 
   async saveNotification(notif: AppNotification): Promise<RemoteMutationResult> {
@@ -369,20 +414,16 @@ export const remoteDb = {
     return { ok: true };
   },
 
-  async saveVipRequest(req: VipPaymentRequest): Promise<RemoteMutationResult> {
-    return upsertRow('vipRequests', req.id, req);
-  },
-
-  async deleteVipRequest(reqId: string): Promise<RemoteMutationResult> {
-    return deleteRow('vipRequests', reqId);
-  },
-
   async saveRegisteredUser(record: RegisteredUserRecord): Promise<RemoteMutationResult> {
     return upsertRow('users', record.id, record);
   },
 
   async deleteRegisteredUser(userId: string): Promise<RemoteMutationResult> {
     return deleteRow('users', userId);
+  },
+
+  async saveChatMessage(msg: ChatMessage): Promise<RemoteMutationResult> {
+    return upsertRow('chats', msg.id, msg);
   },
 };
 

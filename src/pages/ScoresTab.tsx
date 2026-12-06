@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Lock, Trophy, Radio, PauseCircle } from 'lucide-react';
+import { Lock, Trophy, Radio, PauseCircle, ChevronRight } from 'lucide-react';
 import {
   Match,
   UserProfile,
@@ -7,7 +7,6 @@ import {
   SportType,
   formatSportWithEmoji,
   getMatchBetNumber,
-  isExactScoreMatch,
 } from '../types';
 import { TeamLogo } from '../components/TeamLogo';
 import { LeagueLogo } from '../components/LeagueLogo';
@@ -28,10 +27,9 @@ interface ScoresTabProps {
   user: UserProfile;
   favoriteMatchIds: string[];
   onToggleFavorite: (matchId: string) => void;
-  onGoToVip: () => void;
   onSelectMatch: (match: Match) => void;
   onDemoLockedClick?: () => void;
-  onOpenBeSoccerLive?: () => void;
+  onOpenLiveCenter?: () => void;
 }
 
 export function ScoresTab({
@@ -40,13 +38,12 @@ export function ScoresTab({
   user,
   favoriteMatchIds,
   onToggleFavorite,
-  onGoToVip,
   onSelectMatch,
   onDemoLockedClick,
-  onOpenBeSoccerLive,
+  onOpenLiveCenter,
 }: ScoresTabProps) {
   const [selectedDateFilter, setSelectedDateFilter] = useState<'passes' | 'hier' | 'aujourdhui' | 'demain'>('aujourdhui');
-  const [typeFilter, setTypeFilter] = useState<'Tous' | 'En direct' | 'Gratuit' | 'VIP' | SportType>('Tous');
+  const [typeFilter, setTypeFilter] = useState<'Tous' | 'En direct' | SportType>('Tous');
   const nowMs = useSharedNowMs(true);
 
   const getLocalDateKey = (offsetDays: number) => {
@@ -75,27 +72,23 @@ export function ScoresTab({
 
   // Filter matches by selected date/status (Passés / Hier / Aujourd'hui / Demain) and type/sport
   const filteredMatches = matches.filter((m) => {
+    const timing = computeMatchTimingState(m, nowMs, liveFeed);
+    const isEffectivelyFinished =
+      m.status === 'won' || m.status === 'lost' || timing.isFinished;
+
     if (selectedDateFilter === 'passes') {
-      if (m.status !== 'won' && m.status !== 'lost' && m.date >= todayKey) return false;
+      if (!isEffectivelyFinished && m.date >= todayKey) return false;
     } else if (selectedDateFilter === 'hier') {
       if (m.date !== yesterdayKey) return false;
     } else if (selectedDateFilter === 'demain') {
       if (m.date !== tomorrowKey) return false;
     } else {
-      // Aujourd'hui: uniquement les matchs du jour non terminés (les matchs Fin passent dans Passés)
-      if (m.date !== todayKey || m.status !== 'pending') return false;
+      // Aujourd'hui: uniquement les matchs du jour encore à venir ou en direct (les matchs finis passent en Fin / Passés)
+      if (m.date !== todayKey || isEffectivelyFinished) return false;
     }
 
-    const timing = computeMatchTimingState(m, nowMs, liveFeed);
-    if (typeFilter === 'En direct' && !(timing.isLiveNow && m.status === 'pending')) return false;
-    if (typeFilter === 'Gratuit' && m.isVip) return false;
-    if (typeFilter === 'VIP' && !m.isVip) return false;
-    if (
-      typeFilter !== 'Tous' &&
-      typeFilter !== 'En direct' &&
-      typeFilter !== 'Gratuit' &&
-      typeFilter !== 'VIP'
-    ) {
+    if (typeFilter === 'En direct' && !(timing.isLiveNow && !timing.isFinished && m.status === 'pending')) return false;
+    if (typeFilter !== 'Tous' && typeFilter !== 'En direct') {
       if (m.sport !== typeFilter) return false;
     }
     return true;
@@ -108,20 +101,20 @@ export function ScoresTab({
         <div className="pb-24 pt-3 px-4 sm:px-6 w-full space-y-4">
           <div className="flex items-center justify-between gap-2">
             <h2 className="text-lg font-bold text-white flex items-center space-x-2 drop-shadow-[0_2px_6px_rgba(0,0,0,0.9)]">
-              <Trophy className="text-[#FF2D00]" size={22} />
+              <Trophy className="text-[#38BDF8]" size={22} />
               <span>Scores & Pronostics Live</span>
             </h2>
 
-            {onOpenBeSoccerLive && (
+            {onOpenLiveCenter && (
               <button
                 type="button"
-                onClick={onOpenBeSoccerLive}
-                className="px-2.5 py-1.5 rounded-xl bg-[#121212]/80 backdrop-blur-md border border-[#FF2D00]/50 text-white text-[11px] font-bold flex items-center space-x-1.5 hover:border-[#FF7A00] transition-colors flex-shrink-0 shadow"
+                onClick={onOpenLiveCenter}
+                className="px-2.5 py-1.5 rounded-xl bg-[#121212]/80 backdrop-blur-md border border-[#38BDF8]/50 text-white text-[11px] font-bold flex items-center space-x-1.5 hover:border-[#7DD3FC] transition-colors flex-shrink-0 shadow"
               >
-                <Radio size={12} className="text-[#FF2D00] animate-pulse" />
-                <span>BeSoccer Direct</span>
+                <Radio size={12} className="text-[#38BDF8] animate-pulse" />
+                <span>Direct Live</span>
                 {liveFeedInProgressCount > 0 && (
-                  <span className="bg-[#FF2D00] text-white text-[9px] font-black px-1.5 py-0.2 rounded tabular-nums">
+                  <span className="bg-[#0EA5E9] text-white text-[9px] font-black px-1.5 py-0.2 rounded tabular-nums">
                     {liveFeedInProgressCount}
                   </span>
                 )}
@@ -134,7 +127,7 @@ export function ScoresTab({
         <button
           onClick={() => setSelectedDateFilter('passes')}
           className={`py-2 text-xs font-bold rounded-xl transition-all ${
-            selectedDateFilter === 'passes' ? 'bg-gradient-to-r from-[#FF2D00] to-[#FF7A00] text-white shadow' : 'text-[#A0A0A0] hover:text-white'
+            selectedDateFilter === 'passes' ? 'bg-gradient-to-r from-[#0284C7] to-[#38BDF8] text-white shadow' : 'text-[#A0A0A0] hover:text-white'
           }`}
         >
           Passés
@@ -142,7 +135,7 @@ export function ScoresTab({
         <button
           onClick={() => setSelectedDateFilter('hier')}
           className={`py-2 text-xs font-bold rounded-xl transition-all ${
-            selectedDateFilter === 'hier' ? 'bg-gradient-to-r from-[#FF2D00] to-[#FF7A00] text-white shadow' : 'text-[#A0A0A0] hover:text-white'
+            selectedDateFilter === 'hier' ? 'bg-gradient-to-r from-[#0284C7] to-[#38BDF8] text-white shadow' : 'text-[#A0A0A0] hover:text-white'
           }`}
         >
           Hier
@@ -150,7 +143,7 @@ export function ScoresTab({
         <button
           onClick={() => setSelectedDateFilter('aujourdhui')}
           className={`py-2 text-xs font-bold rounded-xl transition-all ${
-            selectedDateFilter === 'aujourdhui' ? 'bg-gradient-to-r from-[#FF2D00] to-[#FF7A00] text-white shadow' : 'text-[#A0A0A0] hover:text-white'
+            selectedDateFilter === 'aujourdhui' ? 'bg-gradient-to-r from-[#0284C7] to-[#38BDF8] text-white shadow' : 'text-[#A0A0A0] hover:text-white'
           }`}
         >
           Aujourd'hui
@@ -158,7 +151,7 @@ export function ScoresTab({
         <button
           onClick={() => setSelectedDateFilter('demain')}
           className={`py-2 text-xs font-bold rounded-xl transition-all ${
-            selectedDateFilter === 'demain' ? 'bg-gradient-to-r from-[#FF2D00] to-[#FF7A00] text-white shadow' : 'text-[#A0A0A0] hover:text-white'
+            selectedDateFilter === 'demain' ? 'bg-gradient-to-r from-[#0284C7] to-[#38BDF8] text-white shadow' : 'text-[#A0A0A0] hover:text-white'
           }`}
         >
           Demain
@@ -167,19 +160,19 @@ export function ScoresTab({
 
       {/* Filters bar */}
       <div className="flex space-x-2 overflow-x-auto pb-1 scrollbar-none">
-        {(['Tous', 'En direct', 'Gratuit', 'VIP', ...ALL_SPORTS] as const).map((filter) => (
+        {(['Tous', 'En direct', ...ALL_SPORTS] as const).map((filter) => (
           <button
             key={filter}
             onClick={() => setTypeFilter(filter)}
             className={`px-3.5 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-all flex items-center space-x-1 ${
               typeFilter === filter
-                ? 'bg-[#FF2D00] text-white shadow-md shadow-[#FF2D00]/30'
+                ? 'bg-gradient-to-r from-[#0284C7] to-[#0EA5E9] text-white shadow-md shadow-[#0EA5E9]/30'
                 : 'bg-zinc-900/70 backdrop-blur-md text-zinc-200 border border-white/12 hover:text-white'
             }`}
           >
             {filter === 'En direct' && <Radio size={11} className="animate-pulse" />}
             <span>
-              {filter === 'Tous' || filter === 'En direct' || filter === 'Gratuit' || filter === 'VIP'
+              {filter === 'Tous' || filter === 'En direct'
                 ? filter
                 : formatSportWithEmoji(filter)}
             </span>
@@ -198,7 +191,6 @@ export function ScoresTab({
         ) : (
           filteredMatches.map((match) => {
             const demoLocked = isMatchDemoLocked(match, isDemo, demoUnlockedIds, todayKey);
-            const isLocked = !demoLocked && match.isVip && !user.isVip;
             const isWon = match.status === 'won';
             const isLost = match.status === 'lost';
             const isFavorite = favoriteMatchIds.includes(match.id);
@@ -211,8 +203,6 @@ export function ScoresTab({
                 onClick={() => {
                   if (demoLocked) {
                     onDemoLockedClick?.();
-                  } else if (isLocked) {
-                    onGoToVip();
                   } else {
                     onSelectMatch(match);
                   }
@@ -223,9 +213,7 @@ export function ScoresTab({
                     : isWon
                     ? 'bg-[#00C853]/18 border-[#00C853]'
                     : isLost
-                    ? 'bg-[#FF2D00]/18 border-[#FF2D00]/55'
-                    : match.isVip
-                    ? 'bg-[#121212]/68 border-amber-500/45'
+                    ? 'bg-red-500/18 border-red-500/55'
                     : 'bg-[#121212]/68 border-white/14 hover:border-white/25'
                 }`}
               >
@@ -237,42 +225,44 @@ export function ScoresTab({
                         sport={match.sport}
                         size="w-6 h-6"
                       />
-                      <span className="bg-zinc-900 text-[#FF7A00] font-bold px-2 py-0.5 rounded-md border border-zinc-800 truncate">
+                      <span className="bg-zinc-900 text-[#38BDF8] font-bold px-2 py-0.5 rounded-md border border-zinc-800 truncate">
                         {formatSportWithEmoji(match.sport)} · {demoLocked ? 'Compétition' : match.league}
                       </span>
                       <span className="bg-zinc-900/95 border border-zinc-700 text-zinc-300 font-bold px-1.5 py-0.5 rounded-md tabular-nums flex-shrink-0">
                         {demoLocked ? 'Nº***********' : `Nº${getMatchBetNumber(match)}`}
                       </span>
-                      {!demoLocked && (isWon || isLost) && (
+                      {!demoLocked && (isWon || isLost || timing.isFinished) && (
                         <span className="bg-zinc-800 border border-zinc-600 text-white font-bold px-1.5 py-0.5 rounded-md uppercase flex-shrink-0">
                           Fin
                         </span>
                       )}
-                      {!demoLocked && timing.isHalfTime && match.status === 'pending' && (
+                      {!demoLocked && timing.isHalfTime && !timing.isFinished && match.status === 'pending' && (
                         <span className="bg-amber-500/20 border border-amber-500/50 text-amber-300 font-black px-1.5 py-0.5 rounded-md inline-flex items-center space-x-1 flex-shrink-0">
                           <PauseCircle size={9} />
                           <span>Half-time</span>
                         </span>
                       )}
-                      {!demoLocked && timing.isLiveNow && !timing.isHalfTime && match.status === 'pending' && (
-                        <span className="bg-[#FF2D00]/20 border border-[#FF2D00]/50 text-[#FF2D00] font-bold px-1.5 py-0.5 rounded-md inline-flex items-center space-x-1 flex-shrink-0">
+                      {!demoLocked && timing.isLiveNow && !timing.isHalfTime && !timing.isFinished && match.status === 'pending' && (
+                        <span className="bg-[#0EA5E9]/20 border border-[#38BDF8]/50 text-[#38BDF8] font-bold px-1.5 py-0.5 rounded-md inline-flex items-center space-x-1 flex-shrink-0">
                           <Radio size={9} className="animate-pulse" />
                           <span>EN DIRECT</span>
                         </span>
                       )}
-                      {!demoLocked && !timing.isLiveNow && match.isPreMatch && match.status === 'pending' && (
+                      {!demoLocked && !timing.isLiveNow && !timing.isFinished && match.isPreMatch && match.status === 'pending' && (
                         <span className="bg-zinc-800 text-zinc-300 font-semibold px-1.5 py-0.5 rounded-md flex-shrink-0">
                           Avant-match
                         </span>
                       )}
-                    </div>
-                    <div className="flex items-center space-x-2 flex-shrink-0">
-                      {match.isVip && (
-                        <span className="bg-amber-500/20 text-amber-400 font-bold px-2 py-0.5 rounded-full flex items-center space-x-1">
-                          <Lock size={10} />
-                          <span>VIP</span>
+                      {!demoLocked && timing.hasVar && (
+                        <span
+                          title={timing.varLabel || 'Intervention VAR'}
+                          className="bg-sky-500/20 border border-sky-400/65 text-sky-300 font-black px-1.5 py-0.5 rounded text-[9px] tracking-wider flex-shrink-0"
+                        >
+                          VAR
                         </span>
                       )}
+                    </div>
+                    <div className="flex items-center space-x-2 flex-shrink-0">
                       <MatchCountdown
                         match={match}
                         liveFeed={liveFeed}
@@ -291,108 +281,144 @@ export function ScoresTab({
                   </div>
 
                   <div className="flex items-center justify-between">
-                    <div className="flex items-center space-x-3 w-2/5">
-                      <TeamLogo teamName={demoLocked ? 'WD' : match.team1} size="w-9 h-9" />
-                      <span className="text-xs font-bold text-white truncate">
-                        {demoLocked ? 'Équipe Domicile' : match.team1}
-                      </span>
+                    <div className="flex items-center space-x-3 w-2/5 min-w-0">
+                      <TeamLogo teamName={demoLocked ? 'WS' : match.team1} size="w-9 h-9" />
+                      <div className="min-w-0 flex-1">
+                        <span className="text-xs font-bold text-white truncate block">
+                          {demoLocked ? 'Équipe Domicile' : match.team1}
+                        </span>
+                        {!demoLocked && (timing.homeYellow > 0 || timing.homeRed > 0) && (
+                          <div className="flex items-center space-x-1.5 mt-0.5 text-[9px] font-bold tabular-nums">
+                            {timing.homeYellow > 0 && (
+                              <span className="inline-flex items-center space-x-0.5 text-amber-300">
+                                <span className="inline-block w-2 h-2.5 rounded-[1px] bg-amber-400" />
+                                <span>{timing.homeYellow}</span>
+                              </span>
+                            )}
+                            {timing.homeRed > 0 && (
+                              <span className="inline-flex items-center space-x-0.5 text-red-400">
+                                <span className="inline-block w-2 h-2.5 rounded-[1px] bg-red-500" />
+                                <span>{timing.homeRed}</span>
+                              </span>
+                            )}
+                          </div>
+                        )}
+                      </div>
                     </div>
 
                     <div className="text-center w-1/5">
-                      <span className="text-[10px] text-[#A0A0A0] block font-bold mb-0.5">
-                        {demoLocked
-                          ? 'SCORE'
-                          : match.prediction
-                          ? 'PRONO'
-                          : isExactScoreMatch(match)
-                          ? 'SCORE EXACT'
-                          : 'SCORE'}
-                      </span>
                       {demoLocked ? (
-                        <div className="px-2.5 py-1 rounded-xl text-xs font-black inline-block bg-zinc-800 text-zinc-400">
-                          ?-?
-                        </div>
-                      ) : isLocked ? (
-                        <div className="flex items-center justify-center space-x-1 bg-red-500/20 text-red-500 px-2 py-1 rounded-xl text-xs font-bold">
-                          <Lock size={12} />
-                          <span>VIP</span>
-                        </div>
+                        <div className="text-xs font-black text-zinc-400 tabular-nums">?-?</div>
+                      ) : isWon || isLost || timing.isFinished ? (
+                        <>
+                          <div className="text-sm font-black text-white tabular-nums">
+                            {timing.liveScore || (match.score && match.score !== 'À venir' ? match.score : 'FIN')}
+                          </div>
+                          <span className="text-[9px] text-zinc-400 font-semibold block mt-0.5">
+                            Score final
+                          </span>
+                        </>
+                      ) : timing.isLiveNow ? (
+                        <>
+                          <div className="text-sm font-black text-[#00C853] tabular-nums">
+                            {timing.liveScore || '0 - 0'}
+                          </div>
+                          <span className="text-[9px] text-[#38BDF8] font-bold block mt-0.5 tabular-nums">
+                            {timing.displayClock}
+                          </span>
+                        </>
                       ) : (
                         <>
-                          <div
-                            className={`px-2.5 py-1 rounded-xl text-xs font-black inline-block max-w-full truncate ${
-                              isWon
-                                ? 'bg-[#00C853] text-white'
-                                : isLost
-                                ? 'bg-[#FF2D00] text-white'
-                                : 'bg-gradient-to-r from-[#FF2D00] to-[#FF7A00] text-white'
-                            }`}
-                          >
-                            {match.prediction || match.score}
+                          <div className="text-xs font-black text-zinc-100 tabular-nums">
+                            {match.time}
                           </div>
-                          {timing.liveScore && timing.isLiveNow && match.status === 'pending' && (
-                            <span className="text-[10px] text-[#00C853] font-black block mt-0.5 tabular-nums">
-                              Direct : {timing.liveScore}
-                            </span>
-                          )}
-                          {match.prediction && match.score && match.score !== match.prediction && match.score !== 'À venir' && (
-                            <span className="text-[10px] text-zinc-300 font-semibold block mt-0.5 tabular-nums">
-                              {match.isPreMatch && match.status === 'pending' ? `Score exact : ${match.score}` : match.score}
-                            </span>
+                          <span className="text-[9px] text-zinc-400 font-semibold block mt-0.5">
+                            VS
+                          </span>
+                        </>
+                      )}
+                    </div>
+
+                    <div className="flex items-center justify-end space-x-3 w-2/5 min-w-0">
+                      <div className="min-w-0 flex-1 text-right">
+                        <span className="text-xs font-bold text-white truncate block">
+                          {demoLocked ? 'Équipe Ext.' : match.team2}
+                        </span>
+                        {!demoLocked && (timing.awayYellow > 0 || timing.awayRed > 0) && (
+                          <div className="flex items-center justify-end space-x-1.5 mt-0.5 text-[9px] font-bold tabular-nums">
+                            {timing.awayYellow > 0 && (
+                              <span className="inline-flex items-center space-x-0.5 text-amber-300">
+                                <span className="inline-block w-2 h-2.5 rounded-[1px] bg-amber-400" />
+                                <span>{timing.awayYellow}</span>
+                              </span>
+                            )}
+                            {timing.awayRed > 0 && (
+                              <span className="inline-flex items-center space-x-0.5 text-red-400">
+                                <span className="inline-block w-2 h-2.5 rounded-[1px] bg-red-500" />
+                                <span>{timing.awayRed}</span>
+                              </span>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                      <TeamLogo teamName={demoLocked ? 'WS' : match.team2} size="w-9 h-9" />
+                    </div>
+                  </div>
+
+                  {!demoLocked && (timing.latestSub || timing.subCountHome + timing.subCountAway > 0) && (
+                    <div className="mt-2 flex items-center justify-between gap-2 text-[10px] text-emerald-300/95 bg-emerald-950/35 border border-emerald-500/20 rounded-lg px-2 py-1">
+                      <span className="truncate font-semibold">
+                        ⇄ {timing.latestSub || `${timing.subCountHome + timing.subCountAway} changement(s)`}
+                      </span>
+                      {timing.subCountHome + timing.subCountAway > 0 && (
+                        <span className="text-[9px] text-zinc-400 tabular-nums shrink-0">
+                          {timing.subCountHome}-{timing.subCountAway} rempl.
+                        </span>
+                      )}
+                    </div>
+                  )}
+
+                  <div className="flex justify-between items-center mt-3 pt-2.5 border-t border-zinc-800/80 text-[11px] gap-2">
+                    <div className="flex items-center space-x-2 tabular-nums min-w-0 truncate">
+                      {demoLocked ? (
+                        <span className="text-[#38BDF8] font-bold">Verrouillé</span>
+                      ) : isWon ? (
+                        <span className="text-[#00C853] font-bold">GAGNÉ · Cote {match.odds}</span>
+                      ) : isLost ? (
+                        <span className="text-red-400 font-bold">PERDU · Cote {match.odds}</span>
+                      ) : (
+                        <>
+                          <span className="text-[#A0A0A0]">
+                            Cote <strong className="text-white">{match.odds}</strong>
+                          </span>
+                          {match.points !== undefined && match.points > 0 && (
+                            <span className="text-[#38BDF8] font-bold">· {match.points} pts</span>
                           )}
                         </>
                       )}
                     </div>
 
-                    <div className="flex items-center justify-end space-x-3 w-2/5">
-                      <span className="text-xs font-bold text-white truncate text-right">
-                        {demoLocked ? 'Équipe Ext.' : match.team2}
-                      </span>
-                      <TeamLogo teamName={demoLocked ? 'WD' : match.team2} size="w-9 h-9" />
-                    </div>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        if (demoLocked) {
+                          onDemoLockedClick?.();
+                        } else {
+                          onSelectMatch(match);
+                        }
+                      }}
+                      className="text-[11px] font-bold text-[#38BDF8] hover:text-white transition-colors inline-flex items-center space-x-0.5 whitespace-nowrap shrink-0"
+                    >
+                      <span>Voir les pronostics</span>
+                      <ChevronRight size={13} />
+                    </button>
                   </div>
-
-                  {isLocked && !demoLocked && (
-                    <div className="mt-3 pt-2.5 border-t border-zinc-800 flex justify-between items-center">
-                      <span className="text-[11px] text-amber-400 font-medium">Pronostic VIP verrouillé</span>
-                      <button
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onGoToVip();
-                        }}
-                        className="px-3 py-1 bg-gradient-to-r from-[#FF2D00] to-[#FF7A00] text-white text-[11px] font-bold rounded-lg shadow"
-                      >
-                        Débloquer VIP
-                      </button>
-                    </div>
-                  )}
-
-                  {!isLocked && (
-                    <div className="flex justify-between items-center mt-3 pt-2 border-t border-zinc-800/80 text-[11px]">
-                      <div className="flex items-center space-x-2.5 tabular-nums">
-                        <span className="text-[#A0A0A0]">
-                          Cote: <strong className="text-white">{demoLocked ? '?.??' : match.odds}</strong>
-                        </span>
-                        {!demoLocked && match.points !== undefined && match.points > 0 && (
-                          <span className="text-[#FF7A00] font-bold">{match.points} pts</span>
-                        )}
-                      </div>
-                      {demoLocked ? (
-                        <span className="text-[#FF7A00] font-bold">Verrouillé</span>
-                      ) : isWon ? (
-                        <span className="text-[#00C853] font-bold">✅ GAGNÉ</span>
-                      ) : isLost ? (
-                        <span className="text-[#FF2D00] font-bold">❌ PERDU</span>
-                      ) : (
-                        <span className="text-[#00C853] font-semibold">{match.confidence}% Confiance</span>
-                      )}
-                    </div>
-                  )}
                 </div>
 
                 {demoLocked && (
                   <div className="absolute inset-0 z-10 flex flex-col items-center justify-center bg-black/35 backdrop-blur-[2px] p-3 text-center">
-                    <div className="w-9 h-9 rounded-full bg-zinc-900/95 border border-[#FF7A00]/60 flex items-center justify-center text-[#FF7A00] shadow-lg mb-1.5">
+                    <div className="w-9 h-9 rounded-full bg-zinc-900/95 border border-[#38BDF8]/60 flex items-center justify-center text-[#38BDF8] shadow-lg mb-1.5">
                       <Lock size={16} />
                     </div>
                     <p className="text-xs font-extrabold text-white drop-shadow">

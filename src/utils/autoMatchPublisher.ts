@@ -1,8 +1,9 @@
-import { Match, isExactScoreMatch } from '../types';
+import { Coupon, Match, isExactScoreMatch } from '../types';
 
 interface AutoSyncApiResponse {
   ok: boolean;
   matches?: Match[];
+  coupons?: Coupon[];
   generatedAt?: string;
   source?: string;
   error?: string;
@@ -10,9 +11,11 @@ interface AutoSyncApiResponse {
 
 export interface AutoSyncDiffResult {
   toUpsert: Match[];
+  couponsToUpsert: Coupon[];
   addedCount: number;
   updatedCount: number;
   settledCount: number;
+  addedCouponsCount: number;
   source: string;
 }
 
@@ -46,13 +49,16 @@ function normalizeTeamKey(name: string): string {
     .replace(/[^a-z0-9]/g, '');
 }
 
-function makeFixtureSignature(m: Pick<Match, 'date' | 'team1' | 'team2' | 'prediction' | 'isExactScore' | 'isPreMatch' | 'score'>): string {
+function makeFixtureSignature(
+  m: Pick<Match, 'date' | 'team1' | 'team2' | 'prediction' | 'isExactScore' | 'isPreMatch' | 'score'>
+): string {
   const exactTag = isExactScoreMatch(m as Match) ? 'exact' : 'main';
   return `${m.date}|${normalizeTeamKey(m.team1)}|${normalizeTeamKey(m.team2)}|${exactTag}`;
 }
 
 export async function fetchAndComputeAutoMatchUpdates(
   existingMatches: Match[],
+  existingCoupons: Coupon[],
   deletedAutoIds: string[]
 ): Promise<AutoSyncDiffResult> {
   const tzOffset = new Date().getTimezoneOffset();
@@ -118,7 +124,6 @@ export async function fetchAndComputeAutoMatchUpdates(
           resolvedDate: becameSettled ? incoming.resolvedDate : existing.resolvedDate,
           resolvedTime: becameSettled ? incoming.resolvedTime : existing.resolvedTime,
           analysisNote: incoming.analysisNote || existing.analysisNote,
-          besoccerUrl: incoming.besoccerUrl || existing.besoccerUrl,
         };
         toUpsert.push(merged);
         updatedCount++;
@@ -127,11 +132,66 @@ export async function fetchAndComputeAutoMatchUpdates(
     }
   }
 
+  // Build updated map of all latest matches so auto-coupons embed live/settled match state
+  const latestMatchMap = new Map<string, Match>(existingMatches.map((m) => [m.id, m]));
+  for (const m of toUpsert) {
+    latestMatchMap.set(m.id, m);
+  }
+
+  const couponsToUpsert: Coupon[] = [];
+  let addedCouponsCount = 0;
+  const existingCouponsById = new Map(existingCoupons.map((c) => [c.id, c]));
+  const incomingCoupons = Array.isArray(data.coupons) ? data.coupons : [];
+
+  for (const incomingCoupon of incomingCoupons) {
+    if (deletedSet.has(incomingCoupon.id)) continue;
+
+    const syncedMatches = incomingCoupon.matches.map(
+      (cm) => latestMatchMap.get(cm.id) || cm
+    );
+
+    const existingCoupon = existingCouponsById.get(incomingCoupon.id);
+    if (!existingCoupon) {
+      couponsToUpsert.push({
+        ...incomingCoupon,
+        matches: syncedMatches,
+        isAuto: true,
+      });
+      addedCouponsCount++;
+      continue;
+    }
+
+    // Refresh embedded match states on existing auto-coupons if any embedded match updated
+    let anyChanged = false;
+    const refreshedMatches = existingCoupon.matches.map((cm) => {
+      const latest = latestMatchMap.get(cm.id);
+      if (
+        latest &&
+        (latest.status !== cm.status ||
+          latest.score !== cm.score ||
+          Boolean(latest.isLive) !== Boolean(cm.isLive))
+      ) {
+        anyChanged = true;
+        return latest;
+      }
+      return cm;
+    });
+
+    if (anyChanged) {
+      couponsToUpsert.push({
+        ...existingCoupon,
+        matches: refreshedMatches,
+      });
+    }
+  }
+
   return {
     toUpsert,
+    couponsToUpsert,
     addedCount,
     updatedCount,
     settledCount,
-    source: data.source || 'BeSoccer',
+    addedCouponsCount,
+    source: data.source || 'WeScore Live',
   };
 }

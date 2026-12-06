@@ -61,7 +61,7 @@ export function FavoriteHeartButton({
             animate={{ scale: 1.75, opacity: 0 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.42, ease: 'easeOut' }}
-            className="absolute inset-0 rounded-full border border-[#FF2D00] pointer-events-none"
+            className="absolute inset-0 rounded-full border border-[#38BDF8] pointer-events-none"
           />
         )}
       </AnimatePresence>
@@ -83,7 +83,7 @@ export function FavoriteHeartButton({
         <Heart
           size={size}
           className={`transition-colors duration-200 ${
-            isFavorite ? 'text-[#FF2D00] fill-[#FF2D00]' : 'text-[#A0A0A0] hover:text-white'
+            isFavorite ? 'text-[#38BDF8] fill-[#38BDF8]' : 'text-[#A0A0A0] hover:text-white'
           }`}
         />
       </motion.span>

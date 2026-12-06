@@ -592,7 +592,7 @@ export async function getTeamLogoAsync(
 ): Promise<string> {
   if (!teamName) return '';
   const cleanName = teamName.trim();
-  if (!cleanName || cleanName === 'WD') return '';
+  if (!cleanName || cleanName === 'WD' || cleanName === 'WS') return '';
   const norm = normalizeLogoKey(cleanName);
   const cacheKey = options?.skipPrimaryMap ? `api:${norm}` : norm;
 
@@ -686,7 +686,7 @@ export async function getLeagueLogoAsync(
 }
 
 export function getInitials(name: string): string {
-  if (!name) return 'WD';
+  if (!name) return 'WS';
   return name
     .split(' ')
     .filter(Boolean)

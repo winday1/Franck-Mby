@@ -47,9 +47,9 @@ export function CountryPickerModal({
           transition={{ type: 'spring', stiffness: 320, damping: 32 }}
           className="fixed inset-0 z-50 w-full h-[100dvh] bg-[#0A0A0A] text-white flex flex-col overflow-hidden"
         >
-          {/* Orange Top Status-Bar Accent */}
+          {/* Sky-Blue Top Status-Bar Accent */}
           <div
-            className="w-full bg-gradient-to-r from-[#FF2D00] to-[#FF7A00] flex-shrink-0"
+            className="w-full bg-gradient-to-r from-[#0284C7] via-[#0EA5E9] to-[#38BDF8] flex-shrink-0"
             style={{ height: 'max(env(safe-area-inset-top, 0px), 3px)' }}
           />
 
@@ -60,13 +60,13 @@ export function CountryPickerModal({
                 type="button"
                 onClick={onClose}
                 aria-label="Retour"
-                className="p-2 rounded-xl bg-zinc-900 border border-zinc-800 text-zinc-200 hover:text-white hover:border-[#FF7A00] transition-colors"
+                className="p-2 rounded-xl bg-zinc-900 border border-zinc-800 text-zinc-200 hover:text-white hover:border-[#38BDF8] transition-colors"
               >
                 <ArrowLeft size={18} />
               </button>
               <div>
                 <h2 className="text-sm font-bold text-white flex items-center space-x-1.5">
-                  <Globe size={15} className="text-[#FF7A00]" />
+                  <Globe size={15} className="text-[#38BDF8]" />
                   <span>Choisir votre pays</span>
                 </h2>
                 <p className="text-[10px] text-[#A0A0A0] tabular-nums">
@@ -86,7 +86,7 @@ export function CountryPickerModal({
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Rechercher un pays ou indicatif (+243, France...)"
                 autoFocus
-                className="w-full bg-zinc-900 border border-zinc-700 text-white rounded-xl pl-10 pr-9 py-2.5 text-xs placeholder-zinc-400 focus:border-[#FF2D00] outline-none"
+                className="w-full bg-zinc-900 border border-zinc-700 text-white rounded-xl pl-10 pr-9 py-2.5 text-xs placeholder-zinc-400 focus:border-[#38BDF8] outline-none"
               />
               {query && (
                 <button
@@ -124,7 +124,7 @@ export function CountryPickerModal({
                     }}
                     className={`w-full px-3.5 py-3 rounded-2xl border text-left flex items-center justify-between transition-all ${
                       isSelected
-                        ? 'bg-gradient-to-r from-[#FF2D00]/15 to-[#FF7A00]/15 border-[#FF7A00] text-white'
+                        ? 'bg-gradient-to-r from-[#0EA5E9]/15 to-[#38BDF8]/15 border-[#38BDF8] text-white'
                         : 'bg-[#141414] border-zinc-800/80 hover:border-zinc-700 text-zinc-200'
                     }`}
                   >

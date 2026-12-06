@@ -13,7 +13,6 @@ import {
   XCircle,
   AlertTriangle,
   Info,
-  Crown,
   X,
 } from 'lucide-react';
 
@@ -22,8 +21,7 @@ export type ToastType =
   | 'success'
   | 'error'
   | 'warning'
-  | 'info'
-  | 'vip';
+  | 'info';
 
 export interface ToastInput {
   title: string;
@@ -67,9 +65,9 @@ const TOAST_STYLES: Record<
   }
 > = {
   notification: {
-    border: 'border-[#FF7A00]/60 shadow-[#FF2D00]/20',
-    iconBg: 'bg-gradient-to-br from-[#FF2D00] to-[#FF7A00] text-white',
-    progress: 'bg-gradient-to-r from-[#FF2D00] to-[#FF7A00]',
+    border: 'border-[#38BDF8]/60 shadow-[#0EA5E9]/20',
+    iconBg: 'bg-gradient-to-br from-[#0284C7] to-[#38BDF8] text-white',
+    progress: 'bg-gradient-to-r from-[#0284C7] to-[#38BDF8]',
     Icon: Bell,
   },
   success: {
@@ -79,9 +77,9 @@ const TOAST_STYLES: Record<
     Icon: CheckCircle2,
   },
   error: {
-    border: 'border-[#FF2D00]/70 shadow-[#FF2D00]/25',
-    iconBg: 'bg-[#FF2D00]/20 text-[#FF2D00] border border-[#FF2D00]/40',
-    progress: 'bg-[#FF2D00]',
+    border: 'border-red-500/70 shadow-red-500/25',
+    iconBg: 'bg-red-500/20 text-red-400 border border-red-500/40',
+    progress: 'bg-red-500',
     Icon: XCircle,
   },
   warning: {
@@ -92,15 +90,9 @@ const TOAST_STYLES: Record<
   },
   info: {
     border: 'border-zinc-700 shadow-black/40',
-    iconBg: 'bg-zinc-800 text-[#FF7A00] border border-zinc-700',
-    progress: 'bg-[#FF7A00]',
+    iconBg: 'bg-zinc-800 text-[#38BDF8] border border-zinc-700',
+    progress: 'bg-[#38BDF8]',
     Icon: Info,
-  },
-  vip: {
-    border: 'border-amber-400/70 shadow-amber-500/25',
-    iconBg: 'bg-gradient-to-br from-amber-400 to-[#FF7A00] text-black',
-    progress: 'bg-gradient-to-r from-amber-400 to-[#FF7A00]',
-    Icon: Crown,
   },
 };
 

@@ -1,5 +1,5 @@
 import React from 'react';
-import { Home, Trophy, Ticket, Crown, User } from 'lucide-react';
+import { Home, Trophy, MessageSquare, User } from 'lucide-react';
 import { motion } from 'motion/react';
 
 interface NavbarProps {
@@ -11,8 +11,7 @@ export function Navbar({ currentTab, onTabChange }: NavbarProps) {
   const tabs = [
     { id: 'accueil', label: 'Accueil', icon: Home },
     { id: 'scores', label: 'Scores', icon: Trophy },
-    { id: 'coupons', label: 'Coupons', icon: Ticket },
-    { id: 'vip', label: 'VIP', icon: Crown },
+    { id: 'chat', label: 'Chat', icon: MessageSquare },
     { id: 'profil', label: 'Profil', icon: User },
   ];
 
@@ -39,7 +38,7 @@ export function Navbar({ currentTab, onTabChange }: NavbarProps) {
                 {isActive && (
                   <motion.div
                     layoutId="activeTab"
-                    className="absolute inset-0 bg-gradient-to-r from-[#FF2D00] to-[#FF7A00] opacity-20 rounded-xl"
+                    className="absolute inset-0 bg-gradient-to-r from-[#0284C7] to-[#38BDF8] opacity-20 rounded-xl"
                     transition={{ type: 'spring', stiffness: 420, damping: 34, mass: 0.8 }}
                   />
                 )}
@@ -48,7 +47,7 @@ export function Navbar({ currentTab, onTabChange }: NavbarProps) {
                   transition={{ duration: 0.2 }}
                   className={`p-1.5 rounded-xl ${
                     isActive
-                      ? 'bg-gradient-to-r from-[#FF2D00] to-[#FF7A00] text-white shadow-lg shadow-[#FF2D00]/30'
+                      ? 'bg-gradient-to-r from-[#0284C7] to-[#38BDF8] text-white shadow-lg shadow-[#0EA5E9]/30'
                       : 'text-[#A0A0A0] hover:text-white'
                   }`}
                 >
@@ -56,7 +55,7 @@ export function Navbar({ currentTab, onTabChange }: NavbarProps) {
                 </motion.div>
                 <span
                   className={`text-[10px] mt-0.5 font-medium ${
-                    isActive ? 'text-transparent bg-clip-text bg-gradient-to-r from-[#FF2D00] to-[#FF7A00] font-bold' : 'text-[#A0A0A0]'
+                    isActive ? 'text-transparent bg-clip-text bg-gradient-to-r from-[#38BDF8] to-[#7DD3FC] font-bold' : 'text-[#A0A0A0]'
                   }`}
                 >
                   {tab.label}

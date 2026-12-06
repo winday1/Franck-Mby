@@ -33,11 +33,9 @@ export function getDemoUnlockedMatchIds(
   todayStr = getLocalTodayKey()
 ): Set<string> {
   const unlocked = new Set<string>();
-  const activeNonVip = matches.filter(
-    (m) => !isMatchValidatedOrPast(m, todayStr) && !m.isVip
-  );
-  const todayPending = activeNonVip.filter((m) => m.date === todayStr);
-  const futurePending = activeNonVip.filter((m) => m.date > todayStr);
+  const active = matches.filter((m) => !isMatchValidatedOrPast(m, todayStr));
+  const todayPending = active.filter((m) => m.date === todayStr);
+  const futurePending = active.filter((m) => m.date > todayStr);
   const ordered = [...todayPending, ...futurePending];
 
   for (const m of ordered) {
@@ -55,6 +53,5 @@ export function isMatchDemoLocked(
 ): boolean {
   if (!isDemo) return false;
   if (isMatchValidatedOrPast(match, todayStr)) return false;
-  if (match.isVip) return true;
   return !unlockedIds.has(match.id);
 }
