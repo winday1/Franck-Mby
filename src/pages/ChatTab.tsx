@@ -37,6 +37,7 @@ import { ChallengeModal } from '../components/ChallengeModal';
 import { TribuneLiveView } from '../components/TribuneLiveView';
 import { TeamLogo } from '../components/TeamLogo';
 import { useToast } from '../components/ToastProvider';
+import { isRestrictedAccountName } from '../utils/restrictedNames';
 
 interface ChatTabProps {
   currentUser: UserProfile;
@@ -79,7 +80,7 @@ interface ChatTabProps {
 
 const WATERMARK_EMOJIS = ['⚽', '💬', '🏆', '⚡', '🔥', '⚽', '🎯', '🏅', '⭐', '🏟️'];
 
-function WatermarkBackdrop() {
+const WatermarkBackdrop = React.memo(function WatermarkBackdrop() {
   return (
     <div
       aria-hidden="true"
@@ -92,7 +93,7 @@ function WatermarkBackdrop() {
       ))}
     </div>
   );
-}
+});
 
 function AvatarCircle({
   avatar,
@@ -220,6 +221,8 @@ export function ChatTab({
   const otherUsers = useMemo(
     () =>
       registeredUsers.filter((u) => {
+        if (u.isVerifiedPlayer) return false;
+        if (isRestrictedAccountName(u.name, { checkSportsNames: true })) return false;
         const uName = u.name.trim().toLowerCase();
         const uPhone = (u.whatsapp || '').replace(/\s+/g, '');
         if (cleanCurrentPhone && uPhone === cleanCurrentPhone) return false;
@@ -827,9 +830,21 @@ export function ChatTab({
                           <div className="flex items-center justify-between gap-2 mb-0.5 text-[10px]">
                             <button
                               type="button"
-                              disabled={mine || !senderRec}
+                              disabled={
+                                mine ||
+                                !senderRec ||
+                                Boolean(senderRec.isVerifiedPlayer) ||
+                                isRestrictedAccountName(senderRec.name, { checkSportsNames: true })
+                              }
                               onClick={() => {
-                                if (!mine && senderRec) setSelectedSenderMenu(senderRec);
+                                if (
+                                  !mine &&
+                                  senderRec &&
+                                  !senderRec.isVerifiedPlayer &&
+                                  !isRestrictedAccountName(senderRec.name, { checkSportsNames: true })
+                                ) {
+                                  setSelectedSenderMenu(senderRec);
+                                }
                               }}
                               className={`font-extrabold truncate ${
                                 senderCertified

@@ -36,6 +36,7 @@ import {
 import { LiveFeedMatch, computeMatchTimingState } from '../utils/liveMatchSync';
 import { isDemoAccount } from '../utils/demo';
 import { SuperWeScoreShareModal } from './SuperWeScoreShareModal';
+import { InstagramRingAvatar, TikTokVerifiedBadge } from './VerifiedBadge';
 import { useToast } from './ToastProvider';
 
 export interface PlayerTargetDescriptor {
@@ -64,15 +65,10 @@ interface PlayerProfileModalProps {
   onSubmitVote: (vote: PlayerRatingVote) => Promise<boolean>;
   onSubmitVerifiedReply: (reply: VerifiedPlayerReply) => Promise<boolean>;
   onOpenClub: (clubName: string, league?: string, sport?: string) => void;
+  isFollowingPlayer?: boolean;
+  onToggleFollowPlayer?: (playerName: string) => void;
   onDemoLockedClick?: () => void;
   onClose: () => void;
-}
-
-function getInitials(name: string): string {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return 'WS';
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-  return `${parts[0][0] || ''}${parts[parts.length - 1][0] || ''}`.toUpperCase();
 }
 
 export function PlayerProfileModal({
@@ -87,6 +83,8 @@ export function PlayerProfileModal({
   onSubmitVote,
   onSubmitVerifiedReply,
   onOpenClub,
+  isFollowingPlayer = false,
+  onToggleFollowPlayer,
   onDemoLockedClick,
   onClose,
 }: PlayerProfileModalProps) {
@@ -359,33 +357,23 @@ export function PlayerProfileModal({
             <div className="absolute -top-16 -right-16 w-48 h-48 rounded-full bg-sky-400/15 blur-3xl pointer-events-none" />
             <div className="absolute -bottom-16 -left-16 w-48 h-48 rounded-full bg-amber-400/15 blur-3xl pointer-events-none" />
 
-            {/* En haut : Photo, Nom, Club, Poste, Âge, Numéro */}
+            {/* En haut : Photo ronde (cercle violet Instagram), Nom + Badge bleu TikTok, Club, Poste, Âge, Numéro */}
             <div className="relative z-10 flex items-center gap-4">
-              <div className="relative shrink-0">
-                <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-2xl overflow-hidden border-2 border-amber-400/80 bg-slate-900 flex items-center justify-center shadow-xl">
-                  {displayPhoto ? (
-                    <img
-                      src={displayPhoto}
-                      alt={player.name}
-                      referrerPolicy="no-referrer"
-                      className="w-full h-full object-cover object-top"
-                    />
-                  ) : (
-                    <span className="text-2xl font-black text-sky-300">
-                      {getInitials(player.name)}
-                    </span>
-                  )}
-                </div>
-                <span className="absolute -bottom-2 -right-2 px-2 py-0.5 rounded-lg bg-slate-950 border border-amber-400/70 text-xs font-black text-amber-300 tabular-nums shadow">
-                  #{displayJersey}
-                </span>
-              </div>
+              <InstagramRingAvatar
+                src={displayPhoto}
+                alt={player.name}
+                sizeClass="w-20 h-20 sm:w-24 sm:h-24"
+                ringClass="p-[3px]"
+                badgeSize={20}
+                verified
+              />
 
               <div className="min-w-0 flex-1 space-y-1.5">
                 <div className="flex flex-wrap items-center gap-1.5">
                   <h2 className="text-xl sm:text-2xl font-black text-white leading-tight truncate">
                     {player.name}
                   </h2>
+                  <TikTokVerifiedBadge size={19} />
                   {showVerifiedBadge && (
                     <span className="inline-flex items-center space-x-1 px-2 py-0.5 rounded-full bg-sky-500/25 border border-sky-400/70 text-sky-200 text-[10px] font-black">
                       <BadgeCheck size={12} className="text-sky-300" />
@@ -394,7 +382,7 @@ export function PlayerProfileModal({
                   )}
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2 text-xs">
+                <div className="flex flex-wrap items-center gap-1.5 text-xs">
                   <button
                     type="button"
                     onClick={() => onOpenClub(displayClub, activeMatch?.league, player.sport)}
@@ -403,12 +391,28 @@ export function PlayerProfileModal({
                     <Shield size={12} />
                     <span>{displayClub}</span>
                   </button>
+                  <span className="px-2 py-1 rounded-lg bg-amber-400/15 border border-amber-400/40 text-amber-300 font-black tabular-nums">
+                    #{displayJersey}
+                  </span>
                   <span className="px-2 py-1 rounded-lg bg-white/5 border border-white/10 text-slate-200 font-semibold">
                     {displayPosition}
                   </span>
                   <span className="px-2 py-1 rounded-lg bg-white/5 border border-white/10 text-slate-300 font-semibold tabular-nums">
                     {displayAge}
                   </span>
+                  {onToggleFollowPlayer && (
+                    <button
+                      type="button"
+                      onClick={() => onToggleFollowPlayer(player.name)}
+                      className={`px-2.5 py-1 rounded-lg text-xs font-black transition-colors ${
+                        isFollowingPlayer
+                          ? 'bg-purple-500/30 border border-purple-400/60 text-purple-200'
+                          : 'bg-[#0EA5E9] text-white'
+                      }`}
+                    >
+                      {isFollowingPlayer ? '✓ Suivi' : '+ Suivre'}
+                    </button>
+                  )}
                 </div>
               </div>
             </div>

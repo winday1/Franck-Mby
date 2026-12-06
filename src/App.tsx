@@ -60,7 +60,7 @@ import { AdminLoginModal } from './components/AdminLoginModal';
 import { LiveMatchCenterModal } from './components/LiveMatchCenterModal';
 import { GlobalLoader } from './components/GlobalLoader';
 import { MatchDetailPage } from './components/MatchDetailPage';
-import { useSharedNowMs } from './components/MatchCountdown';
+import { useCoarseNowMs } from './components/MatchCountdown';
 import { DemoAuthPromptModal } from './components/DemoAuthPromptModal';
 import { WelcomeModal } from './components/WelcomeModal';
 import { RobotGuideModal } from './components/RobotGuideModal';
@@ -87,11 +87,12 @@ import {
 import { useToast } from './components/ToastProvider';
 import { HomeTab } from './pages/HomeTab';
 import { ScoresTab } from './pages/ScoresTab';
+import { VestiaireTab } from './pages/VestiaireTab';
 import { ChatTab } from './pages/ChatTab';
 import { ProfileTab } from './pages/ProfileTab';
 import { SwipeableTabs } from './components/SwipeableTabs';
 
-const BOTTOM_TABS = ['accueil', 'scores', 'chat', 'profil'] as const;
+const BOTTOM_TABS = ['accueil', 'scores', 'vestiaire', 'chat', 'profil'] as const;
 
 export default function App() {
   const [showSplash, setShowSplash] = useState(true);
@@ -147,7 +148,7 @@ export default function App() {
     isRefreshing: isLiveFeedRefreshing,
     refresh: refreshLiveFeed,
   } = useLiveMatchFeed(isAuthenticated);
-  const nowMs = useSharedNowMs(isAuthenticated);
+  const nowMs = useCoarseNowMs(isAuthenticated, 20_000);
   const autoPromotedLiveIdsRef = useRef<Set<string>>(new Set());
 
   const lastMutationAtRef = useRef(0);
@@ -264,7 +265,7 @@ export default function App() {
       target: {
         category?: NotificationCategory;
         matchId?: string;
-        targetTab?: 'accueil' | 'scores' | 'chat' | 'profil';
+        targetTab?: 'accueil' | 'scores' | 'vestiaire' | 'chat' | 'profil';
         playerName?: string;
         clubName?: string;
       },
@@ -678,7 +679,7 @@ export default function App() {
       return result;
     }
 
-    if (result.ok) {
+    if (result.ok && result.changed !== false) {
       applyRemoteSnapshot(result.snapshot);
     }
     return result;
@@ -801,17 +802,22 @@ export default function App() {
 
     void loadData();
 
+    let realtimeDebounce: ReturnType<typeof setTimeout> | null = null;
     const unsubscribeRealtime = remoteDb.subscribeRealtime(() => {
-      if (mounted) {
-        void syncFromRemote();
-      }
+      if (!mounted) return;
+      if (realtimeDebounce) clearTimeout(realtimeDebounce);
+      realtimeDebounce = setTimeout(() => {
+        if (mounted) {
+          void syncFromRemote();
+        }
+      }, 350);
     });
 
     const pollInterval = setInterval(() => {
       if (mounted) {
         void syncFromRemote();
       }
-    }, 1500);
+    }, 10_000);
 
     const autoPublishInterval = setInterval(() => {
       if (mounted && hasHydratedRemoteRef.current) {
@@ -831,6 +837,7 @@ export default function App() {
       mounted = false;
       unsubscribeStatus();
       unsubscribeRealtime();
+      if (realtimeDebounce) clearTimeout(realtimeDebounce);
       clearInterval(pollInterval);
       clearInterval(autoPublishInterval);
       window.removeEventListener('focus', handleVisibilityOrFocus);
@@ -1009,7 +1016,13 @@ export default function App() {
       const notifCat = url.searchParams.get('notifCat') as NotificationCategory | null;
       const matchId = url.searchParams.get('matchId') || undefined;
       const targetTab =
-        (url.searchParams.get('tab') as 'accueil' | 'scores' | 'chat' | 'profil' | null) || undefined;
+        (url.searchParams.get('tab') as
+          | 'accueil'
+          | 'scores'
+          | 'vestiaire'
+          | 'chat'
+          | 'profil'
+          | null) || undefined;
       const playerName = url.searchParams.get('player') || undefined;
       const clubName = url.searchParams.get('club') || undefined;
       if (notifCat || matchId || targetTab || playerName || clubName) {
@@ -1033,7 +1046,7 @@ export default function App() {
         data?: {
           category?: NotificationCategory;
           matchId?: string;
-          targetTab?: 'accueil' | 'scores' | 'chat' | 'profil';
+          targetTab?: 'accueil' | 'scores' | 'vestiaire' | 'chat' | 'profil';
           playerName?: string;
           clubName?: string;
         };
@@ -1747,6 +1760,54 @@ export default function App() {
     }
   };
 
+  const handleTogglePlayerSubscription = (playerName: string) => {
+    if (isDemoAccount(user)) {
+      setIsDemoAuthModalOpen(true);
+      return;
+    }
+    markMutated();
+    const userId = getCurrentUserRecordId();
+    const prefs = user.notificationPrefs || DEFAULT_NOTIFICATION_PREFS;
+    const existing = user.favoritePlayers || [];
+    const targetKey = playerName.trim().toLowerCase();
+    const alreadyFollowing = existing.some((p) => p.trim().toLowerCase() === targetKey);
+    const nextPlayers = alreadyFollowing
+      ? existing.filter((p) => p.trim().toLowerCase() !== targetKey)
+      : [playerName, ...existing];
+
+    const nextProfile: UserProfile = {
+      ...user,
+      favoritePlayers: nextPlayers,
+    };
+    userRef.current = nextProfile;
+    setUser(nextProfile);
+    sessionStore.saveUser(nextProfile);
+
+    const existingRec = registeredUsers.find((u) => u.id === userId);
+    if (existingRec) {
+      const updatedRec: RegisteredUserRecord = {
+        ...existingRec,
+        favoritePlayers: nextPlayers,
+      };
+      setRegisteredUsers((prev) => [updatedRec, ...prev.filter((u) => u.id !== userId)]);
+      void remoteDb.saveRegisteredUser(updatedRec);
+    }
+
+    void syncPushPreferencesToServer({
+      userId,
+      userName: nextProfile.name || 'Supporter',
+      favoriteClub: nextProfile.favoriteClub,
+      favoritePlayers: nextPlayers,
+      prefs,
+    });
+
+    showToast({
+      title: alreadyFollowing ? `Désabonné de ${playerName}` : `Vous suivez ${playerName} !`,
+      type: alreadyFollowing ? 'info' : 'success',
+      duration: 2400,
+    });
+  };
+
   const handleToggleVerifiedPlayer = (
     userId: string,
     verified: boolean,
@@ -1862,7 +1923,7 @@ export default function App() {
     setTimeout(() => {
       action();
       setIsLoading(false);
-    }, 700);
+    }, 120);
   };
 
   // Show 3-second animated splash screen on startup, then AuthScreen
@@ -2490,11 +2551,11 @@ export default function App() {
   ).length;
   const hasLiveMatch = liveMatchCount > 0;
 
-  const showTopHeader = !['scores', 'chat'].includes(currentTab);
+  const showTopHeader = !['scores', 'vestiaire', 'chat'].includes(currentTab);
 
   return (
     <div className="h-[100dvh] w-full bg-white text-slate-900 font-sans relative selection:bg-[#0EA5E9] selection:text-white overflow-hidden flex flex-col">
-      {/* Top Header (hidden on Scores and Chat) */}
+      {/* Top Header (hidden on Scores, Vestiaire, and Chat) */}
       <Header
         unreadCount={unreadCount}
         onOpenNotifications={() => setIsNotificationsOpen(true)}
@@ -2519,7 +2580,7 @@ export default function App() {
           tabs={BOTTOM_TABS}
           currentTab={currentTab}
           onTabChange={setCurrentTab}
-          selfScrollingIndices={[0, 1, 2]}
+          selfScrollingIndices={[0, 1, 2, 3]}
         >
           <HomeTab
             matches={visibleMatches}
@@ -2530,7 +2591,7 @@ export default function App() {
             onSelectMatch={(match) => setSelectedMatch(match)}
             onDemoLockedClick={() => setIsDemoAuthModalOpen(true)}
             onOpenLiveCenter={() => setIsLiveCenterOpen(true)}
-            onOpenDirectory={() => setIsDirectoryOpen(true)}
+            onOpenDirectory={() => setCurrentTab('vestiaire')}
           />
           <ScoresTab
             matches={visibleMatches}
@@ -2541,6 +2602,19 @@ export default function App() {
             onSelectMatch={(match) => setSelectedMatch(match)}
             onDemoLockedClick={() => setIsDemoAuthModalOpen(true)}
             onOpenLiveCenter={() => setIsLiveCenterOpen(true)}
+          />
+          <VestiaireTab
+            user={effectiveUser}
+            currentUserId={getCurrentUserRecordId()}
+            matches={visibleMatches}
+            allPlayerVotes={playerRatings}
+            allClubVotes={clubRatings}
+            allClubSubscriptions={clubSubscriptions}
+            onSelectPlayer={(p) => setActivePlayerTarget(p)}
+            onSelectClub={(c) => setActiveClubTarget(c)}
+            onToggleClubSubscription={handleToggleClubSubscription}
+            onTogglePlayerSubscription={handleTogglePlayerSubscription}
+            onDemoLockedClick={() => setIsDemoAuthModalOpen(true)}
           />
           <ChatTab
             currentUser={effectiveUser}
@@ -2809,6 +2883,13 @@ export default function App() {
             matchId: activePlayerTarget?.match?.id,
           })
         }
+        isFollowingPlayer={Boolean(
+          activePlayerTarget &&
+            (effectiveUser.favoritePlayers || []).some(
+              (p) => p.trim().toLowerCase() === activePlayerTarget.name.trim().toLowerCase()
+            )
+        )}
+        onToggleFollowPlayer={handleTogglePlayerSubscription}
         onDemoLockedClick={() => setIsDemoAuthModalOpen(true)}
         onClose={() => setActivePlayerTarget(null)}
       />

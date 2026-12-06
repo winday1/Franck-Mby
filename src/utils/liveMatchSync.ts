@@ -99,8 +99,12 @@ export function parseMatchTargetMs(dateStr?: string, timeStr?: string): number |
   return Number.isNaN(target) ? null : target;
 }
 
+const normalizedTeamCache = new Map<string, string>();
+
 function normalizeTeamName(name: string): string {
-  return name
+  const cached = normalizedTeamCache.get(name);
+  if (cached !== undefined) return cached;
+  const normalized = name
     .toLowerCase()
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
@@ -108,6 +112,11 @@ function normalizeTeamName(name: string): string {
     .replace(/[^a-z0-9\s]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
+  if (normalizedTeamCache.size > 2500) {
+    normalizedTeamCache.clear();
+  }
+  normalizedTeamCache.set(name, normalized);
+  return normalized;
 }
 
 function teamsRoughlyMatch(a: string, b: string): boolean {
@@ -125,24 +134,49 @@ function teamsRoughlyMatch(a: string, b: string): boolean {
   return tokensA.some((ta) => tokensB.some((tb) => ta === tb));
 }
 
+const feedMatchLookupCache = new WeakMap<
+  LiveFeedMatch[],
+  Map<string, { item: LiveFeedMatch; reversed: boolean } | null>
+>();
+
 function findMatchingLiveFeedWithOrder(
   match: Pick<Match, 'team1' | 'team2'>,
   liveFeed: LiveFeedMatch[]
 ): { item: LiveFeedMatch; reversed: boolean } | null {
   if (!liveFeed || liveFeed.length === 0) return null;
 
+  let perFeedMap = feedMatchLookupCache.get(liveFeed);
+  if (!perFeedMap) {
+    perFeedMap = new Map();
+    feedMatchLookupCache.set(liveFeed, perFeedMap);
+  }
+
+  const lookupKey = `${match.team1}::${match.team2}`;
+  if (perFeedMap.has(lookupKey)) {
+    return perFeedMap.get(lookupKey) || null;
+  }
+
+  let matched: { item: LiveFeedMatch; reversed: boolean } | null = null;
   for (const item of liveFeed) {
     const directOrder =
       teamsRoughlyMatch(match.team1, item.homeTeam) &&
       teamsRoughlyMatch(match.team2, item.awayTeam);
-    if (directOrder) return { item, reversed: false };
+    if (directOrder) {
+      matched = { item, reversed: false };
+      break;
+    }
 
     const reverseOrder =
       teamsRoughlyMatch(match.team1, item.awayTeam) &&
       teamsRoughlyMatch(match.team2, item.homeTeam);
-    if (reverseOrder) return { item, reversed: true };
+    if (reverseOrder) {
+      matched = { item, reversed: true };
+      break;
+    }
   }
-  return null;
+
+  perFeedMap.set(lookupKey, matched);
+  return matched;
 }
 
 export function findMatchingLiveFeed(

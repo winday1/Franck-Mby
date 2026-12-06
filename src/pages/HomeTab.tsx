@@ -25,7 +25,7 @@ import {
 } from '../types';
 import { TeamLogo } from '../components/TeamLogo';
 import { LeagueLogo } from '../components/LeagueLogo';
-import { MatchCountdown, useSharedNowMs } from '../components/MatchCountdown';
+import { MatchCountdown, useCoarseNowMs } from '../components/MatchCountdown';
 import { LiveFeedMatch, computeMatchTimingState } from '../utils/liveMatchSync';
 import { FavoriteHeartButton } from '../components/FavoriteHeartButton';
 import {
@@ -70,7 +70,7 @@ export function HomeTab({
   const [homeView, setHomeView] = useState<'matchs' | 'favoris' | 'termines'>('matchs');
   const [carouselIndex, setCarouselIndex] = useState(0);
   const exactScoresTrackRef = React.useRef<HTMLDivElement | null>(null);
-  const nowMs = useSharedNowMs(true);
+  const nowMs = useCoarseNowMs(true, 20_000);
 
   const getLocalTodayStr = () => {
     const now = new Date();

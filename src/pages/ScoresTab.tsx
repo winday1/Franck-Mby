@@ -10,7 +10,7 @@ import {
 } from '../types';
 import { TeamLogo } from '../components/TeamLogo';
 import { LeagueLogo } from '../components/LeagueLogo';
-import { MatchCountdown, useSharedNowMs } from '../components/MatchCountdown';
+import { MatchCountdown, useCoarseNowMs } from '../components/MatchCountdown';
 import { LiveFeedMatch, computeMatchTimingState } from '../utils/liveMatchSync';
 import { FavoriteHeartButton } from '../components/FavoriteHeartButton';
 import {
@@ -44,7 +44,7 @@ export function ScoresTab({
 }: ScoresTabProps) {
   const [selectedDateFilter, setSelectedDateFilter] = useState<'passes' | 'hier' | 'aujourdhui' | 'demain'>('aujourdhui');
   const [typeFilter, setTypeFilter] = useState<'Tous' | 'En direct' | SportType>('Tous');
-  const nowMs = useSharedNowMs(true);
+  const nowMs = useCoarseNowMs(true, 20_000);
 
   const getLocalDateKey = (offsetDays: number) => {
     const d = new Date();
@@ -71,28 +71,32 @@ export function ScoresTab({
   );
 
   // Filter matches by selected date/status (Passés / Hier / Aujourd'hui / Demain) and type/sport
-  const filteredMatches = matches.filter((m) => {
-    const timing = computeMatchTimingState(m, nowMs, liveFeed);
-    const isEffectivelyFinished =
-      m.status === 'won' || m.status === 'lost' || timing.isFinished;
+  const filteredMatches = useMemo(
+    () =>
+      matches.filter((m) => {
+        const timing = computeMatchTimingState(m, nowMs, liveFeed);
+        const isEffectivelyFinished =
+          m.status === 'won' || m.status === 'lost' || timing.isFinished;
 
-    if (selectedDateFilter === 'passes') {
-      if (!isEffectivelyFinished && m.date >= todayKey) return false;
-    } else if (selectedDateFilter === 'hier') {
-      if (m.date !== yesterdayKey) return false;
-    } else if (selectedDateFilter === 'demain') {
-      if (m.date !== tomorrowKey) return false;
-    } else {
-      // Aujourd'hui: uniquement les matchs du jour encore à venir ou en direct (les matchs finis passent en Fin / Passés)
-      if (m.date !== todayKey || isEffectivelyFinished) return false;
-    }
+        if (selectedDateFilter === 'passes') {
+          if (!isEffectivelyFinished && m.date >= todayKey) return false;
+        } else if (selectedDateFilter === 'hier') {
+          if (m.date !== yesterdayKey) return false;
+        } else if (selectedDateFilter === 'demain') {
+          if (m.date !== tomorrowKey) return false;
+        } else {
+          if (m.date !== todayKey || isEffectivelyFinished) return false;
+        }
 
-    if (typeFilter === 'En direct' && !(timing.isLiveNow && !timing.isFinished && m.status === 'pending')) return false;
-    if (typeFilter !== 'Tous' && typeFilter !== 'En direct') {
-      if (m.sport !== typeFilter) return false;
-    }
-    return true;
-  });
+        if (typeFilter === 'En direct' && !(timing.isLiveNow && !timing.isFinished && m.status === 'pending'))
+          return false;
+        if (typeFilter !== 'Tous' && typeFilter !== 'En direct') {
+          if (m.sport !== typeFilter) return false;
+        }
+        return true;
+      }),
+    [matches, nowMs, liveFeed, selectedDateFilter, todayKey, yesterdayKey, tomorrowKey, typeFilter]
+  );
 
   return (
     <div className="relative h-full w-full overflow-hidden">

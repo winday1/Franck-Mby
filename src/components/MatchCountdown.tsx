@@ -44,6 +44,21 @@ export function useSharedNowMs(enabled: boolean): number {
   return now;
 }
 
+export function useCoarseNowMs(enabled: boolean, intervalMs = 20_000): number {
+  const [now, setNow] = useState<number>(() => Date.now());
+
+  useEffect(() => {
+    if (!enabled) return;
+    setNow(Date.now());
+    const timer = setInterval(() => {
+      setNow(Date.now());
+    }, intervalMs);
+    return () => clearInterval(timer);
+  }, [enabled, intervalMs]);
+
+  return now;
+}
+
 export function useMatchTimingState(
   match: Pick<
     Match,

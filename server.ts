@@ -7,6 +7,12 @@ import { generateAutoMatches } from './server/autoMatchEngine.ts';
 import { getMatchLineups, getMatchLiveEventsSummary } from './server/matchLineupEngine.ts';
 import { getClubProfile, getPlayerBioProfile, checkRestrictedSportsName } from './server/playerClubEngine.ts';
 import {
+  getVestiaireDirectory,
+  searchWorldClubs,
+  searchWorldPlayers,
+  warmVestiaireDirectory,
+} from './server/vestiaireEngine.ts';
+import {
   dispatchPushNotification,
   getRecentGoalEvents,
   getVapidPublicKey,
@@ -138,6 +144,46 @@ async function startServer() {
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Erreur vérification nom';
       res.status(500).json({ ok: false, blocked: false, error: message });
+    }
+  });
+
+  app.get('/api/vestiaire/directory', async (_req, res) => {
+    try {
+      const dir = await getVestiaireDirectory();
+      res.json(dir);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Erreur chargement Vestiaire';
+      res.status(500).json({ ok: false, players: [], clubs: [], error: message });
+    }
+  });
+
+  app.get('/api/vestiaire/search-players', async (req, res) => {
+    try {
+      const q = typeof req.query.q === 'string' ? req.query.q.trim().slice(0, 80) : '';
+      if (q.length < 2) {
+        res.json({ ok: true, players: [] });
+        return;
+      }
+      const players = await searchWorldPlayers(q);
+      res.json({ ok: true, players });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Erreur recherche joueurs';
+      res.status(500).json({ ok: false, players: [], error: message });
+    }
+  });
+
+  app.get('/api/vestiaire/search-clubs', async (req, res) => {
+    try {
+      const q = typeof req.query.q === 'string' ? req.query.q.trim().slice(0, 80) : '';
+      if (q.length < 2) {
+        res.json({ ok: true, clubs: [] });
+        return;
+      }
+      const clubs = await searchWorldClubs(q);
+      res.json({ ok: true, clubs });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Erreur recherche clubs';
+      res.status(500).json({ ok: false, clubs: [], error: message });
     }
   });
 
@@ -364,6 +410,7 @@ async function startServer() {
   app.listen(PORT, '0.0.0.0', () => {
     console.log(`WeScore server running on http://0.0.0.0:${PORT}`);
     startLiveGoalWatcher();
+    warmVestiaireDirectory();
   });
 }
 

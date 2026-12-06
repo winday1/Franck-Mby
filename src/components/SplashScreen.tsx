@@ -159,7 +159,7 @@ export function SplashScreen({ onComplete }: SplashScreenProps) {
   useEffect(() => {
     const timer = setTimeout(() => {
       onCompleteRef.current();
-    }, 3000);
+    }, 1500);
 
     return () => clearTimeout(timer);
   }, []);

@@ -1,5 +1,5 @@
 import React from 'react';
-import { Home, Trophy, MessageSquare, User } from 'lucide-react';
+import { Home, Trophy, Shirt, MessageSquare, User } from 'lucide-react';
 import { motion } from 'motion/react';
 
 interface NavbarProps {
@@ -11,20 +11,21 @@ export function Navbar({ currentTab, onTabChange }: NavbarProps) {
   const tabs = [
     { id: 'accueil', label: 'Accueil', icon: Home },
     { id: 'scores', label: 'Scores', icon: Trophy },
+    { id: 'vestiaire', label: 'Vestiaire', icon: Shirt },
     { id: 'chat', label: 'Chat', icon: MessageSquare },
     { id: 'profil', label: 'Profil', icon: User },
   ];
 
   return (
     <div
-      className="fixed bottom-0 left-0 right-0 z-40 flex justify-center px-6 pointer-events-none"
+      className="fixed bottom-0 left-0 right-0 z-40 flex justify-center px-3 sm:px-6 pointer-events-none"
       style={{ paddingBottom: 'max(env(safe-area-inset-bottom, 0px), 10px)' }}
     >
       <nav
         aria-label="Navigation principale"
-        className="pointer-events-auto w-full max-w-[336px] sm:max-w-[376px] bg-white/95 backdrop-blur-md border border-slate-200 rounded-2xl px-1.5 py-1.5 shadow-[0_8px_30px_rgba(15,23,42,0.12)]"
+        className="pointer-events-auto w-full max-w-[396px] sm:max-w-[440px] bg-white/95 backdrop-blur-md border border-slate-200 rounded-2xl px-1.5 py-1.5 shadow-[0_8px_30px_rgba(15,23,42,0.12)]"
       >
-        <div className="flex justify-around items-center w-full">
+        <div className="grid grid-cols-5 items-center w-full">
           {tabs.map((tab) => {
             const Icon = tab.icon;
             const isActive = currentTab === tab.id;
@@ -32,8 +33,9 @@ export function Navbar({ currentTab, onTabChange }: NavbarProps) {
             return (
               <button
                 key={tab.id}
+                type="button"
                 onClick={() => onTabChange(tab.id)}
-                className="relative flex flex-col items-center py-1 px-2 transition-all duration-200"
+                className="relative flex flex-col items-center justify-center min-h-[46px] py-1 px-1 transition-all duration-200"
               >
                 {isActive && (
                   <motion.div
@@ -43,7 +45,7 @@ export function Navbar({ currentTab, onTabChange }: NavbarProps) {
                   />
                 )}
                 <motion.div
-                  animate={{ scale: isActive ? 1.12 : 1 }}
+                  animate={{ scale: isActive ? 1.1 : 1 }}
                   transition={{ duration: 0.2 }}
                   className={`p-1.5 rounded-xl ${
                     isActive
@@ -51,10 +53,10 @@ export function Navbar({ currentTab, onTabChange }: NavbarProps) {
                       : 'text-slate-500 hover:text-slate-900'
                   }`}
                 >
-                  <Icon size={18} />
+                  <Icon size={17} />
                 </motion.div>
                 <span
-                  className={`text-[10px] mt-0.5 font-medium ${
+                  className={`text-[10px] mt-0.5 font-medium whitespace-nowrap ${
                     isActive ? 'text-[#0284C7] font-bold' : 'text-slate-500'
                   }`}
                 >

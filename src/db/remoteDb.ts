@@ -57,6 +57,7 @@ export interface RemoteMutationResult {
 
 export interface FetchAllResult {
   ok: boolean;
+  changed?: boolean;
   error?: string;
   supabaseStatus: SupabaseSyncStatus;
   snapshot: RemoteDbSnapshot;
@@ -111,6 +112,8 @@ const EMPTY_SNAPSHOT: RemoteDbSnapshot = {
 
 let currentSupabaseStatus: SupabaseSyncStatus = 'checking';
 const statusListeners = new Set<(status: SupabaseSyncStatus) => void>();
+let lastSnapshotFingerprint = '';
+let lastSnapshotCache: RemoteDbSnapshot | null = null;
 
 function setSupabaseStatus(next: SupabaseSyncStatus): void {
   if (currentSupabaseStatus !== next) {
@@ -243,6 +246,7 @@ export const remoteDb = {
     const { data, error } = await supabase
       .from('winday_data')
       .select('id, kind, payload, created_at')
+      .neq('kind', 'push_subscriptions')
       .order('created_at', { ascending: false });
 
     if (error) {
@@ -260,6 +264,17 @@ export const remoteDb = {
 
     setSupabaseStatus('connected');
     const rows = (Array.isArray(data) ? data : []) as WindayDataRow[];
+    const fingerprint = rows
+      .map((r) => `${r.id}:${r.created_at}:${JSON.stringify(r.payload || {}).length}`)
+      .join('|');
+    if (fingerprint === lastSnapshotFingerprint && lastSnapshotCache) {
+      return {
+        ok: true,
+        changed: false,
+        supabaseStatus: 'connected',
+        snapshot: lastSnapshotCache,
+      };
+    }
 
     const buckets: {
       matches: Array<{ item: Match; createdAt: number }>;
@@ -378,25 +393,30 @@ export const remoteDb = {
       }
     }
 
+    const nextSnapshot: RemoteDbSnapshot = {
+      matches: sortSnapshotItems(buckets.matches),
+      coupons: sortSnapshotItems(buckets.coupons),
+      notifications: sortSnapshotItems(buckets.notifications),
+      users: sortSnapshotItems(buckets.users),
+      comments: sortSnapshotItems(buckets.comments),
+      chats: sortSnapshotItems(buckets.chats),
+      lockedPredictions: sortSnapshotItems(buckets.lockedPredictions),
+      challenges: sortSnapshotItems(buckets.challenges),
+      tribuneReactions: sortSnapshotItems(buckets.tribuneReactions),
+      playerRatings: sortSnapshotItems(buckets.playerRatings),
+      playerReplies: sortSnapshotItems(buckets.playerReplies),
+      clubRatings: sortSnapshotItems(buckets.clubRatings),
+      clubSubscriptions: sortSnapshotItems(buckets.clubSubscriptions),
+      deletedAutoIds,
+    };
+    lastSnapshotFingerprint = fingerprint;
+    lastSnapshotCache = nextSnapshot;
+
     return {
       ok: true,
+      changed: true,
       supabaseStatus: 'connected',
-      snapshot: {
-        matches: sortSnapshotItems(buckets.matches),
-        coupons: sortSnapshotItems(buckets.coupons),
-        notifications: sortSnapshotItems(buckets.notifications),
-        users: sortSnapshotItems(buckets.users),
-        comments: sortSnapshotItems(buckets.comments),
-        chats: sortSnapshotItems(buckets.chats),
-        lockedPredictions: sortSnapshotItems(buckets.lockedPredictions),
-        challenges: sortSnapshotItems(buckets.challenges),
-        tribuneReactions: sortSnapshotItems(buckets.tribuneReactions),
-        playerRatings: sortSnapshotItems(buckets.playerRatings),
-        playerReplies: sortSnapshotItems(buckets.playerReplies),
-        clubRatings: sortSnapshotItems(buckets.clubRatings),
-        clubSubscriptions: sortSnapshotItems(buckets.clubSubscriptions),
-        deletedAutoIds,
-      },
+      snapshot: nextSnapshot,
     };
   },
 

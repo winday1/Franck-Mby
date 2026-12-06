@@ -24,7 +24,7 @@ import {
   computeClubAggregatedStats,
   normalizeEntityKey,
 } from '../utils/ratingsAndCards';
-import { TeamLogo } from './TeamLogo';
+import { InstagramRingAvatar, TikTokVerifiedBadge } from './VerifiedBadge';
 import { isDemoAccount } from '../utils/demo';
 import { useToast } from './ToastProvider';
 
@@ -237,22 +237,23 @@ export function ClubProfileModal({
             <div className="relative z-10 px-5 pb-5 -mt-12 space-y-4">
               <div className="flex items-end justify-between gap-3">
                 <div className="flex items-end space-x-3.5 min-w-0">
-                  <div className="w-20 h-20 rounded-2xl bg-slate-950 border-2 border-sky-400/70 p-2 flex items-center justify-center shadow-xl shrink-0">
-                    {info?.logoUrl ? (
-                      <img
-                        src={info.logoUrl}
-                        alt={club.name}
-                        referrerPolicy="no-referrer"
-                        className="w-full h-full object-contain"
-                      />
-                    ) : (
-                      <TeamLogo teamName={club.name} size="w-14 h-14" />
-                    )}
-                  </div>
+                  <InstagramRingAvatar
+                    src={info?.logoUrl}
+                    alt={club.name}
+                    sizeClass="w-20 h-20"
+                    ringClass="p-[3px]"
+                    badgeSize={19}
+                    verified
+                    isClub
+                    teamLogoFallback={club.name}
+                  />
                   <div className="min-w-0 pb-1">
-                    <h2 className="text-xl font-black text-white truncate">
-                      {info?.officialName || club.name}
-                    </h2>
+                    <div className="flex items-center space-x-1.5 min-w-0">
+                      <h2 className="text-xl font-black text-white truncate">
+                        {info?.officialName || club.name}
+                      </h2>
+                      <TikTokVerifiedBadge size={18} />
+                    </div>
                     <p className="text-xs text-sky-300 font-semibold truncate">
                       {info?.leagueName || club.league || 'Compétition officielle'}
                     </p>
