@@ -1,5 +1,5 @@
 import crypto from 'crypto';
-import webpush from 'web-push';
+import * as webpush from 'web-push';
 import { createClient } from '@supabase/supabase-js';
 
 export type ServerNotificationCategory = 'goals' | 'ratings' | 'chat' | 'prematch' | 'general';
