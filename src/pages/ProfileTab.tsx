@@ -1,5 +1,22 @@
 import React, { useMemo, useState } from 'react';
-import { User, Phone, LogOut, Edit3, BarChart3, Globe, ChevronRight, Sparkles, Lock, Swords, Clock, BadgeCheck, Shield } from 'lucide-react';
+import {
+  User,
+  Phone,
+  LogOut,
+  Edit3,
+  BarChart3,
+  Globe,
+  ChevronRight,
+  Sparkles,
+  Lock,
+  Swords,
+  Clock,
+  BadgeCheck,
+  Shield,
+  Bell,
+  BellRing,
+  CheckCircle2,
+} from 'lucide-react';
 import {
   ResponsiveContainer,
   BarChart,
@@ -10,7 +27,15 @@ import {
   Cell,
   CartesianGrid,
 } from 'recharts';
-import { ClubSubscription, FaceOffChallenge, LockedPrediction, Match, UserProfile } from '../types';
+import {
+  ClubSubscription,
+  DEFAULT_NOTIFICATION_PREFS,
+  FaceOffChallenge,
+  LockedPrediction,
+  Match,
+  NotificationPreferences,
+  UserProfile,
+} from '../types';
 import { Country } from '../data/countries';
 import { CountryPickerModal } from '../components/CountryPickerModal';
 import { verifyAccountNameWithServer } from '../utils/restrictedNames';
@@ -18,6 +43,8 @@ import { useToast } from '../components/ToastProvider';
 import { buildUserIdentityKeys, getEffectiveUserIdentity } from '../utils/predictionsAndChallenges';
 import { LockedPredictionCard } from '../components/LockedPredictionCard';
 import { ChallengeCard } from '../components/ChallengeCard';
+import { PWAInstallButton } from '../components/PWAInstallButton';
+import { getNotificationPermissionState } from '../utils/pushNotifications';
 
 interface ProfileTabProps {
   user: UserProfile;
@@ -33,6 +60,10 @@ interface ProfileTabProps {
   onOpenMyVerifiedPlayerPage?: () => void;
   onOpenClub?: (clubName: string) => void;
   onUpdateUser: (updated: Partial<UserProfile>) => void;
+  onUpdateNotificationPrefs?: (prefs: NotificationPreferences) => void;
+  onOpenFavoriteClubPicker?: () => void;
+  onRequestEnablePush?: () => void;
+  onSendTestNotification?: () => void;
   onLogout: () => void;
   onOpenRobotGuide?: () => void;
 }
@@ -70,9 +101,15 @@ export function ProfileTab({
   onOpenMyVerifiedPlayerPage,
   onOpenClub,
   onUpdateUser,
+  onUpdateNotificationPrefs,
+  onOpenFavoriteClubPicker,
+  onRequestEnablePush,
+  onSendTestNotification,
   onLogout,
   onOpenRobotGuide,
 }: ProfileTabProps) {
+  const notifPrefs: NotificationPreferences = user.notificationPrefs || DEFAULT_NOTIFICATION_PREFS;
+  const pushPermission = getNotificationPermissionState();
   const [isEditing, setIsEditing] = useState(false);
   const [name, setName] = useState(user.name);
   const [whatsapp, setWhatsApp] = useState(user.whatsapp);
@@ -323,6 +360,129 @@ export function ProfileTab({
             <Phone size={12} />
             <span>{user.whatsapp || 'Aucun numéro WhatsApp'}</span>
           </p>
+        </div>
+      </div>
+
+      {/* Réglages des Notifications & Club Préféré */}
+      <div className="bg-white border border-slate-200 rounded-2xl p-4 space-y-3.5 shadow-sm">
+        <div className="flex items-center justify-between gap-2">
+          <h4 className="text-xs font-bold text-slate-800 uppercase tracking-wider flex items-center space-x-1.5">
+            <Bell size={14} className="text-[#0284C7]" />
+            <span>Réglages Notifications</span>
+          </h4>
+          {pushPermission === 'granted' ? (
+            <span className="inline-flex items-center space-x-1 px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-[10px] font-bold">
+              <CheckCircle2 size={11} />
+              <span>Actives en arrière-plan</span>
+            </span>
+          ) : (
+            <button
+              type="button"
+              onClick={onRequestEnablePush}
+              className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-full bg-[#0284C7] text-white text-[10px] font-bold shadow-sm hover:opacity-90"
+            >
+              <BellRing size={11} />
+              <span>Autoriser</span>
+            </button>
+          )}
+        </div>
+
+        {/* Club préféré */}
+        <div className="flex items-center justify-between bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5">
+          <div className="min-w-0">
+            <p className="text-[10px] uppercase tracking-wider font-bold text-slate-400">
+              Club préféré
+            </p>
+            <p className="text-xs font-black text-slate-900 truncate">
+              {user.favoriteClub || 'Aucun club choisi'}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onOpenFavoriteClubPicker}
+            className="px-2.5 py-1.5 rounded-lg bg-white border border-sky-200 text-[11px] font-bold text-[#0284C7] hover:bg-sky-50 flex-shrink-0"
+          >
+            {user.favoriteClub ? 'Changer' : 'Choisir'}
+          </button>
+        </div>
+
+        {/* Interrupteurs des 4 catégories */}
+        <div className="space-y-2">
+          {(
+            [
+              {
+                key: 'goals',
+                label: '⚽ Buts en direct (<3s)',
+                desc: 'Dès qu’un but est marqué + lien direct vers le chat',
+              },
+              {
+                key: 'ratings',
+                label: '⭐ Notes de mes joueurs préférés',
+                desc: 'Variations de note FIFA & progression de ton club',
+              },
+              {
+                key: 'chat',
+                label: '💬 Messages du chat & Défis',
+                desc: 'Réponses avec photo de profil & défis face-à-face',
+              },
+              {
+                key: 'prematch',
+                label: '⏰ Rappels avant-match (15 min)',
+                desc: 'Viens noter les joueurs et verrouiller ton prono',
+              },
+              {
+                key: 'general',
+                label: '📢 Infos générales',
+                desc: 'Annonces WeScore non urgentes (désactivé par défaut)',
+              },
+            ] as Array<{ key: keyof NotificationPreferences; label: string; desc: string }>
+          ).map((item) => {
+            const enabled = Boolean(notifPrefs[item.key]);
+            return (
+              <div
+                key={item.key}
+                className="flex items-center justify-between gap-3 py-1.5 border-b border-slate-100 last:border-b-0"
+              >
+                <div className="min-w-0">
+                  <p className="text-xs font-bold text-slate-900">{item.label}</p>
+                  <p className="text-[10px] text-slate-500">{item.desc}</p>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={enabled}
+                  onClick={() => {
+                    onUpdateNotificationPrefs?.({
+                      ...notifPrefs,
+                      [item.key]: !enabled,
+                    });
+                  }}
+                  className={`relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ${
+                    enabled ? 'bg-[#0EA5E9]' : 'bg-slate-300'
+                  }`}
+                >
+                  <span
+                    className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition duration-200 ${
+                      enabled ? 'translate-x-5' : 'translate-x-0'
+                    }`}
+                  />
+                </button>
+              </div>
+            );
+          })}
+        </div>
+
+        <div className="flex flex-col space-y-2 pt-1">
+          {onSendTestNotification && (
+            <button
+              type="button"
+              onClick={onSendTestNotification}
+              className="w-full py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold transition-colors"
+            >
+              Tester une alerte but en direct ⚽
+            </button>
+          )}
+          <PWAInstallButton />
         </div>
       </div>
 

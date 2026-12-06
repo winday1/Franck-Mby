@@ -247,13 +247,39 @@ export interface MatchComment {
   createdAtMs: number;
 }
 
+export type NotificationCategory = 'goals' | 'ratings' | 'chat' | 'prematch' | 'general';
+
+export interface NotificationPreferences {
+  goals: boolean;
+  ratings: boolean;
+  chat: boolean;
+  prematch: boolean;
+  general: boolean;
+}
+
+export const DEFAULT_NOTIFICATION_PREFS: NotificationPreferences = {
+  goals: true,
+  ratings: true,
+  chat: true,
+  prematch: true,
+  general: false,
+};
+
 export interface AppNotification {
   id: string;
   title: string;
   message: string;
   time: string;
   read: boolean;
+  category?: NotificationCategory;
+  avatarUrl?: string;
+  actionLabel?: string;
+  targetTab?: 'accueil' | 'scores' | 'chat' | 'profil';
   matchId?: string;
+  playerName?: string;
+  clubName?: string;
+  senderId?: string;
+  createdAtMs?: number;
 }
 
 export type PlayerVotePhase = 'pre' | 'live60' | 'verdict';
@@ -365,6 +391,10 @@ export interface UserProfile {
   isVerifiedPlayer?: boolean;
   verifiedPlayerName?: string;
   verifiedPlayerClub?: string;
+  favoriteClub?: string;
+  favoritePlayers?: string[];
+  notificationPrefs?: NotificationPreferences;
+  hasAnsweredPushPrompt?: boolean;
   lastSeenAt?: number;
 }
 
@@ -382,6 +412,10 @@ export interface RegisteredUserRecord {
   isVerifiedPlayer?: boolean;
   verifiedPlayerName?: string;
   verifiedPlayerClub?: string;
+  favoriteClub?: string;
+  favoritePlayers?: string[];
+  notificationPrefs?: NotificationPreferences;
+  hasAnsweredPushPrompt?: boolean;
   lastSeenAt?: number;
   authType: 'signup' | 'login' | 'demo';
   firstSeenAt: string;

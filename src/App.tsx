@@ -16,6 +16,9 @@ import {
   VerifiedPlayerReply,
   ClubRatingVote,
   ClubSubscription,
+  NotificationCategory,
+  NotificationPreferences,
+  DEFAULT_NOTIFICATION_PREFS,
   generateReferenceNumber,
 } from './types';
 import {
@@ -64,6 +67,18 @@ import { RobotGuideModal } from './components/RobotGuideModal';
 import { PlayerProfileModal, PlayerTargetDescriptor } from './components/PlayerProfileModal';
 import { ClubProfileModal, ClubTargetDescriptor } from './components/ClubProfileModal';
 import { PlayersClubsDirectoryModal } from './components/PlayersClubsDirectoryModal';
+import { PushPermissionPromptModal } from './components/PushPermissionPromptModal';
+import { FavoriteClubPickerModal } from './components/FavoriteClubPickerModal';
+import {
+  dispatchServerPush,
+  getNotificationPermissionState,
+  playNotificationChime,
+  showSystemNotificationIfGranted,
+  subscribeToWeScorePush,
+  syncPushPreferencesToServer,
+  WESCORE_PUSH_ICON,
+} from './utils/pushNotifications';
+import { computePlayerAggregatedStats } from './utils/ratingsAndCards';
 import {
   triggerConfetti,
   triggerHapticFeedback,
@@ -115,6 +130,8 @@ export default function App() {
   const [isDemoAuthModalOpen, setIsDemoAuthModalOpen] = useState(false);
   const [isLiveCenterOpen, setIsLiveCenterOpen] = useState(false);
   const [isDirectoryOpen, setIsDirectoryOpen] = useState(false);
+  const [isFavoriteClubPickerOpen, setIsFavoriteClubPickerOpen] = useState(false);
+  const [isPushPromptOpen, setIsPushPromptOpen] = useState(false);
   const [activePlayerTarget, setActivePlayerTarget] = useState<PlayerTargetDescriptor | null>(null);
   const [activeClubTarget, setActiveClubTarget] = useState<ClubTargetDescriptor | null>(null);
   const [welcomeAuthType, setWelcomeAuthType] = useState<'signup' | 'login' | 'demo' | null>(null);
@@ -135,6 +152,12 @@ export default function App() {
 
   const lastMutationAtRef = useRef(0);
   const seenNotificationIdsRef = useRef<Set<string> | null>(null);
+  const seenChatIdsRef = useRef<Set<string> | null>(null);
+  const seenChallengeIdsRef = useRef<Set<string> | null>(null);
+  const seenGoalEventIdsRef = useRef<Set<string>>(new Set());
+  const notifiedPreMatchIdsRef = useRef<Set<string>>(new Set());
+  const lastLiveGoalPollMsRef = useRef<number>(Date.now());
+  const localEphemeralNotifsRef = useRef<AppNotification[]>([]);
   const previousMatchStatusesRef = useRef<Map<string, Match['status']> | null>(null);
   const celebratedMatchIdsRef = useRef<Set<string>>(new Set());
   const [showWonBanner, setShowWonBanner] = useState(false);
@@ -226,6 +249,64 @@ export default function App() {
     lastMutationAtRef.current = Date.now();
   };
 
+  const isCategoryEnabled = useCallback((cat?: NotificationCategory): boolean => {
+    const prefs = userRef.current.notificationPrefs || DEFAULT_NOTIFICATION_PREFS;
+    if (!cat || cat === 'general') return prefs.general;
+    if (cat === 'goals') return prefs.goals;
+    if (cat === 'ratings') return prefs.ratings;
+    if (cat === 'chat') return prefs.chat;
+    if (cat === 'prematch') return prefs.prematch;
+    return true;
+  }, []);
+
+  const navigateFromNotification = useCallback(
+    (
+      target: {
+        category?: NotificationCategory;
+        matchId?: string;
+        targetTab?: 'accueil' | 'scores' | 'chat' | 'profil';
+        playerName?: string;
+        clubName?: string;
+      },
+      allMatches: Match[]
+    ) => {
+      if (target.playerName) {
+        setActivePlayerTarget({
+          name: target.playerName,
+          clubName: target.clubName || 'Club',
+        });
+        return;
+      }
+      if (target.clubName && !target.matchId) {
+        setActiveClubTarget({
+          name: target.clubName,
+          sport: 'Football',
+        });
+        return;
+      }
+      if (target.targetTab === 'chat' || target.category === 'goals' || target.category === 'chat') {
+        if (target.matchId) {
+          setPendingTribuneMatchId(target.matchId);
+        }
+        setCurrentTab('chat');
+        return;
+      }
+      if (target.matchId) {
+        const found = allMatches.find((m) => m.id === target.matchId);
+        if (found) {
+          setSelectedMatch(found);
+          return;
+        }
+      }
+      if (target.targetTab) {
+        setCurrentTab(target.targetTab);
+        return;
+      }
+      setIsNotificationsOpen(true);
+    },
+    []
+  );
+
   const getToastTypeForNotification = (notif: AppNotification) => {
     const lower = notif.title.toLowerCase();
     if (lower.includes('non validé') || lower.includes('refus')) return 'error' as const;
@@ -233,26 +314,35 @@ export default function App() {
     return 'notification' as const;
   };
 
+  const pushLocalNotification = useCallback((notif: AppNotification) => {
+    const nextLocal = [
+      notif,
+      ...localEphemeralNotifsRef.current.filter((n) => n.id !== notif.id),
+    ].slice(0, 35);
+    localEphemeralNotifsRef.current = nextLocal;
+    setNotifications((prev) => [notif, ...prev.filter((n) => n.id !== notif.id)].slice(0, 60));
+  }, []);
+
   const triggerToastForNotification = useCallback(
     (notif: AppNotification, allMatches: Match[]) => {
+      if (notif.category && !isCategoryEnabled(notif.category)) {
+        return;
+      }
+      if (notif.category) {
+        playNotificationChime(notif.category);
+      }
       showToast({
         title: notif.title,
         message: notif.message,
         type: getToastTypeForNotification(notif),
-        duration: 5000,
+        avatarUrl: notif.avatarUrl,
+        duration: 5500,
         onClick: () => {
-          if (notif.matchId) {
-            const found = allMatches.find((m) => m.id === notif.matchId);
-            if (found) {
-              setSelectedMatch(found);
-              return;
-            }
-          }
-          setIsNotificationsOpen(true);
+          navigateFromNotification(notif, allMatches);
         },
       });
     },
-    [showToast]
+    [showToast, isCategoryEnabled, navigateFromNotification]
   );
 
   const applyRemoteSnapshot = useCallback(
@@ -285,10 +375,158 @@ export default function App() {
           (n) => !seenNotificationIdsRef.current!.has(n.id) && !n.read
         );
         snapshot.notifications.forEach((n) => seenNotificationIdsRef.current!.add(n.id));
-        // Show newest first (up to 3)
         newlyArrived.slice(0, 3).forEach((n) => {
           triggerToastForNotification(n, snapshot.matches);
+          if (document.visibilityState === 'hidden' && isCategoryEnabled(n.category)) {
+            void showSystemNotificationIfGranted({
+              title: n.title,
+              body: n.message,
+              icon: n.avatarUrl || WESCORE_PUSH_ICON,
+              tag: n.id,
+              category: n.category || 'general',
+              data: {
+                matchId: n.matchId,
+                targetTab: n.targetTab,
+                playerName: n.playerName,
+                clubName: n.clubName,
+              },
+            });
+          }
         });
+      }
+
+      // WhatsApp-style incoming Chat & Challenge notifications with sender avatar
+      const incomingChats = snapshot.chats || [];
+      const incomingChallenges = snapshot.challenges || [];
+      const curU = userRef.current;
+      const curKeys = curU.name
+        ? buildUserIdentityKeys(curU.name, curU.whatsapp)
+        : new Set<string>();
+
+      if (seenChatIdsRef.current === null) {
+        seenChatIdsRef.current = new Set(incomingChats.map((c) => c.id));
+      } else {
+        const newChats = incomingChats.filter((c) => !seenChatIdsRef.current!.has(c.id));
+        incomingChats.forEach((c) => seenChatIdsRef.current!.add(c.id));
+
+        if (isCategoryEnabled('chat') && curKeys.size > 0) {
+          for (const chatMsg of newChats.slice(0, 2)) {
+            const fromSelf =
+              curKeys.has(chatMsg.senderId.trim().toLowerCase()) ||
+              curKeys.has(chatMsg.senderName.trim().toLowerCase());
+            if (fromSelf || chatMsg.challengeId) continue;
+
+            const isDmToMe =
+              !chatMsg.recipientId || curKeys.has(chatMsg.recipientId.trim().toLowerCase());
+            if (!isDmToMe) continue;
+
+            const senderAvatar =
+              chatMsg.senderAvatar ||
+              snapshot.users.find(
+                (u) =>
+                  u.id.toLowerCase() === chatMsg.senderId.toLowerCase() ||
+                  u.name.trim().toLowerCase() === chatMsg.senderName.trim().toLowerCase()
+              )?.avatar ||
+              WESCORE_PUSH_ICON;
+
+            const chatNotif: AppNotification = {
+              id: `notif_chat_${chatMsg.id}`,
+              title: chatMsg.recipientId
+                ? `💬 ${chatMsg.senderName} a répondu`
+                : `💬 ${chatMsg.senderName} dans le chat`,
+              message: `"${chatMsg.text}"`,
+              time: "À l'instant",
+              read: false,
+              category: 'chat',
+              avatarUrl: senderAvatar,
+              actionLabel: 'Répondre dans le chat',
+              targetTab: 'chat',
+              matchId: chatMsg.matchId,
+              senderId: chatMsg.senderId,
+              createdAtMs: chatMsg.createdAtMs || Date.now(),
+            };
+            playNotificationChime('chat');
+            showToast({
+              title: chatNotif.title,
+              message: chatNotif.message,
+              type: 'notification',
+              avatarUrl: senderAvatar,
+              duration: 5500,
+              onClick: () => navigateFromNotification(chatNotif, snapshot.matches),
+            });
+            pushLocalNotification(chatNotif);
+            if (document.visibilityState === 'hidden') {
+              void showSystemNotificationIfGranted({
+                title: chatNotif.title,
+                body: chatNotif.message,
+                icon: senderAvatar,
+                tag: chatNotif.id,
+                category: 'chat',
+                data: {
+                  matchId: chatMsg.matchId,
+                  targetTab: 'chat',
+                  senderId: chatMsg.senderId,
+                },
+              });
+            }
+          }
+        }
+      }
+
+      if (seenChallengeIdsRef.current === null) {
+        seenChallengeIdsRef.current = new Set(incomingChallenges.map((c) => c.id));
+      } else {
+        const newChals = incomingChallenges.filter((c) => !seenChallengeIdsRef.current!.has(c.id));
+        incomingChallenges.forEach((c) => seenChallengeIdsRef.current!.add(c.id));
+
+        if (isCategoryEnabled('chat') && curKeys.size > 0) {
+          for (const ch of newChals.slice(0, 2)) {
+            const targetsMe =
+              curKeys.has(ch.opponentId.trim().toLowerCase()) ||
+              curKeys.has(ch.opponentName.trim().toLowerCase());
+            if (!targetsMe || ch.status !== 'pending') continue;
+
+            const avatar = ch.challengerAvatar || WESCORE_PUSH_ICON;
+            const chalNotif: AppNotification = {
+              id: `notif_chal_${ch.id}`,
+              title: '🔥 Défi lancé !',
+              message: `${ch.challengerName} te défie : "${ch.tauntText || `${ch.team1} ${ch.challengerHomeScore}-${ch.challengerAwayScore} ${ch.team2}`}"`,
+              time: "À l'instant",
+              read: false,
+              category: 'chat',
+              avatarUrl: avatar,
+              actionLabel: 'Relever le défi',
+              targetTab: 'chat',
+              matchId: ch.matchId,
+              senderId: ch.challengerId,
+              createdAtMs: ch.createdAtMs || Date.now(),
+            };
+            playNotificationChime('chat');
+            showToast({
+              title: chalNotif.title,
+              message: chalNotif.message,
+              type: 'notification',
+              avatarUrl: avatar,
+              duration: 6000,
+              onClick: () => navigateFromNotification(chalNotif, snapshot.matches),
+            });
+            pushLocalNotification(chalNotif);
+            if (document.visibilityState === 'hidden') {
+              void showSystemNotificationIfGranted({
+                title: chalNotif.title,
+                body: chalNotif.message,
+                icon: avatar,
+                tag: chalNotif.id,
+                category: 'chat',
+                data: {
+                  matchId: ch.matchId,
+                  targetTab: 'chat',
+                  senderId: ch.challengerId,
+                },
+              });
+            }
+          }
+        }
       }
 
       if (previousMatchStatusesRef.current === null) {
@@ -342,18 +580,30 @@ export default function App() {
       setPlayerReplies(snapshot.playerReplies || []);
       setClubRatings(snapshot.clubRatings || []);
       setClubSubscriptions(snapshot.clubSubscriptions || []);
-      setNotifications(snapshot.notifications);
+
+      // Merge recent local ephemeral alerts (goals, chat, challenge, prematch) with remote notifications
+      const cutoffMs = Date.now() - 30 * 60_000;
+      const activeLocal = localEphemeralNotifsRef.current.filter(
+        (n) => (n.createdAtMs || Date.now()) >= cutoffMs
+      );
+      localEphemeralNotifsRef.current = activeLocal;
+      const remoteIds = new Set(snapshot.notifications.map((n) => n.id));
+      const mergedNotifs = [
+        ...activeLocal.filter((n) => !remoteIds.has(n.id)),
+        ...snapshot.notifications,
+      ].slice(0, 60);
+      setNotifications(mergedNotifs);
       setRegisteredUsers(snapshot.users);
 
-      // Keep local active user points / Devin Certifié / 24h penalty / Vérifié par WeScore synchronized
+      // Keep local active user points / Devin Certifié / 24h penalty / Vérifié par WeScore / Push prefs synchronized
       const curUser = userRef.current;
       if (curUser && curUser.name) {
-        const curKeys = buildUserIdentityKeys(curUser.name, curUser.whatsapp);
+        const curKeys2 = buildUserIdentityKeys(curUser.name, curUser.whatsapp);
         const matchingRec = snapshot.users.find(
           (u) =>
-            curKeys.has(u.id.toLowerCase()) ||
-            curKeys.has(u.name.trim().toLowerCase()) ||
-            (u.whatsapp && curKeys.has(u.whatsapp.replace(/\s+/g, '')))
+            curKeys2.has(u.id.toLowerCase()) ||
+            curKeys2.has(u.name.trim().toLowerCase()) ||
+            (u.whatsapp && curKeys2.has(u.whatsapp.replace(/\s+/g, '')))
         );
         if (matchingRec) {
           const nextPoints = Math.max(curUser.points || 0, matchingRec.points || 0);
@@ -371,6 +621,12 @@ export default function App() {
           const nextVerifiedPlayer = Boolean(matchingRec.isVerifiedPlayer);
           const nextVerifiedName = matchingRec.verifiedPlayerName;
           const nextVerifiedClub = matchingRec.verifiedPlayerClub;
+          const nextFavClub = curUser.favoriteClub || matchingRec.favoriteClub;
+          const nextFavPlayers = curUser.favoritePlayers || matchingRec.favoritePlayers;
+          const nextPrefs = curUser.notificationPrefs || matchingRec.notificationPrefs;
+          const nextAnsweredPush = Boolean(
+            curUser.hasAnsweredPushPrompt || matchingRec.hasAnsweredPushPrompt
+          );
           if (
             nextPoints !== (curUser.points || 0) ||
             nextCertified !== Boolean(curUser.isCertifiedSeer) ||
@@ -378,6 +634,8 @@ export default function App() {
             nextVerifiedPlayer !== Boolean(curUser.isVerifiedPlayer) ||
             nextVerifiedName !== curUser.verifiedPlayerName ||
             nextVerifiedClub !== curUser.verifiedPlayerClub ||
+            nextFavClub !== curUser.favoriteClub ||
+            nextAnsweredPush !== Boolean(curUser.hasAnsweredPushPrompt) ||
             JSON.stringify(nextPenalty || null) !== JSON.stringify(curUser.activePenalty || null)
           ) {
             const syncedProfile: UserProfile = {
@@ -389,6 +647,10 @@ export default function App() {
               isVerifiedPlayer: nextVerifiedPlayer,
               verifiedPlayerName: nextVerifiedName,
               verifiedPlayerClub: nextVerifiedClub,
+              favoriteClub: nextFavClub,
+              favoritePlayers: nextFavPlayers,
+              notificationPrefs: nextPrefs,
+              hasAnsweredPushPrompt: nextAnsweredPush,
             };
             userRef.current = syncedProfile;
             setUser(syncedProfile);
@@ -397,7 +659,14 @@ export default function App() {
         }
       }
     },
-    [triggerToastForNotification, launchWonCelebration]
+    [
+      triggerToastForNotification,
+      launchWonCelebration,
+      isCategoryEnabled,
+      navigateFromNotification,
+      pushLocalNotification,
+      showToast,
+    ]
   );
 
   const syncFromRemote = useCallback(async () => {
@@ -581,6 +850,230 @@ export default function App() {
       setIsRobotGuideOpen(true);
     }
   }, [showSplash, isAuthenticated, hasSeenRobotGuide, welcomeAuthType, isLoading]);
+
+  // Fast 2-second Live Goal Poller (<3s notification delivery)
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    let cancelled = false;
+
+    const pollGoals = async () => {
+      if (cancelled || !isCategoryEnabled('goals')) return;
+      try {
+        const since = lastLiveGoalPollMsRef.current;
+        const res = await fetch(`/api/live/goal-events?since=${since}`);
+        if (!res.ok) return;
+        const data = (await res.json()) as {
+          ok?: boolean;
+          goals?: Array<{
+            id: string;
+            homeTeam: string;
+            awayTeam: string;
+            homeScore: number;
+            awayScore: number;
+            scorer?: string;
+            clock: string;
+            title: string;
+            body: string;
+            createdAtMs: number;
+          }>;
+          events?: Array<{
+            id: string;
+            homeTeam: string;
+            awayTeam: string;
+            homeScore: number;
+            awayScore: number;
+            scorer?: string;
+            clock: string;
+            title: string;
+            body: string;
+            createdAtMs: number;
+          }>;
+        };
+        const goalList = data.goals || data.events || [];
+        if (!data.ok || goalList.length === 0) return;
+
+        for (const ev of goalList) {
+          if (ev.createdAtMs > lastLiveGoalPollMsRef.current) {
+            lastLiveGoalPollMsRef.current = ev.createdAtMs;
+          }
+          if (seenGoalEventIdsRef.current.has(ev.id)) continue;
+          seenGoalEventIdsRef.current.add(ev.id);
+
+          const matchedLocal = matchesRef.current.find((m) => {
+            const t1 = m.team1.toLowerCase();
+            const t2 = m.team2.toLowerCase();
+            const h = ev.homeTeam.toLowerCase();
+            const a = ev.awayTeam.toLowerCase();
+            return (t1.includes(h) || h.includes(t1)) && (t2.includes(a) || a.includes(t2));
+          });
+
+          const goalNotif: AppNotification = {
+            id: `notif_goal_${ev.id}`,
+            title: ev.title,
+            message: ev.body,
+            time: "À l'instant",
+            read: false,
+            category: 'goals',
+            avatarUrl: WESCORE_PUSH_ICON,
+            actionLabel: 'Voir la réaction dans le chat',
+            targetTab: 'chat',
+            matchId: matchedLocal?.id,
+            createdAtMs: ev.createdAtMs,
+          };
+
+          pushLocalNotification(goalNotif);
+          triggerToastForNotification(goalNotif, matchesRef.current);
+          if (document.visibilityState === 'hidden') {
+            void showSystemNotificationIfGranted({
+              title: goalNotif.title,
+              body: goalNotif.message,
+              icon: WESCORE_PUSH_ICON,
+              tag: goalNotif.id,
+              category: 'goals',
+              data: { matchId: matchedLocal?.id, targetTab: 'chat' },
+            });
+          }
+        }
+      } catch {
+        // Non-blocking poll
+      }
+    };
+
+    void pollGoals();
+    const interval = setInterval(() => void pollGoals(), 2000);
+    return () => {
+      cancelled = true;
+      clearInterval(interval);
+    };
+  }, [isAuthenticated, isCategoryEnabled, pushLocalNotification, triggerToastForNotification]);
+
+  // 15-minute Pre-Match Notification Checker ("⏰ Dans 15 min : Mazembe vs Vita Club")
+  useEffect(() => {
+    if (!isAuthenticated || matches.length === 0) return;
+    if (!isCategoryEnabled('prematch')) return;
+
+    const cleanPhone = (user.whatsapp || '').replace(/\s+/g, '');
+    const cleanName = (user.name || '').trim().toLowerCase();
+    const curUserId = cleanPhone ? `user_${cleanPhone}` : `user_${cleanName}`;
+
+    for (const m of matches) {
+      if (m.status !== 'pending' || m.isLive) continue;
+      if (notifiedPreMatchIdsRef.current.has(m.id)) continue;
+      const targetMs = parseMatchTargetMs(m.date, m.time);
+      if (targetMs === null) continue;
+      const diffMs = targetMs - nowMs;
+      if (diffMs > 0 && diffMs <= 16 * 60_000) {
+        notifiedPreMatchIdsRef.current.add(m.id);
+        const minsLeft = Math.max(1, Math.round(diffMs / 60_000));
+        const preNotif: AppNotification = {
+          id: `notif_pre_${m.id}`,
+          title: `⏰ Dans ${minsLeft} min : ${m.team1} vs ${m.team2}`,
+          message: 'Viens noter les joueurs avant le coup d’envoi et donne ton prono verrouillé.',
+          time: "À l'instant",
+          read: false,
+          category: 'prematch',
+          avatarUrl: WESCORE_PUSH_ICON,
+          actionLabel: 'Noter & verrouiller mon prono',
+          matchId: m.id,
+          createdAtMs: nowMs,
+        };
+        pushLocalNotification(preNotif);
+        triggerToastForNotification(preNotif, matches);
+        void dispatchServerPush({
+          category: 'prematch',
+          title: preNotif.title,
+          body: preNotif.message,
+          tag: preNotif.id,
+          targetUserIds: curUserId ? [curUserId] : undefined,
+          data: { category: 'prematch', matchId: m.id },
+        });
+      }
+    }
+  }, [
+    isAuthenticated,
+    matches,
+    nowMs,
+    user.name,
+    user.whatsapp,
+    isCategoryEnabled,
+    pushLocalNotification,
+    triggerToastForNotification,
+  ]);
+
+  // Listen for Service Worker notification clicks & URL deep-links on app launch
+  useEffect(() => {
+    if (!isAuthenticated) return;
+
+    if (typeof window !== 'undefined') {
+      const url = new URL(window.location.href);
+      const notifCat = url.searchParams.get('notifCat') as NotificationCategory | null;
+      const matchId = url.searchParams.get('matchId') || undefined;
+      const targetTab =
+        (url.searchParams.get('tab') as 'accueil' | 'scores' | 'chat' | 'profil' | null) || undefined;
+      const playerName = url.searchParams.get('player') || undefined;
+      const clubName = url.searchParams.get('club') || undefined;
+      if (notifCat || matchId || targetTab || playerName || clubName) {
+        navigateFromNotification(
+          { category: notifCat || undefined, matchId, targetTab, playerName, clubName },
+          matchesRef.current
+        );
+        url.searchParams.delete('notifCat');
+        url.searchParams.delete('matchId');
+        url.searchParams.delete('tab');
+        url.searchParams.delete('player');
+        url.searchParams.delete('club');
+        window.history.replaceState({}, '', url.pathname + url.search);
+      }
+    }
+
+    if (!('serviceWorker' in navigator)) return;
+    const onSwMessage = (event: MessageEvent) => {
+      const payload = event.data as {
+        type?: string;
+        data?: {
+          category?: NotificationCategory;
+          matchId?: string;
+          targetTab?: 'accueil' | 'scores' | 'chat' | 'profil';
+          playerName?: string;
+          clubName?: string;
+        };
+      } | null;
+      if (payload?.type === 'WESCORE_NOTIFICATION_CLICK' && payload.data) {
+        navigateFromNotification(payload.data, matchesRef.current);
+      }
+    };
+    navigator.serviceWorker.addEventListener('message', onSwMessage);
+    return () => navigator.serviceWorker.removeEventListener('message', onSwMessage);
+  }, [isAuthenticated, navigateFromNotification]);
+
+  // Prompt user to choose their favorite club -> right after, ask to allow WeScore notifications
+  useEffect(() => {
+    if (
+      !showSplash &&
+      isAuthenticated &&
+      hasSeenRobotGuide &&
+      !isRobotGuideOpen &&
+      welcomeAuthType === null &&
+      !isLoading &&
+      !isDemoAccount(user) &&
+      !user.favoriteClub &&
+      !user.hasAnsweredPushPrompt &&
+      getNotificationPermissionState() === 'default'
+    ) {
+      const timer = setTimeout(() => {
+        setIsFavoriteClubPickerOpen(true);
+      }, 900);
+      return () => clearTimeout(timer);
+    }
+  }, [
+    showSplash,
+    isAuthenticated,
+    hasSeenRobotGuide,
+    isRobotGuideOpen,
+    welcomeAuthType,
+    isLoading,
+    user,
+  ]);
 
   // Automatically promote Pre-Match -> EN DIRECT and transition finished live matches -> Fin
   useEffect(() => {
@@ -883,6 +1376,24 @@ export default function App() {
     markMutated();
     setChatMessages((prev) => [msg, ...prev]);
     void remoteDb.saveChatMessage(msg);
+    const senderId = getCurrentUserRecordId();
+    void dispatchServerPush({
+      category: 'chat',
+      title: msg.recipientId
+        ? `💬 ${msg.senderName} a répondu`
+        : `💬 ${msg.senderName} dans le chat`,
+      body: `"${msg.text.slice(0, 140)}"`,
+      icon: msg.senderAvatar || WESCORE_PUSH_ICON,
+      tag: `chat_${msg.id}`,
+      excludeUserId: senderId,
+      targetUserIds: msg.recipientId ? [msg.recipientId] : undefined,
+      data: {
+        category: 'chat',
+        targetTab: 'chat',
+        matchId: msg.matchId,
+        senderId,
+      },
+    });
   };
 
   const getCurrentUserRecordId = () => {
@@ -1028,6 +1539,25 @@ export default function App() {
     void remoteDb.saveChallenge(newChallenge);
     void remoteDb.saveChatMessage(linkedChatMsg);
 
+    void dispatchServerPush({
+      category: 'chat',
+      title: '🔥 Défi lancé !',
+      body: `${effective.displayName} te défie : "${
+        params.tauntText ||
+        `Moi je dis ${params.homeScore}-${params.awayScore} pour ${params.match.team1} vs ${params.match.team2}, toi tu dis quoi ?`
+      }"`,
+      icon: effective.displayAvatar || WESCORE_PUSH_ICON,
+      tag: `chal_${challengeId}`,
+      excludeUserId: challengerId,
+      targetUserIds: [params.opponent.id],
+      data: {
+        category: 'chat',
+        targetTab: 'chat',
+        matchId: params.match.id,
+        senderId: challengerId,
+      },
+    });
+
     showToast({
       title: `Défi envoyé à ${params.opponent.name} ⚔️`,
       message: `${params.match.team1} ${params.homeScore}-${params.awayScore} ${params.match.team2}`,
@@ -1124,8 +1654,29 @@ export default function App() {
   const handleSubmitPlayerVote = async (vote: PlayerRatingVote): Promise<boolean> => {
     if (isDemoAccount(user)) return false;
     markMutated();
-    setPlayerRatings((prev) => [vote, ...prev.filter((v) => v.id !== vote.id)]);
+    const oldStats = computePlayerAggregatedStats(vote.playerName, playerRatings);
+    const nextRatings = [vote, ...playerRatings.filter((v) => v.id !== vote.id)];
+    const newStats = computePlayerAggregatedStats(vote.playerName, nextRatings);
+    setPlayerRatings(nextRatings);
     const res = await remoteDb.savePlayerRating(vote);
+    if (res.ok && (newStats.displayNote !== oldStats.displayNote || vote.phase === 'verdict')) {
+      const prevDisplay = oldStats.totalFans > 0 ? oldStats.displayNote.toFixed(1) : '7.0';
+      const nextDisplay = newStats.displayNote.toFixed(1);
+      const totalFans = Math.max(1, newStats.totalFans);
+      void dispatchServerPush({
+        category: 'ratings',
+        title: '⭐ Ta note a bougé !',
+        body: `${vote.playerName} vient de passer de ${prevDisplay} à ${nextDisplay} sur WeScore. ${totalFans} fan(s) viennent de le noter.`,
+        icon: activePlayerTarget?.photoUrl || WESCORE_PUSH_ICON,
+        tag: `rating_player_${vote.playerName.toLowerCase()}`,
+        excludeUserId: vote.userId,
+        data: {
+          category: 'ratings',
+          playerName: vote.playerName,
+          clubName: vote.clubName,
+        },
+      });
+    }
     return res.ok;
   };
 
@@ -1142,6 +1693,20 @@ export default function App() {
     markMutated();
     setClubRatings((prev) => [vote, ...prev.filter((v) => v.id !== vote.id)]);
     const res = await remoteDb.saveClubRating(vote);
+    if (res.ok) {
+      void dispatchServerPush({
+        category: 'ratings',
+        title: '📈 Ton club monte !',
+        body: `${vote.clubName} vient de recevoir une nouvelle note fans (${vote.overallScore.toFixed(1)}/10) sur WeScore.`,
+        icon: WESCORE_PUSH_ICON,
+        tag: `rating_club_${vote.clubName.toLowerCase()}`,
+        excludeUserId: vote.userId,
+        data: {
+          category: 'ratings',
+          clubName: vote.clubName,
+        },
+      });
+    }
     return res.ok;
   };
 
@@ -1154,6 +1719,26 @@ export default function App() {
     if (subscribe) {
       setClubSubscriptions((prev) => [sub, ...prev.filter((s) => s.id !== sub.id)]);
       const res = await remoteDb.saveClubSubscription(sub);
+      if (res.ok) {
+        const chosenClub = sub.clubName;
+        const curUser = userRef.current;
+        if (!curUser.favoriteClub) {
+          const updatedProfile: UserProfile = { ...curUser, favoriteClub: chosenClub };
+          userRef.current = updatedProfile;
+          setUser(updatedProfile);
+          sessionStore.saveUser(updatedProfile);
+          void syncPushPreferencesToServer({
+            userId: getCurrentUserRecordId(),
+            userName: updatedProfile.name,
+            favoriteClub: chosenClub,
+            favoritePlayers: updatedProfile.favoritePlayers,
+            prefs: updatedProfile.notificationPrefs || DEFAULT_NOTIFICATION_PREFS,
+          });
+        }
+        if (!curUser.hasAnsweredPushPrompt && getNotificationPermissionState() === 'default') {
+          setIsPushPromptOpen(true);
+        }
+      }
       return res.ok;
     } else {
       setClubSubscriptions((prev) => prev.filter((s) => s.id !== sub.id));
@@ -1511,6 +2096,7 @@ export default function App() {
   const handleUpdateMatchScore = (matchId: string, newScore: string) => {
     markMutated();
     const targetMatch = matches.find((m) => m.id === matchId);
+    const scoreChanged = targetMatch && targetMatch.score !== newScore && targetMatch.status === 'pending';
     setMatches(prev =>
       prev.map(m => {
         if (m.id === matchId) {
@@ -1525,11 +2111,40 @@ export default function App() {
         return m;
       })
     );
-    showToast({
-      title: `Score mis à jour : ${newScore}`,
-      message: targetMatch ? `${targetMatch.team1} vs ${targetMatch.team2}` : undefined,
-      type: 'success',
-    });
+    if (scoreChanged && targetMatch) {
+      const title = `⚽ BUT ! ${targetMatch.team1} ${newScore} ${targetMatch.team2}`;
+      const body = 'Score mis à jour en direct - Clique pour voir la réaction dans le chat';
+      const goalNotif: AppNotification = {
+        id: `notif_score_${matchId}_${Date.now()}`,
+        title,
+        message: body,
+        time: "À l'instant",
+        read: false,
+        category: 'goals',
+        avatarUrl: WESCORE_PUSH_ICON,
+        actionLabel: 'Voir la réaction dans le chat',
+        targetTab: 'chat',
+        matchId,
+        createdAtMs: Date.now(),
+      };
+      if (isCategoryEnabled('goals')) {
+        pushLocalNotification(goalNotif);
+        triggerToastForNotification(goalNotif, matches);
+      }
+      void dispatchServerPush({
+        category: 'goals',
+        title,
+        body,
+        tag: `goal_${matchId}_${newScore}`,
+        data: { category: 'goals', targetTab: 'chat', matchId },
+      });
+    } else {
+      showToast({
+        title: `Score mis à jour : ${newScore}`,
+        message: targetMatch ? `${targetMatch.team1} vs ${targetMatch.team2}` : undefined,
+        type: 'success',
+      });
+    }
   };
 
   const handleDeleteMatch = (matchId: string) => {
@@ -1592,6 +2207,21 @@ export default function App() {
       return false;
     }
 
+    const matchedMatch = matches.find((m) => m.id === matchId);
+    void dispatchServerPush({
+      category: 'chat',
+      title: `💬 ${newComment.authorName} a commenté${matchedMatch ? ` (${matchedMatch.team1} vs ${matchedMatch.team2})` : ''}`,
+      body: `"${cleanText.slice(0, 140)}"`,
+      icon: user.avatar || WESCORE_PUSH_ICON,
+      tag: `cmt_${newComment.id}`,
+      excludeUserId: authorId,
+      data: {
+        category: 'chat',
+        matchId,
+        senderId: authorId,
+      },
+    });
+
     showToast({
       title: 'Commentaire publié !',
       message: 'Votre avis est désormais visible par tout le monde.',
@@ -1599,6 +2229,189 @@ export default function App() {
       duration: 2400,
     });
     return true;
+  };
+
+  const handleSelectFavoriteClub = (clubName: string) => {
+    markMutated();
+    const userId = getCurrentUserRecordId();
+    const prefs = user.notificationPrefs || DEFAULT_NOTIFICATION_PREFS;
+    const nextProfile: UserProfile = {
+      ...user,
+      favoriteClub: clubName,
+      notificationPrefs: prefs,
+    };
+    userRef.current = nextProfile;
+    setUser(nextProfile);
+    sessionStore.saveUser(nextProfile);
+
+    const existingRec = registeredUsers.find((u) => u.id === userId);
+    if (existingRec) {
+      const updatedRec: RegisteredUserRecord = {
+        ...existingRec,
+        favoriteClub: clubName,
+        notificationPrefs: prefs,
+      };
+      setRegisteredUsers((prev) => [updatedRec, ...prev.filter((u) => u.id !== userId)]);
+      void remoteDb.saveRegisteredUser(updatedRec);
+    }
+
+    void syncPushPreferencesToServer({
+      userId,
+      userName: nextProfile.name || 'Supporter',
+      favoriteClub: clubName,
+      favoritePlayers: nextProfile.favoritePlayers,
+      prefs,
+    });
+
+    setIsFavoriteClubPickerOpen(false);
+
+    if (!nextProfile.hasAnsweredPushPrompt && getNotificationPermissionState() === 'default') {
+      setIsPushPromptOpen(true);
+    } else {
+      showToast({
+        title: `Club préféré : ${clubName}`,
+        message: 'Vos alertes de buts et classements sont réglées sur ce club.',
+        type: 'success',
+      });
+    }
+  };
+
+  const handleAcceptPushPrompt = async () => {
+    const userId = getCurrentUserRecordId();
+    const prefs = user.notificationPrefs || DEFAULT_NOTIFICATION_PREFS;
+    const res = await subscribeToWeScorePush({
+      userId,
+      userName: user.name || 'Supporter',
+      favoriteClub: user.favoriteClub,
+      favoritePlayers: user.favoritePlayers,
+      prefs,
+    });
+
+    const nextProfile: UserProfile = {
+      ...user,
+      hasAnsweredPushPrompt: true,
+      notificationPrefs: prefs,
+    };
+    userRef.current = nextProfile;
+    setUser(nextProfile);
+    sessionStore.saveUser(nextProfile);
+
+    const existingRec = registeredUsers.find((u) => u.id === userId);
+    if (existingRec) {
+      const updatedRec: RegisteredUserRecord = {
+        ...existingRec,
+        hasAnsweredPushPrompt: true,
+        notificationPrefs: prefs,
+      };
+      setRegisteredUsers((prev) => [updatedRec, ...prev.filter((u) => u.id !== userId)]);
+      void remoteDb.saveRegisteredUser(updatedRec);
+    }
+
+    setIsPushPromptOpen(false);
+    if (res.permission === 'granted') {
+      playNotificationChime('goals');
+      showToast({
+        title: 'Notifications WeScore activées 🔔',
+        message: 'Vous recevrez les buts en direct (<3s), notes et messages même app fermée.',
+        type: 'success',
+        duration: 4500,
+      });
+    } else {
+      showToast({
+        title: 'Autorisation non accordée',
+        message: res.error || 'Vous pouvez les activer à tout moment dans Profil → Réglages.',
+        type: 'info',
+      });
+    }
+  };
+
+  const handleDeclinePushPrompt = () => {
+    const userId = getCurrentUserRecordId();
+    const nextProfile: UserProfile = {
+      ...user,
+      hasAnsweredPushPrompt: true,
+    };
+    userRef.current = nextProfile;
+    setUser(nextProfile);
+    sessionStore.saveUser(nextProfile);
+    const existingRec = registeredUsers.find((u) => u.id === userId);
+    if (existingRec) {
+      const updatedRec: RegisteredUserRecord = { ...existingRec, hasAnsweredPushPrompt: true };
+      void remoteDb.saveRegisteredUser(updatedRec);
+    }
+    setIsPushPromptOpen(false);
+  };
+
+  const handleUpdateNotificationPrefs = (prefs: NotificationPreferences) => {
+    markMutated();
+    const userId = getCurrentUserRecordId();
+    const nextProfile: UserProfile = {
+      ...user,
+      notificationPrefs: prefs,
+    };
+    userRef.current = nextProfile;
+    setUser(nextProfile);
+    sessionStore.saveUser(nextProfile);
+
+    const existingRec = registeredUsers.find((u) => u.id === userId);
+    if (existingRec) {
+      const updatedRec: RegisteredUserRecord = {
+        ...existingRec,
+        notificationPrefs: prefs,
+      };
+      setRegisteredUsers((prev) => [updatedRec, ...prev.filter((u) => u.id !== userId)]);
+      void remoteDb.saveRegisteredUser(updatedRec);
+    }
+
+    void syncPushPreferencesToServer({
+      userId,
+      userName: nextProfile.name || 'Supporter',
+      favoriteClub: nextProfile.favoriteClub,
+      favoritePlayers: nextProfile.favoritePlayers,
+      prefs,
+    });
+  };
+
+  const handleSendTestNotification = () => {
+    const sampleClub = user.favoriteClub || 'Real Madrid';
+    const testNotif: AppNotification = {
+      id: `notif_goal_test_${Date.now()}`,
+      title: `⚽ BUT ! ${sampleClub} 1-0 Barça`,
+      message: "Mbappé vient de marquer à la 67' - Clique pour voir la réaction dans le chat",
+      time: "À l'instant",
+      read: false,
+      category: 'goals',
+      avatarUrl: WESCORE_PUSH_ICON,
+      actionLabel: 'Voir la réaction dans le chat',
+      targetTab: 'chat',
+      createdAtMs: Date.now(),
+    };
+    pushLocalNotification(testNotif);
+    playNotificationChime('goals');
+    showToast({
+      title: testNotif.title,
+      message: testNotif.message,
+      type: 'notification',
+      avatarUrl: WESCORE_PUSH_ICON,
+      duration: 6000,
+      onClick: () => navigateFromNotification(testNotif, matches),
+    });
+    void showSystemNotificationIfGranted({
+      title: testNotif.title,
+      body: testNotif.message,
+      icon: WESCORE_PUSH_ICON,
+      tag: testNotif.id,
+      category: 'goals',
+      data: { category: 'goals', targetTab: 'chat' },
+    });
+    void dispatchServerPush({
+      category: 'goals',
+      title: testNotif.title,
+      body: testNotif.message,
+      tag: testNotif.id,
+      targetUserIds: [getCurrentUserRecordId()],
+      data: { category: 'goals', targetTab: 'chat' },
+    });
   };
 
   const handleDeleteRegisteredUser = (userId: string) => {
@@ -1614,6 +2427,10 @@ export default function App() {
   const handleMarkAllRead = () => {
     markMutated();
     runWithLoader(() => {
+      localEphemeralNotifsRef.current = localEphemeralNotifsRef.current.map((n) => ({
+        ...n,
+        read: true,
+      }));
       setNotifications(prev => {
         const next = prev.map(n => ({ ...n, read: true }));
         void remoteDb.saveAllNotifications(next);
@@ -1630,6 +2447,7 @@ export default function App() {
   const handleClearNotifications = () => {
     markMutated();
     runWithLoader(() => {
+      localEphemeralNotifsRef.current = [];
       setNotifications([]);
       void remoteDb.clearNotifications();
       showToast({
@@ -1810,6 +2628,10 @@ export default function App() {
                 });
               }, 'Mise à jour du profil...');
             }}
+            onUpdateNotificationPrefs={handleUpdateNotificationPrefs}
+            onOpenFavoriteClubPicker={() => setIsFavoriteClubPickerOpen(true)}
+            onRequestEnablePush={() => setIsPushPromptOpen(true)}
+            onSendTestNotification={handleSendTestNotification}
             onLogout={handleLogout}
             onOpenRobotGuide={() => setIsRobotGuideOpen(true)}
           />
@@ -1831,6 +2653,17 @@ export default function App() {
         notifications={notifications}
         onMarkAllAsRead={handleMarkAllRead}
         onClear={handleClearNotifications}
+        onSelectNotification={(notif) => {
+          setIsNotificationsOpen(false);
+          localEphemeralNotifsRef.current = localEphemeralNotifsRef.current.map((n) =>
+            n.id === notif.id ? { ...n, read: true } : n
+          );
+          setNotifications((prev) =>
+            prev.map((n) => (n.id === notif.id ? { ...n, read: true } : n))
+          );
+          navigateFromNotification(notif, matches);
+        }}
+        onOpenSettings={() => setCurrentTab('profil')}
       />
 
       {/* Admin Login Modal (Secret PIN) */}
@@ -1991,6 +2824,23 @@ export default function App() {
         onToggleClubSubscription={handleToggleClubSubscription}
         onDemoLockedClick={() => setIsDemoAuthModalOpen(true)}
         onClose={() => setActiveClubTarget(null)}
+      />
+
+      {/* Favorite Club Picker (Triggers Notification Permission Prompt right after selection) */}
+      <FavoriteClubPickerModal
+        isOpen={isFavoriteClubPickerOpen}
+        currentFavoriteClub={effectiveUser.favoriteClub}
+        availableClubs={extraKnownClubs}
+        onSelectClub={handleSelectFavoriteClub}
+        onClose={() => setIsFavoriteClubPickerOpen(false)}
+      />
+
+      {/* Push Notification Permission Prompt ("Autoriser WeScore à vous envoyer des notifications ?") */}
+      <PushPermissionPromptModal
+        isOpen={isPushPromptOpen}
+        favoriteClub={effectiveUser.favoriteClub}
+        onAccept={handleAcceptPushPrompt}
+        onDecline={handleDeclinePushPrompt}
       />
 
       <WonCelebrationBanner visible={showWonBanner} />

@@ -28,12 +28,14 @@ export interface ToastInput {
   message?: string;
   type?: ToastType;
   duration?: number;
+  avatarUrl?: string;
   onClick?: () => void;
 }
 
 interface ToastItem extends Required<Pick<ToastInput, 'title' | 'type' | 'duration'>> {
   id: string;
   message?: string;
+  avatarUrl?: string;
   onClick?: () => void;
 }
 
@@ -111,7 +113,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const showToast = useCallback(
-    ({ title, message, type = 'notification', duration = 4200, onClick }: ToastInput) => {
+    ({ title, message, type = 'notification', duration = 4200, avatarUrl, onClick }: ToastInput) => {
       const dedupeKey = `${type}:${title}:${message || ''}`;
       const now = Date.now();
       const prevTs = recentKeysRef.current.get(dedupeKey);
@@ -127,6 +129,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
         message,
         type,
         duration,
+        avatarUrl,
         onClick,
       };
 
@@ -190,11 +193,26 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
                 } ${toast.onClick ? 'cursor-pointer hover:brightness-110' : ''}`}
               >
                 <div className="p-3 flex items-start space-x-3">
-                  <div
-                    className={`w-8 h-8 rounded-xl flex items-center justify-center flex-shrink-0 ${cfg.iconBg}`}
-                  >
-                    <IconComponent size={16} />
-                  </div>
+                  {toast.avatarUrl ? (
+                    <div className="relative w-10 h-10 flex-shrink-0">
+                      <img
+                        src={toast.avatarUrl}
+                        alt=""
+                        className="w-10 h-10 rounded-full object-cover border border-white/25 bg-zinc-800 shadow"
+                      />
+                      <span
+                        className={`absolute -bottom-0.5 -right-0.5 w-4 h-4 rounded-full flex items-center justify-center border border-[#161616] ${cfg.iconBg}`}
+                      >
+                        <IconComponent size={9} />
+                      </span>
+                    </div>
+                  ) : (
+                    <div
+                      className={`w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0 ${cfg.iconBg}`}
+                    >
+                      <IconComponent size={16} />
+                    </div>
+                  )}
 
                   <div className="flex-1 min-w-0">
                     <p className="text-xs font-extrabold text-white leading-snug truncate">

@@ -33,6 +33,7 @@ import {
   isDemoAccount,
   isMatchDemoLocked,
 } from '../utils/demo';
+import { PWAInstallButton } from '../components/PWAInstallButton';
 import { motion } from 'motion/react';
 
 interface HomeTabProps {
@@ -541,7 +542,8 @@ export function HomeTab({
                   {user.name || 'Parieur Pro'}
                 </h2>
               </div>
-              <div className="flex items-center space-x-2">
+              <div className="flex flex-wrap items-center justify-end gap-1.5">
+                <PWAInstallButton compact />
                 {onOpenDirectory && (
                   <button
                     type="button"

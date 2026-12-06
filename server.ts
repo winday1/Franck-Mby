@@ -6,6 +6,16 @@ import { fileURLToPath } from 'url';
 import { generateAutoMatches } from './server/autoMatchEngine.ts';
 import { getMatchLineups, getMatchLiveEventsSummary } from './server/matchLineupEngine.ts';
 import { getClubProfile, getPlayerBioProfile, checkRestrictedSportsName } from './server/playerClubEngine.ts';
+import {
+  dispatchPushNotification,
+  getRecentGoalEvents,
+  getVapidPublicKey,
+  removePushSubscriber,
+  savePushSubscriber,
+  ServerNotificationCategory,
+  startLiveGoalWatcher,
+  updatePushSubscriberPreferences,
+} from './server/pushEngine.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -131,6 +141,206 @@ async function startServer() {
     }
   });
 
+  app.get('/api/push/vapid-public-key', async (_req, res) => {
+    try {
+      const publicKey = await getVapidPublicKey();
+      res.json({ ok: true, publicKey });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Erreur clé push';
+      res.status(500).json({ ok: false, error: message });
+    }
+  });
+
+  app.post('/api/push/subscribe', async (req, res) => {
+    try {
+      const sub = req.body?.subscription;
+      if (
+        !sub ||
+        typeof sub.endpoint !== 'string' ||
+        !sub.endpoint.startsWith('https://') ||
+        !sub.keys ||
+        typeof sub.keys.p256dh !== 'string' ||
+        typeof sub.keys.auth !== 'string'
+      ) {
+        res.status(400).json({ ok: false, error: 'Abonnement Push invalide.' });
+        return;
+      }
+
+      const userId = typeof req.body?.userId === 'string' ? req.body.userId.slice(0, 120) : 'anon';
+      const userName =
+        typeof req.body?.userName === 'string' ? req.body.userName.slice(0, 80) : 'Supporter';
+      const favoriteClub =
+        typeof req.body?.favoriteClub === 'string'
+          ? req.body.favoriteClub.slice(0, 100)
+          : undefined;
+      const favoritePlayers = Array.isArray(req.body?.favoritePlayers)
+        ? req.body.favoritePlayers
+            .filter((p: unknown): p is string => typeof p === 'string')
+            .slice(0, 20)
+        : undefined;
+
+      const result = await savePushSubscriber({
+        subscription: {
+          endpoint: sub.endpoint.slice(0, 1000),
+          expirationTime: typeof sub.expirationTime === 'number' ? sub.expirationTime : null,
+          keys: {
+            p256dh: sub.keys.p256dh.slice(0, 400),
+            auth: sub.keys.auth.slice(0, 200),
+          },
+        },
+        userId,
+        userName,
+        favoriteClub,
+        favoritePlayers,
+        prefs: req.body?.prefs && typeof req.body.prefs === 'object' ? req.body.prefs : undefined,
+      });
+
+      res.json(result);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Erreur inscription push';
+      res.status(500).json({ ok: false, error: message });
+    }
+  });
+
+  app.post('/api/push/preferences', async (req, res) => {
+    try {
+      const endpoint =
+        typeof req.body?.endpoint === 'string' && req.body.endpoint.startsWith('https://')
+          ? req.body.endpoint.slice(0, 1000)
+          : undefined;
+      const userId =
+        typeof req.body?.userId === 'string' ? req.body.userId.slice(0, 120) : undefined;
+      const favoriteClub =
+        typeof req.body?.favoriteClub === 'string'
+          ? req.body.favoriteClub.slice(0, 100)
+          : undefined;
+      const favoritePlayers = Array.isArray(req.body?.favoritePlayers)
+        ? req.body.favoritePlayers
+            .filter((p: unknown): p is string => typeof p === 'string')
+            .slice(0, 20)
+        : undefined;
+
+      const result = await updatePushSubscriberPreferences({
+        endpoint,
+        userId,
+        favoriteClub,
+        favoritePlayers,
+        prefs: req.body?.prefs && typeof req.body.prefs === 'object' ? req.body.prefs : undefined,
+      });
+      res.json(result);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Erreur préférences push';
+      res.status(500).json({ ok: false, error: message });
+    }
+  });
+
+  app.post('/api/push/unsubscribe', async (req, res) => {
+    try {
+      const endpoint = typeof req.body?.endpoint === 'string' ? req.body.endpoint : '';
+      if (!endpoint) {
+        res.status(400).json({ ok: false, error: 'Endpoint requis.' });
+        return;
+      }
+      const result = await removePushSubscriber(endpoint);
+      res.json(result);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Erreur désinscription push';
+      res.status(500).json({ ok: false, error: message });
+    }
+  });
+
+  app.post('/api/push/dispatch', async (req, res) => {
+    try {
+      const allowedCats: ServerNotificationCategory[] = [
+        'goals',
+        'ratings',
+        'chat',
+        'prematch',
+        'general',
+      ];
+      const category: ServerNotificationCategory = allowedCats.includes(req.body?.category)
+        ? req.body.category
+        : 'general';
+      const title =
+        typeof req.body?.title === 'string' ? req.body.title.trim().slice(0, 160) : '';
+      const body =
+        typeof req.body?.body === 'string' ? req.body.body.trim().slice(0, 320) : '';
+      if (!title || !body) {
+        res.status(400).json({ ok: false, error: 'Titre et message requis.' });
+        return;
+      }
+
+      const rawIcon = typeof req.body?.icon === 'string' ? req.body.icon.trim() : '';
+      const safeIcon =
+        rawIcon &&
+        (rawIcon.startsWith('/') ||
+          rawIcon.startsWith('https://') ||
+          /^data:image\/(png|jpeg|jpg|webp);base64,/i.test(rawIcon))
+          ? rawIcon.slice(0, 2000)
+          : '/pwa-192x192.png';
+
+      const excludeUserId =
+        typeof req.body?.excludeUserId === 'string'
+          ? req.body.excludeUserId.slice(0, 120)
+          : undefined;
+      const targetUserIds = Array.isArray(req.body?.targetUserIds)
+        ? req.body.targetUserIds
+            .filter((u: unknown): u is string => typeof u === 'string')
+            .slice(0, 50)
+        : undefined;
+
+      const rawData =
+        req.body?.data && typeof req.body.data === 'object'
+          ? (req.body.data as Record<string, unknown>)
+          : null;
+      const safeTargetTab: 'accueil' | 'scores' | 'chat' | 'profil' | undefined =
+        rawData?.targetTab === 'accueil' ||
+        rawData?.targetTab === 'scores' ||
+        rawData?.targetTab === 'chat' ||
+        rawData?.targetTab === 'profil'
+          ? rawData.targetTab
+          : undefined;
+      const safeData = rawData
+        ? {
+            category,
+            matchId:
+              typeof rawData.matchId === 'string' ? rawData.matchId.slice(0, 80) : undefined,
+            targetTab: safeTargetTab,
+            playerName:
+              typeof rawData.playerName === 'string'
+                ? rawData.playerName.slice(0, 100)
+                : undefined,
+            clubName:
+              typeof rawData.clubName === 'string' ? rawData.clubName.slice(0, 100) : undefined,
+            senderId:
+              typeof rawData.senderId === 'string' ? rawData.senderId.slice(0, 120) : undefined,
+          }
+        : undefined;
+
+      const result = await dispatchPushNotification({
+        category,
+        title,
+        body,
+        icon: safeIcon,
+        tag: typeof req.body?.tag === 'string' ? req.body.tag.slice(0, 80) : undefined,
+        excludeUserId,
+        targetUserIds,
+        data: safeData,
+      });
+
+      res.json({ ok: true, ...result });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Erreur envoi push';
+      res.status(500).json({ ok: false, error: message });
+    }
+  });
+
+  app.get('/api/live/goal-events', (req, res) => {
+    const rawSince = typeof req.query.since === 'string' ? Number(req.query.since) : 0;
+    const since = Number.isFinite(rawSince) ? rawSince : 0;
+    res.json({ ok: true, goals: getRecentGoalEvents(since) });
+  });
+
   if (!isProd) {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
@@ -153,6 +363,7 @@ async function startServer() {
 
   app.listen(PORT, '0.0.0.0', () => {
     console.log(`WeScore server running on http://0.0.0.0:${PORT}`);
+    startLiveGoalWatcher();
   });
 }
 
