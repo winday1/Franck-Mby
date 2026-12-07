@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { Bell, LogIn, UserPlus } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { UserProfile } from '../types';
+import { CustomLogo } from './CustomLogo';
 
 interface HeaderProps {
   unreadCount: number;
@@ -127,9 +128,7 @@ export function Header({
           title={hasLiveMatch ? `WeScore · ${liveMatchCount || 1} match en direct` : 'WeScore'}
         >
           <div className="flex items-center">
-            <h1 className="text-lg font-black tracking-tight text-black font-sans whitespace-nowrap">
-              WeScore
-            </h1>
+            <CustomLogo height="32px" className="max-w-[130px] sm:max-w-[150px] rounded-lg shadow-sm" />
           </div>
         </div>
 

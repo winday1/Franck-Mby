@@ -1,6 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
 import wescoreLogo from '../assets/images/wescore_pro_logo_1796545791626.jpg';
+import { CustomLogo } from './CustomLogo';
 
 interface SplashScreenProps {
   onComplete: () => void;
@@ -189,64 +190,15 @@ export function SplashScreen({ onComplete }: SplashScreenProps) {
         className="absolute w-80 h-80 sm:w-96 sm:h-96 rounded-full bg-gradient-to-tr from-[#0EA5E9]/25 via-[#38BDF8]/15 to-transparent blur-3xl pointer-events-none"
       />
 
-      {/* Centered WeScore Lockup + 8-Ball Sequence */}
+      {/* Centered WeScore Custom Logo + 8-Ball Sequence */}
       <div className="relative z-10 flex flex-col items-center justify-center w-full max-w-[340px]">
-        {/* Pro WeScore Emblem */}
         <motion.div
           initial={shouldReduceMotion ? { opacity: 1, y: 0, scale: 1 } : { opacity: 0, y: 10, scale: 0.88 }}
           animate={{ opacity: 1, y: 0, scale: 1 }}
           transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
-          className="w-20 h-20 sm:w-24 sm:h-24 mb-3 rounded-2xl bg-white p-1.5 border border-[#38BDF8]/60 shadow-[0_0_24px_rgba(56,189,248,0.45)] overflow-hidden"
+          className="w-full max-w-[270px] p-2.5 mb-6 rounded-2xl bg-[#111] border border-[#38BDF8]/50 shadow-[0_0_30px_rgba(56,189,248,0.45)] flex items-center justify-center"
         >
-          <img
-            src={wescoreLogo}
-            alt="Logo WeScore"
-            referrerPolicy="no-referrer"
-            className="w-full h-full object-contain"
-          />
-        </motion.div>
-
-        {/* Bold Athletic Slanted WESCORE Wordmark */}
-        <motion.div
-          initial={shouldReduceMotion ? { opacity: 1, y: 0, scale: 1 } : { opacity: 0, y: 8, scale: 0.94 }}
-          animate={{ opacity: 1, y: 0, scale: 1 }}
-          transition={{ duration: 0.45, delay: 0.06, ease: [0.16, 1, 0.3, 1] }}
-          className="w-[260px] sm:w-[300px] mb-6"
-        >
-          <svg
-            viewBox="0 0 320 60"
-            className="w-full h-auto overflow-visible"
-            role="img"
-            aria-label="WeScore"
-          >
-            <defs>
-              <linearGradient id="wescoreOrangeWord" x1="0%" y1="0%" x2="100%" y2="100%">
-                <stop offset="0%" stopColor="#0284C7" />
-                <stop offset="55%" stopColor="#38BDF8" />
-                <stop offset="100%" stopColor="#7DD3FC" />
-              </linearGradient>
-              <mask id="wescoreSpeedCutMask">
-                <rect x="0" y="0" width="320" height="60" fill="white" />
-                {/* Subtle athletic speed-slice matching sporty broadcast typography */}
-                <path d="M 8 34.5 L 315 34.5 L 315 36.7 L 8 36.7 Z" fill="black" />
-              </mask>
-            </defs>
-
-            <g transform="translate(8, 0) skewX(-11)" mask="url(#wescoreSpeedCutMask)">
-              <text
-                x="156"
-                y="45"
-                textAnchor="middle"
-                fontFamily="system-ui, -apple-system, 'Arial Black', sans-serif"
-                fontWeight="900"
-                fontSize="50"
-                letterSpacing="-1.5"
-              >
-                <tspan fill="#FFFFFF">We</tspan>
-                <tspan fill="url(#wescoreOrangeWord)">Score</tspan>
-              </text>
-            </g>
-          </svg>
+          <CustomLogo height="52px" width="100%" className="rounded-xl" />
         </motion.div>
 
         {/* 8-Slot Progressive Sports-Ball Loader Animation */}

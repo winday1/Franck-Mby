@@ -11,6 +11,7 @@ import {
   verifyAccountNameWithServer,
 } from '../utils/restrictedNames';
 import { useToast } from './ToastProvider';
+import { CustomLogo } from './CustomLogo';
 import wescoreLogo from '../assets/images/wescore_pro_logo_1796545791626.jpg';
 
 interface AuthScreenProps {
@@ -207,20 +208,10 @@ export function AuthScreen({
               initial={{ opacity: 0, scale: 0.9 }}
               animate={{ opacity: 1, scale: 1 }}
               transition={{ duration: 0.4 }}
-              className="w-20 h-20 rounded-2xl bg-white p-1 border border-[#38BDF8]/60 shadow-xl shadow-[#0EA5E9]/30 overflow-hidden"
+              className="w-full max-w-[240px] p-2 rounded-2xl bg-[#111] border border-[#38BDF8]/40 shadow-2xl flex items-center justify-center"
             >
-              <img
-                src={wescoreLogo}
-                alt="Logo WeScore"
-                referrerPolicy="no-referrer"
-                className="w-full h-full object-contain"
-              />
+              <CustomLogo height="48px" width="100%" className="rounded-xl" />
             </motion.div>
-            <h1 className="text-4xl font-black tracking-tight font-sans flex items-center select-none text-white">
-              <span>WeSc</span>
-              <span className="inline-block mx-0.5 text-3xl" role="img" aria-label="ballon">⚽</span>
-              <span className="text-transparent bg-clip-text bg-gradient-to-r from-[#38BDF8] to-[#7DD3FC]">re</span>
-            </h1>
           </div>
 
           <motion.p
