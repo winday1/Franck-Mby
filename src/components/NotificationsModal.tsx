@@ -140,8 +140,12 @@ export function NotificationsModal({
                     <img
                       src={displayIcon}
                       alt=""
-                      className={`w-11 h-11 flex-shrink-0 object-cover border border-zinc-700 bg-white ${
-                        notif.category === 'chat' ? 'rounded-full' : 'rounded-xl p-0.5'
+                      className={`w-11 h-11 flex-shrink-0 border border-zinc-700 ${
+                        notif.category === 'chat'
+                          ? 'rounded-full object-cover bg-white'
+                          : notif.avatarUrl
+                          ? 'rounded-xl object-cover bg-white p-0.5'
+                          : 'rounded-xl object-contain bg-slate-950 p-0.5'
                       }`}
                     />
                     <div className="flex-1 min-w-0">

@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import wescoreLogo from '../assets/images/wescore_pro_logo_1796545791626.jpg';
+import { OFFICIAL_WESCORE_LOGO } from './CustomLogo';
 import {
   Home,
   Trophy,
@@ -211,12 +211,12 @@ function WeScoreRobotMascot({ reduceMotion }: { reduceMotion: boolean | null }) 
         />
 
         {/* Chest WeScore Logo Screen */}
-        <div className="w-11 h-11 rounded-xl overflow-hidden border border-[#38BDF8]/80 shadow-md shadow-[#0EA5E9]/40 bg-white p-0.5">
+        <div className="w-16 h-8 rounded-lg overflow-hidden border border-[#38BDF8]/80 shadow-md shadow-[#0EA5E9]/40 bg-black flex items-center justify-center p-0.5">
           <img
-            src={wescoreLogo}
+            src={OFFICIAL_WESCORE_LOGO}
             alt="Logo WeScore sur le robot"
             referrerPolicy="no-referrer"
-            className="w-full h-full object-contain"
+            className="w-full h-full object-contain rounded"
           />
         </div>
       </div>

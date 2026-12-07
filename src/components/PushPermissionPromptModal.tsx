@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { BellRing, ShieldCheck, X, Loader2 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
-import wescoreLogo from '../assets/images/wescore_pro_logo_1796545791626.jpg';
+import { CustomLogo } from './CustomLogo';
 
 interface PushPermissionPromptModalProps {
   isOpen: boolean;
@@ -40,14 +40,10 @@ export function PushPermissionPromptModal({
           transition={{ type: 'spring', damping: 24, stiffness: 320 }}
           className="w-full sm:max-w-md bg-white border border-slate-200 rounded-t-3xl sm:rounded-3xl p-5 sm:p-6 shadow-2xl space-y-4"
         >
-          <div className="flex items-start justify-between">
+          <div className="flex items-start justify-between gap-2">
             <div className="flex items-center space-x-3">
-              <div className="w-12 h-12 rounded-2xl bg-sky-50 border border-sky-200 p-1 flex items-center justify-center shadow-sm">
-                <img
-                  src={wescoreLogo}
-                  alt="WeScore"
-                  className="w-full h-full object-contain rounded-xl"
-                />
+              <div className="rounded-xl bg-slate-950 border border-sky-200 p-1 flex items-center justify-center shadow-sm shrink-0">
+                <CustomLogo height="30px" className="rounded-lg overflow-hidden" />
               </div>
               <div>
                 {favoriteClub && (

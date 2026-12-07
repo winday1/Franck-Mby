@@ -2,7 +2,7 @@ import React from 'react';
 import { ArrowRight, X, CheckCircle2 } from 'lucide-react';
 import { motion, AnimatePresence, useReducedMotion } from 'motion/react';
 import { UserProfile } from '../types';
-import wescoreLogo from '../assets/images/wescore_pro_logo_1796545791626.jpg';
+import { CustomLogo } from './CustomLogo';
 
 interface WelcomeModalProps {
   isOpen: boolean;
@@ -89,19 +89,10 @@ export function WelcomeModal({ isOpen, authType, user, onClose }: WelcomeModalPr
                     className="absolute inset-0 rounded-3xl border border-[#38BDF8]"
                   />
                 )}
-                <div className="w-24 h-24 rounded-3xl overflow-hidden shadow-2xl shadow-[#0EA5E9]/40 border border-[#38BDF8]/60 bg-white p-1 mx-auto">
-                  <img
-                    src={wescoreLogo}
-                    alt="WeScore Logo"
-                    referrerPolicy="no-referrer"
-                    className="w-full h-full object-contain"
-                  />
+                <div className="rounded-2xl overflow-hidden shadow-2xl shadow-[#0EA5E9]/40 border border-[#38BDF8]/60 bg-black/50 p-1.5 mx-auto">
+                  <CustomLogo height="52px" width="auto" className="rounded-xl overflow-hidden" />
                 </div>
               </motion.div>
-
-              <span className="mt-3 text-lg font-black tracking-tight text-white">
-                WeScore
-              </span>
             </div>
 
             {/* Welcome copy */}

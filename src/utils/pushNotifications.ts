@@ -4,7 +4,7 @@ import {
   NotificationPreferences,
 } from '../types';
 
-export const WESCORE_PUSH_ICON = '/pwa-192x192.png';
+export const WESCORE_PUSH_ICON = '/assets/aistudio/IMG-20261207-WA6567_bbc78773.jpg';
 export const WESCORE_PUSH_BADGE = '/wescore-badge.png';
 
 function urlBase64ToUint8Array(base64String: string): Uint8Array<ArrayBuffer> {

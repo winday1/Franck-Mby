@@ -1,6 +1,6 @@
 import React from 'react';
 import { motion } from 'motion/react';
-import wescoreLogo from '../assets/images/wescore_pro_logo_1796545791626.jpg';
+import { OFFICIAL_WESCORE_LOGO } from './CustomLogo';
 
 interface GlobalLoaderProps {
   isLoading: boolean;
@@ -13,7 +13,7 @@ export function GlobalLoader({ isLoading }: GlobalLoaderProps) {
   return (
     <div className="fixed inset-0 bg-black/75 backdrop-blur-md z-50 flex flex-col items-center justify-center p-4">
       {/* WeScore sleek minimal sports loader without text and without card background */}
-      <div className="relative w-20 h-20 flex items-center justify-center">
+      <div className="relative w-28 h-28 flex items-center justify-center">
         <motion.div
           animate={{ rotate: 360 }}
           transition={{ repeat: Infinity, duration: 1, ease: 'linear' }}
@@ -24,13 +24,13 @@ export function GlobalLoader({ isLoading }: GlobalLoaderProps) {
         <motion.div
           animate={{ scale: [0.95, 1.05, 0.95] }}
           transition={{ repeat: Infinity, duration: 1.2, ease: 'easeInOut' }}
-          className="w-11 h-11 rounded-xl overflow-hidden bg-white border border-[#38BDF8]/60 shadow-lg p-0.5"
+          className="w-22 rounded-xl overflow-hidden border border-[#38BDF8]/60 shadow-lg bg-black/60 p-0.5 flex items-center justify-center"
         >
           <img
-            src={wescoreLogo}
+            src={OFFICIAL_WESCORE_LOGO}
             alt="WeScore"
             referrerPolicy="no-referrer"
-            className="w-full h-full object-contain"
+            className="w-full h-auto object-contain rounded-lg"
           />
         </motion.div>
       </div>

@@ -1,6 +1,6 @@
 import React from 'react';
 
-const OFFICIAL_WESCORE_LOGO = '/assets/aistudio/IMG-20261207-WA6639_ceb3d62c.jpg';
+export const OFFICIAL_WESCORE_LOGO = '/assets/aistudio/IMG-20261207-WA6567_bbc78773.jpg';
 
 interface CustomLogoProps {
   className?: string;
