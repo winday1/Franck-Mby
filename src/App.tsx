@@ -57,7 +57,7 @@ import { Navbar } from './components/Navbar';
 import { NotificationsModal } from './components/NotificationsModal';
 import { AdminModal } from './components/AdminModal';
 import { AdminLoginModal } from './components/AdminLoginModal';
-import { LiveMatchCenterModal } from './components/LiveMatchCenterModal';
+import { LiveCenterTab, LiveMatchCenterModal } from './components/LiveMatchCenterModal';
 import { GlobalLoader } from './components/GlobalLoader';
 import { MatchDetailPage } from './components/MatchDetailPage';
 import { useCoarseNowMs } from './components/MatchCountdown';
@@ -130,6 +130,8 @@ export default function App() {
   const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
   const [isDemoAuthModalOpen, setIsDemoAuthModalOpen] = useState(false);
   const [isLiveCenterOpen, setIsLiveCenterOpen] = useState(false);
+  const [liveCenterTab, setLiveCenterTab] = useState<LiveCenterTab>('scores');
+  const [liveCenterSearchHint, setLiveCenterSearchHint] = useState('');
   const [isDirectoryOpen, setIsDirectoryOpen] = useState(false);
   const [isFavoriteClubPickerOpen, setIsFavoriteClubPickerOpen] = useState(false);
   const [isPushPromptOpen, setIsPushPromptOpen] = useState(false);
@@ -2590,7 +2592,16 @@ export default function App() {
             onToggleFavorite={toggleFavorite}
             onSelectMatch={(match) => setSelectedMatch(match)}
             onDemoLockedClick={() => setIsDemoAuthModalOpen(true)}
-            onOpenLiveCenter={() => setIsLiveCenterOpen(true)}
+            onOpenLiveCenter={() => {
+              setLiveCenterTab('scores');
+              setLiveCenterSearchHint('');
+              setIsLiveCenterOpen(true);
+            }}
+            onOpenLiveStream={(matchLabel) => {
+              setLiveCenterTab('streaming');
+              setLiveCenterSearchHint(matchLabel || '');
+              setIsLiveCenterOpen(true);
+            }}
             onOpenDirectory={() => setCurrentTab('vestiaire')}
           />
           <ScoresTab
@@ -2601,7 +2612,16 @@ export default function App() {
             onToggleFavorite={toggleFavorite}
             onSelectMatch={(match) => setSelectedMatch(match)}
             onDemoLockedClick={() => setIsDemoAuthModalOpen(true)}
-            onOpenLiveCenter={() => setIsLiveCenterOpen(true)}
+            onOpenLiveCenter={() => {
+              setLiveCenterTab('scores');
+              setLiveCenterSearchHint('');
+              setIsLiveCenterOpen(true);
+            }}
+            onOpenLiveStream={(matchLabel) => {
+              setLiveCenterTab('streaming');
+              setLiveCenterSearchHint(matchLabel || '');
+              setIsLiveCenterOpen(true);
+            }}
           />
           <VestiaireTab
             user={effectiveUser}
@@ -2772,13 +2792,15 @@ export default function App() {
         onToggleVerifiedPlayer={handleToggleVerifiedPlayer}
       />
 
-      {/* Live Matchs Modal */}
+      {/* Live Matchs & TV Streaming Modal */}
       <LiveMatchCenterModal
         isOpen={isLiveCenterOpen}
         onClose={() => setIsLiveCenterOpen(false)}
         liveFeed={liveFeed}
         isRefreshing={isLiveFeedRefreshing}
         onRefresh={refreshLiveFeed}
+        initialTab={liveCenterTab}
+        initialSearchHint={liveCenterSearchHint}
       />
 
       {/* Players & Clubs Directory Modal */}
@@ -2858,6 +2880,11 @@ export default function App() {
         onOpenTribuneLive={(matchId) => {
           setPendingTribuneMatchId(matchId);
           setCurrentTab('chat');
+        }}
+        onOpenLiveStream={(matchLabel) => {
+          setLiveCenterTab('streaming');
+          setLiveCenterSearchHint(matchLabel);
+          setIsLiveCenterOpen(true);
         }}
         onDemoLockedClick={() => setIsDemoAuthModalOpen(true)}
         onClose={() => setSelectedMatch(null)}

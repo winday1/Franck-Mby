@@ -20,6 +20,7 @@ import {
   Shield,
   Award,
   CheckCircle2,
+  Tv,
 } from 'lucide-react';
 import {
   FaceOffChallenge,
@@ -96,6 +97,7 @@ interface MatchDetailPageProps {
     contextMatchId?: string;
   }) => Promise<FaceOffChallenge | null>;
   onOpenTribuneLive?: (matchId: string) => void;
+  onOpenLiveStream?: (matchLabel: string) => void;
   allPlayerVotes?: PlayerRatingVote[];
   currentUserId?: string;
   onQuickPlayerVote?: (vote: PlayerRatingVote) => Promise<boolean>;
@@ -273,6 +275,7 @@ export function MatchDetailPage({
   onLockPrediction,
   onCreateChallenge,
   onOpenTribuneLive,
+  onOpenLiveStream,
   allPlayerVotes = [],
   currentUserId = '',
   onQuickPlayerVote,
@@ -610,6 +613,32 @@ export function MatchDetailPage({
               </div>
               <span className="text-xs font-black px-3 py-1.5 rounded-xl bg-black/25 whitespace-nowrap shrink-0">
                 Rejoindre
+              </span>
+            </button>
+          )}
+
+          {/* Direct TV & Streaming Launcher */}
+          {!isEnded && onOpenLiveStream && (
+            <button
+              type="button"
+              onClick={() => onOpenLiveStream(`${match.team1} ${match.team2}`)}
+              className="w-full min-h-[48px] rounded-2xl bg-[#121216] border border-sky-500/35 hover:border-sky-400 px-3.5 py-2.5 flex items-center justify-between gap-3 text-white transition-colors"
+            >
+              <div className="flex items-center space-x-2.5 text-left min-w-0">
+                <div className="w-8 h-8 rounded-xl bg-sky-500/20 border border-sky-400/40 text-[#38BDF8] flex items-center justify-center shrink-0">
+                  <Tv size={16} />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-xs font-black text-white truncate">
+                    TV &amp; Streaming Live
+                  </p>
+                  <p className="text-[11px] text-zinc-400 truncate">
+                    Lecteur HLS (.m3u8), Playlist M3U, Xtream &amp; GameDay
+                  </p>
+                </div>
+              </div>
+              <span className="text-[11px] font-black px-3 py-1.5 rounded-xl bg-[#0284C7] text-white whitespace-nowrap shrink-0">
+                Regarder
               </span>
             </button>
           )}

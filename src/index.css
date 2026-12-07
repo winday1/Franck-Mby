@@ -1,5 +1,13 @@
 @import "tailwindcss";
 
+:root {
+  --wescore-blue: #0284c7;
+  --wescore-sky: #0ea5e9;
+  --wescore-cyan: #38bdf8;
+  --wescore-turf: #16a34a;
+  --wescore-emerald: #00c853;
+}
+
 html,
 body,
 #root {
@@ -9,7 +17,12 @@ body,
   padding: 0;
   background-color: #ffffff;
   color: #0f172a;
+  font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   overflow-x: hidden;
+}
+
+.font-display-score {
+  font-family: 'Barlow Condensed', 'Plus Jakarta Sans', sans-serif;
 }
 
 .scrollbar-none {

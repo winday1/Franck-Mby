@@ -22,6 +22,17 @@ import {
   startLiveGoalWatcher,
   updatePushSubscriberPreferences,
 } from './server/pushEngine.ts';
+import {
+  assertSafePublicHttpUrl,
+  connectXtreamCodes,
+  fetchAndParseIcsUrl,
+  fetchAndParseM3uUrl,
+  fetchXtreamShortEpg,
+  parseIcsTextContent,
+  parseM3uTextContent,
+  rewriteHlsManifestLines,
+  safePublicFetch,
+} from './server/liveStreamEngine.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -31,7 +42,7 @@ async function startServer() {
   const PORT = Number(process.env.PORT) || 3000;
   const isProd = process.env.NODE_ENV === 'production';
 
-  app.use(express.json({ limit: '1mb' }));
+  app.use(express.json({ limit: '2mb' }));
 
   app.get('/api/health', (_req, res) => {
     res.json({ ok: true, timestamp: new Date().toISOString() });
@@ -385,6 +396,227 @@ async function startServer() {
     const rawSince = typeof req.query.since === 'string' ? Number(req.query.since) : 0;
     const since = Number.isFinite(rawSince) ? rawSince : 0;
     res.json({ ok: true, goals: getRecentGoalEvents(since) });
+  });
+
+  // Live Streaming (Easy Xtream Football engine): Parse M3U / M3U+ URL or pasted content
+  app.post('/api/streams/parse-m3u', async (req, res) => {
+    try {
+      const rawUrl = typeof req.body?.url === 'string' ? req.body.url.trim().slice(0, 1500) : '';
+      const rawContent =
+        typeof req.body?.rawContent === 'string' ? req.body.rawContent.slice(0, 2_000_000) : '';
+      const sportsOnly = req.body?.sportsOnly !== false;
+
+      if (!rawUrl && !rawContent) {
+        res.status(400).json({
+          ok: false,
+          channels: [],
+          groups: [],
+          totalRaw: 0,
+          error: 'Lien M3U ou contenu de playlist requis.',
+        });
+        return;
+      }
+
+      const result = rawUrl
+        ? await fetchAndParseM3uUrl(rawUrl, sportsOnly)
+        : parseM3uTextContent(rawContent, sportsOnly);
+      res.status(result.ok ? 200 : 400).json(result);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Erreur lecture playlist M3U';
+      const isSecurityOrInput =
+        message.includes('URL') ||
+        message.includes('HTTP') ||
+        message.includes('IP') ||
+        message.includes('Hôte') ||
+        message.includes('réseau') ||
+        message.includes('Domaine') ||
+        message.includes('domaine');
+      res.status(isSecurityOrInput ? 400 : 500).json({
+        ok: false,
+        channels: [],
+        groups: [],
+        totalRaw: 0,
+        error: message,
+      });
+    }
+  });
+
+  // Live Streaming (Easy Xtream Football engine): Connect Xtream Codes server (stateless, never saved)
+  app.post('/api/streams/xtream-connect', async (req, res) => {
+    try {
+      const serverUrl =
+        typeof req.body?.serverUrl === 'string' ? req.body.serverUrl.trim().slice(0, 500) : '';
+      const username =
+        typeof req.body?.username === 'string' ? req.body.username.trim().slice(0, 160) : '';
+      const password =
+        typeof req.body?.password === 'string' ? req.body.password.trim().slice(0, 160) : '';
+      const sportsOnly = req.body?.sportsOnly !== false;
+
+      if (!serverUrl || !username || !password) {
+        res.status(400).json({
+          ok: false,
+          serverOrigin: '',
+          categories: [],
+          channels: [],
+          totalRaw: 0,
+          error: 'Serveur, identifiant et mot de passe Xtream requis.',
+        });
+        return;
+      }
+
+      const result = await connectXtreamCodes({
+        serverUrl,
+        username,
+        password,
+        sportsOnly,
+      });
+      res.status(result.ok ? 200 : 400).json(result);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Connexion Xtream impossible';
+      res.status(400).json({
+        ok: false,
+        serverOrigin: '',
+        categories: [],
+        channels: [],
+        totalRaw: 0,
+        error: message,
+      });
+    }
+  });
+
+  // Live Streaming: Short EPG listing for an active Xtream channel
+  app.post('/api/streams/xtream-epg', async (req, res) => {
+    try {
+      const serverUrl =
+        typeof req.body?.serverUrl === 'string' ? req.body.serverUrl.trim().slice(0, 500) : '';
+      const username =
+        typeof req.body?.username === 'string' ? req.body.username.trim().slice(0, 160) : '';
+      const password =
+        typeof req.body?.password === 'string' ? req.body.password.trim().slice(0, 160) : '';
+      const streamId =
+        typeof req.body?.streamId === 'string' ? req.body.streamId.trim().slice(0, 80) : '';
+
+      if (!serverUrl || !username || !password || !streamId) {
+        res.status(400).json({ ok: false, listings: [] });
+        return;
+      }
+
+      const result = await fetchXtreamShortEpg({
+        serverUrl,
+        username,
+        password,
+        streamId,
+      });
+      res.json(result);
+    } catch {
+      res.status(400).json({ ok: false, listings: [] });
+    }
+  });
+
+  // Live Streaming: SSRF-safe HLS CORS proxy (.m3u8 manifest rewrite + media segment relay)
+  app.get('/api/streams/hls-proxy', async (req, res) => {
+    try {
+      const rawTarget = typeof req.query.url === 'string' ? req.query.url.trim().slice(0, 2000) : '';
+      if (!rawTarget) {
+        res.status(400).json({ ok: false, error: 'Paramètre url manquant.' });
+        return;
+      }
+
+      await assertSafePublicHttpUrl(rawTarget);
+      const { response: upstream, finalUrl } = await safePublicFetch(rawTarget, {
+        timeoutMs: 10_000,
+        userAgent: 'WeScoreStream/1.0',
+      });
+
+      if (!upstream.ok) {
+        res.status(upstream.status).json({
+          ok: false,
+          error: `Flux source indisponible (${upstream.status}).`,
+        });
+        return;
+      }
+
+      const contentType = (upstream.headers.get('content-type') || '').toLowerCase();
+      const urlPathLower = new URL(finalUrl).pathname.toLowerCase();
+      const isPlaylist =
+        contentType.includes('mpegurl') ||
+        contentType.includes('x-mpegurl') ||
+        urlPathLower.endsWith('.m3u8') ||
+        urlPathLower.endsWith('.m3u');
+
+      const contentLengthHeader = Number(upstream.headers.get('content-length') || '0');
+      if (contentLengthHeader > 15_000_000) {
+        res.status(413).json({ ok: false, error: 'Segment ou flux trop volumineux.' });
+        return;
+      }
+
+      res.setHeader('Cache-Control', 'no-store');
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+
+      if (isPlaylist) {
+        const manifestText = await upstream.text();
+        if (manifestText.length > 5_000_000) {
+          res.status(413).json({ ok: false, error: 'Manifest HLS trop volumineux.' });
+          return;
+        }
+        const rewritten = rewriteHlsManifestLines(manifestText, finalUrl);
+        res.setHeader('Content-Type', 'application/vnd.apple.mpegurl; charset=utf-8');
+        res.send(rewritten);
+        return;
+      }
+
+      const arrayBuf = await upstream.arrayBuffer();
+      if (arrayBuf.byteLength > 15_000_000) {
+        res.status(413).json({ ok: false, error: 'Segment média trop volumineux.' });
+        return;
+      }
+      if (contentType) {
+        res.setHeader('Content-Type', contentType);
+      } else {
+        res.setHeader('Content-Type', 'video/mp2t');
+      }
+      res.send(Buffer.from(arrayBuf));
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Erreur relais flux streaming';
+      const isClientReject =
+        message.includes('URL') ||
+        message.includes('HTTP') ||
+        message.includes('IP') ||
+        message.includes('Hôte') ||
+        message.includes('réseau') ||
+        message.includes('Domaine') ||
+        message.includes('domaine') ||
+        message.includes('autorisé');
+      res.status(isClientReject ? 400 : 502).json({ ok: false, error: message });
+    }
+  });
+
+  // GameDay Addon engine: Parse .ics sports calendar URL or raw iCalendar text
+  app.post('/api/gameday/parse-ics', async (req, res) => {
+    try {
+      const rawUrl = typeof req.body?.url === 'string' ? req.body.url.trim().slice(0, 1500) : '';
+      const rawIcs =
+        typeof req.body?.rawIcs === 'string' ? req.body.rawIcs.slice(0, 1_500_000) : '';
+      const teamLabel =
+        typeof req.body?.teamLabel === 'string' ? req.body.teamLabel.trim().slice(0, 100) : undefined;
+
+      if (!rawUrl && !rawIcs) {
+        res.status(400).json({
+          ok: false,
+          events: [],
+          error: 'Lien .ics ou contenu iCalendar requis.',
+        });
+        return;
+      }
+
+      const result = rawUrl
+        ? await fetchAndParseIcsUrl(rawUrl, teamLabel)
+        : parseIcsTextContent(rawIcs, teamLabel);
+      res.status(result.ok ? 200 : 400).json(result);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Erreur lecture calendrier GameDay';
+      res.status(400).json({ ok: false, events: [], error: message });
+    }
   });
 
   if (!isProd) {

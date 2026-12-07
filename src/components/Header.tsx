@@ -117,10 +117,10 @@ export function Header({
       }`}
     >
       <div
-        className="w-full bg-gradient-to-r from-[#0284C7] via-[#0EA5E9] to-[#38BDF8]"
+        className="w-full bg-gradient-to-r from-[#0284C7] via-[#0EA5E9] to-[#16A34A]"
         style={{ height: 'max(env(safe-area-inset-top, 0px), 3px)' }}
       />
-      <div className="w-full px-4 py-3 flex justify-between items-center">
+      <div className="max-w-6xl mx-auto w-full px-4 py-2.5 flex justify-between items-center">
       <div className="flex items-center space-x-2.5">
         <div
           onClick={handleLogoClick}
@@ -138,7 +138,7 @@ export function Header({
             type="button"
             onClick={() => setShowCountryTooltip((prev) => !prev)}
             aria-label={`Pays détecté : ${countryName}`}
-            className="w-[28px] h-[28px] rounded-[50%] border-2 border-slate-200 overflow-hidden shadow-sm bg-slate-100 flex items-center justify-center active:scale-95 transition-transform"
+            className="w-[30px] h-[30px] rounded-[50%] border-2 border-slate-200 overflow-hidden shadow-sm bg-slate-100 flex items-center justify-center active:scale-95 transition-transform"
           >
             <img
               src={`https://flagcdn.com/w80/${countryCode}.png`}
@@ -177,14 +177,14 @@ export function Header({
           <div className="flex items-center space-x-1.5">
             <button
               onClick={onLogout}
-              className="px-2.5 py-1.5 bg-[#0EA5E9] text-white text-[10px] font-bold rounded-lg shadow hover:opacity-90 transition-all flex items-center space-x-1"
+              className="min-h-[38px] px-2.5 py-1.5 bg-[#0EA5E9] text-white text-[10px] font-bold rounded-lg shadow hover:opacity-90 transition-all flex items-center space-x-1 whitespace-nowrap"
             >
               <LogIn size={12} />
               <span>Se connecter</span>
             </button>
             <button
               onClick={onLogout}
-              className="px-2.5 py-1.5 bg-[#0284C7] text-white text-[10px] font-bold rounded-lg shadow hover:opacity-90 transition-all flex items-center space-x-1"
+              className="min-h-[38px] px-2.5 py-1.5 bg-[#0284C7] text-white text-[10px] font-bold rounded-lg shadow hover:opacity-90 transition-all flex items-center space-x-1 whitespace-nowrap"
             >
               <UserPlus size={12} />
               <span>S'inscrire</span>
@@ -198,7 +198,7 @@ export function Header({
           rel="noopener noreferrer"
           aria-label="Contacter sur WhatsApp"
           title="WhatsApp"
-          className="relative p-2 rounded-xl bg-slate-100 border border-slate-200 hover:bg-slate-200 hover:border-[#25D366]/60 transition-all flex items-center justify-center"
+          className="relative min-h-[40px] min-w-[40px] p-2 rounded-xl bg-slate-100 border border-slate-200 hover:bg-slate-200 hover:border-[#25D366]/60 transition-all flex items-center justify-center"
         >
           <svg
             viewBox="0 0 32 32"
@@ -219,23 +219,17 @@ export function Header({
         </a>
 
         <button
+          type="button"
           onClick={onOpenNotifications}
-          className="relative p-2 rounded-xl bg-slate-100 border border-slate-200 text-slate-700 hover:bg-slate-200 transition-all"
+          aria-label="Ouvrir les notifications"
+          className="relative min-h-[40px] min-w-[40px] p-2 rounded-xl bg-slate-100 border border-slate-200 text-slate-700 hover:bg-slate-200 transition-all flex items-center justify-center"
         >
           <Bell size={18} className={unreadCount > 0 ? 'text-[#0284C7]' : 'text-slate-600'} />
-          
+
           {unreadCount > 0 && (
-            <>
-              {/* Blinking light-blue dot */}
-              <motion.span
-                animate={{ scale: [1, 1.4, 1], opacity: [1, 0.4, 1] }}
-                transition={{ repeat: Infinity, duration: 1.5 }}
-                className="absolute top-1 right-1 w-2.5 h-2.5 bg-[#0EA5E9] rounded-full"
-              />
-              <span className="absolute -top-1 -right-1 bg-gradient-to-r from-[#0284C7] to-[#38BDF8] text-white text-[10px] font-bold px-1.5 py-0.2 rounded-full border border-white shadow-md">
-                {unreadCount}
-              </span>
-            </>
+            <span className="absolute -top-1 -right-1 bg-[#0284C7] text-white text-[10px] font-bold px-1.5 py-0.2 rounded-full border border-white shadow-sm tabular-nums">
+              {unreadCount}
+            </span>
           )}
         </button>
       </div>
