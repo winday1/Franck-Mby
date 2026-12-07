@@ -1,6 +1,5 @@
 import React, { useEffect, useRef } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
-import wescoreLogo from '../assets/images/wescore_pro_logo_1796545791626.jpg';
 import { CustomLogo } from './CustomLogo';
 
 interface SplashScreenProps {
@@ -196,9 +195,9 @@ export function SplashScreen({ onComplete }: SplashScreenProps) {
           initial={shouldReduceMotion ? { opacity: 1, y: 0, scale: 1 } : { opacity: 0, y: 10, scale: 0.88 }}
           animate={{ opacity: 1, y: 0, scale: 1 }}
           transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
-          className="w-full max-w-[270px] p-2.5 mb-6 rounded-2xl bg-[#111] border border-[#38BDF8]/50 shadow-[0_0_30px_rgba(56,189,248,0.45)] flex items-center justify-center"
+          className="w-full max-w-[270px] pt-4 pb-2.5 px-4 mb-6 rounded-2xl bg-[#111] border border-[#38BDF8]/50 shadow-[0_0_30px_rgba(56,189,248,0.45)] flex items-center justify-center overflow-visible"
         >
-          <CustomLogo height="52px" width="100%" className="rounded-xl" />
+          <CustomLogo height="52px" width="auto" className="rounded-xl" />
         </motion.div>
 
         {/* 8-Slot Progressive Sports-Ball Loader Animation */}

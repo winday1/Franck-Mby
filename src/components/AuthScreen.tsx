@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Phone, User, ArrowRight, Trophy, LogIn, UserPlus, Globe, ChevronRight, Loader2 } from 'lucide-react';
-import { motion } from 'motion/react';
+import { motion, useReducedMotion } from 'motion/react';
 import { UserProfile, RegisteredUserRecord } from '../types';
 import { Country } from '../data/countries';
 import { CountryPickerModal } from './CountryPickerModal';
@@ -12,7 +12,29 @@ import {
 } from '../utils/restrictedNames';
 import { useToast } from './ToastProvider';
 import { CustomLogo } from './CustomLogo';
-import wescoreLogo from '../assets/images/wescore_pro_logo_1796545791626.jpg';
+import christmasAuthBackdrop from '../assets/images/christmas_auth_backdrop_1796652492538.jpg';
+
+const AUTH_TWINKLE_LIGHTS = [
+  { id: 'al-1', left: '10%', top: '24%', color: '#FDE047', delay: 0 },
+  { id: 'al-2', left: '18%', top: '42%', color: '#F87171', delay: 0.4 },
+  { id: 'al-3', left: '84%', top: '22%', color: '#FDE047', delay: 0.8 },
+  { id: 'al-4', left: '90%', top: '40%', color: '#86EFAC', delay: 0.2 },
+  { id: 'al-5', left: '12%', top: '76%', color: '#FBBF24', delay: 0.6 },
+  { id: 'al-6', left: '86%', top: '74%', color: '#FCA5A5', delay: 1.0 },
+  { id: 'al-7', left: '50%', top: '14%', color: '#FDE047', delay: 0.5 },
+];
+
+const AUTH_SNOWFLAKES = [
+  { id: 'as-1', left: '7%', size: 5, duration: 7.2, delay: 0 },
+  { id: 'as-2', left: '16%', size: 4, duration: 6.4, delay: 1.1 },
+  { id: 'as-3', left: '28%', size: 6, duration: 8.1, delay: 0.5 },
+  { id: 'as-4', left: '39%', size: 4, duration: 6.8, delay: 2.0 },
+  { id: 'as-5', left: '52%', size: 5, duration: 7.5, delay: 0.8 },
+  { id: 'as-6', left: '64%', size: 4.5, duration: 6.9, delay: 1.7 },
+  { id: 'as-7', left: '77%', size: 5.5, duration: 7.9, delay: 0.3 },
+  { id: 'as-8', left: '88%', size: 4, duration: 6.5, delay: 1.4 },
+  { id: 'as-9', left: '94%', size: 5, duration: 7.4, delay: 2.2 },
+];
 
 interface AuthScreenProps {
   initialMode?: 'login' | 'signup';
@@ -29,6 +51,7 @@ export function AuthScreen({
   extraKnownPlayers = [],
   onLogin,
 }: AuthScreenProps) {
+  const shouldReduceMotion = useReducedMotion();
   const [authMode, setAuthMode] = useState<'login' | 'signup'>(initialMode);
   const [name, setName] = useState('');
   const [whatsapp, setWhatsapp] = useState('');
@@ -182,35 +205,95 @@ export function AuthScreen({
 
   return (
     <>
-      <div className="min-h-[100dvh] w-full bg-[#0A0A0A] text-white flex flex-col justify-between pb-6 px-5 relative overflow-hidden selection:bg-[#0EA5E9] selection:text-white">
-        {/* Sky-Blue Top Status-Bar Accent */}
+      <div className="min-h-[100dvh] w-full bg-[#06101E] text-white flex flex-col justify-between pb-6 px-5 relative overflow-hidden selection:bg-[#0EA5E9] selection:text-white">
+        {/* Sky-Blue & Turf-Green Top Status-Bar Accent */}
         <div
-          className="fixed top-0 left-0 right-0 w-full bg-gradient-to-r from-[#0284C7] via-[#0EA5E9] to-[#38BDF8] z-20"
+          className="fixed top-0 left-0 right-0 w-full bg-gradient-to-r from-[#0284C7] via-[#0EA5E9] to-[#16A34A] z-20"
           style={{ height: 'max(env(safe-area-inset-top, 0px), 3px)' }}
         />
 
-        {/* Background Glows */}
-        <div className="absolute -top-32 -left-32 w-64 h-64 bg-[#0EA5E9]/20 rounded-full blur-3xl pointer-events-none" />
-        <div className="absolute -bottom-32 -right-32 w-64 h-64 bg-[#38BDF8]/20 rounded-full blur-3xl pointer-events-none" />
-
-        {/* Top Brand: WeScore Name Only (Logo Removed) with Assembly & Lamp Animation */}
-        <div className="pt-10 pb-2 text-center space-y-2 z-10 relative">
-          {/* Lamp lighting beam spotlight effect */}
-          <motion.div
-            initial={{ opacity: 0, scale: 0.5 }}
-            animate={{ opacity: [0, 0.75, 0.45], scale: [0.8, 1.15, 1] }}
-            transition={{ duration: 1.2, ease: 'easeOut' }}
-            className="absolute top-4 left-1/2 -translate-x-1/2 w-56 h-24 bg-gradient-to-b from-[#38BDF8]/35 via-[#0EA5E9]/15 to-transparent rounded-full blur-2xl pointer-events-none"
+        {/* Full-bleed Christmas Trees, Santa Sleigh & Festive Props Backdrop */}
+        <div
+          aria-hidden="true"
+          className="fixed inset-0 pointer-events-none z-0 overflow-hidden"
+        >
+          <img
+            src={christmasAuthBackdrop}
+            alt=""
+            referrerPolicy="no-referrer"
+            className="w-full h-full object-cover object-center opacity-95"
           />
 
-          <div className="relative flex flex-col items-center justify-center space-y-2.5">
+          {/* Soft golden holiday glow */}
+          {!shouldReduceMotion && (
+            <motion.div
+              animate={{ opacity: [0.22, 0.48, 0.22] }}
+              transition={{ repeat: Infinity, duration: 3.4, ease: 'easeInOut' }}
+              className="absolute inset-0 bg-[radial-gradient(circle_at_50%_22%,rgba(253,224,71,0.24),transparent_58%)]"
+            />
+          )}
+
+          {/* Measured contrast scrim */}
+          <div className="absolute inset-0 bg-gradient-to-b from-[#040B18]/45 via-[#071324]/30 to-[#040B18]/75" />
+
+          {/* Animated twinkling fairy lights across surrounding trees */}
+          {!shouldReduceMotion &&
+            AUTH_TWINKLE_LIGHTS.map((light) => (
+              <motion.span
+                key={light.id}
+                animate={{
+                  opacity: [0.25, 1, 0.3],
+                  scale: [0.85, 1.35, 0.85],
+                }}
+                transition={{
+                  repeat: Infinity,
+                  duration: 1.9,
+                  delay: light.delay,
+                  ease: 'easeInOut',
+                }}
+                style={{
+                  left: light.left,
+                  top: light.top,
+                  backgroundColor: light.color,
+                  boxShadow: `0 0 10px 3px ${light.color}`,
+                }}
+                className="absolute w-2 h-2 rounded-full"
+              />
+            ))}
+
+          {/* Gentle falling Christmas snow */}
+          {!shouldReduceMotion &&
+            AUTH_SNOWFLAKES.map((flake) => (
+              <motion.span
+                key={flake.id}
+                initial={{ y: '-5vh', opacity: 0 }}
+                animate={{ y: '105vh', opacity: [0, 0.9, 0.9, 0] }}
+                transition={{
+                  repeat: Infinity,
+                  duration: flake.duration,
+                  delay: flake.delay,
+                  ease: 'linear',
+                }}
+                style={{
+                  left: flake.left,
+                  width: `${flake.size}px`,
+                  height: `${flake.size}px`,
+                }}
+                className="absolute rounded-full bg-white/90 shadow-[0_0_6px_rgba(255,255,255,0.85)]"
+              />
+            ))}
+        </div>
+
+        {/* Top Brand: WeScore Logo with Santa Hat on S */}
+        <div className="pt-10 pb-2 text-center space-y-2 z-10 relative">
+          <div className="relative flex flex-col items-center justify-center space-y-2.5 overflow-visible">
             <motion.div
               initial={{ opacity: 0, scale: 0.9 }}
               animate={{ opacity: 1, scale: 1 }}
               transition={{ duration: 0.4 }}
-              className="w-full max-w-[240px] p-2 rounded-2xl bg-[#111] border border-[#38BDF8]/40 shadow-2xl flex items-center justify-center"
+              className="w-full max-w-[248px] pt-4 pb-2.5 px-4 rounded-2xl bg-[#0B121E]/90 backdrop-blur-md border border-amber-300/45 shadow-2xl flex items-center justify-center overflow-visible"
             >
-              <CustomLogo height="48px" width="100%" className="rounded-xl" />
+              <CustomLogo height="48px" width="auto" className="rounded-xl" />
             </motion.div>
           </div>
 
@@ -218,7 +301,7 @@ export function AuthScreen({
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             transition={{ delay: 0.45, duration: 0.5 }}
-            className="text-[11px] text-[#38BDF8] font-semibold tracking-wide uppercase"
+            className="text-[11px] text-[#7DD3FC] font-bold tracking-wide uppercase drop-shadow"
           >
             Prêt pour les pronostics ?
           </motion.p>
@@ -229,7 +312,7 @@ export function AuthScreen({
           initial={{ y: 20, opacity: 0 }}
           animate={{ y: 0, opacity: 1 }}
           transition={{ delay: 0.2, duration: 0.5 }}
-          className="w-full max-w-md mx-auto bg-[#141414] border border-zinc-800 rounded-3xl p-6 shadow-2xl space-y-5 z-10 my-auto"
+          className="w-full max-w-md mx-auto bg-[#0B121E]/88 backdrop-blur-md border border-amber-200/30 rounded-3xl p-6 shadow-2xl space-y-5 z-10 my-auto"
         >
           {/* Top Toggle: Se connecter / S'inscrire */}
           <div className="grid grid-cols-2 gap-2 bg-zinc-900 p-1.5 rounded-2xl border border-zinc-800">
@@ -390,9 +473,9 @@ export function AuthScreen({
         </motion.div>
 
         {/* Footer info */}
-        <div className="text-center pb-4 text-[10px] text-[#A0A0A0] z-10">
+        <div className="text-center pb-4 text-[10px] text-slate-200/90 z-10 drop-shadow">
           <p>Pronostics professionnels & scores exacts vérifiés.</p>
-          <p className="mt-0.5 text-zinc-600">WeScore © 2026 • Tous droits réservés</p>
+          <p className="mt-0.5 text-slate-300/75">WeScore © 2026 • Tous droits réservés</p>
         </div>
       </div>
 
