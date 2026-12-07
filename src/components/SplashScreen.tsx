@@ -1,6 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
 import { CustomLogo } from './CustomLogo';
+import stadiumBackdrop from '../assets/images/football_stadium_night_1796045728846.jpg';
 
 interface SplashScreenProps {
   onComplete: () => void;
@@ -169,35 +170,55 @@ export function SplashScreen({ onComplete }: SplashScreenProps) {
       initial={{ opacity: 1 }}
       exit={{ opacity: 0, scale: shouldReduceMotion ? 1 : 1.03 }}
       transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
-      className="fixed inset-0 z-50 bg-[#0A0A0A] flex flex-col items-center justify-center overflow-hidden select-none px-6"
+      className="fixed inset-0 z-50 bg-[#07111A] flex flex-col items-center justify-center overflow-hidden select-none px-6"
     >
-      {/* WeScore top sky-blue accent bar */}
+      {/* Full-bleed Football Stadium Backdrop */}
+      <div aria-hidden="true" className="absolute inset-0 pointer-events-none overflow-hidden">
+        <motion.img
+          src={stadiumBackdrop}
+          alt=""
+          referrerPolicy="no-referrer"
+          initial={shouldReduceMotion ? { scale: 1 } : { scale: 1.06 }}
+          animate={{ scale: 1 }}
+          transition={{ duration: 1.8, ease: [0.16, 1, 0.3, 1] }}
+          className="w-full h-full object-cover object-center opacity-90"
+        />
+        {/* Measured stadium contrast scrim */}
+        <div className="absolute inset-0 bg-gradient-to-b from-[#040B14]/70 via-[#04101B]/30 to-[#030A11]/85" />
+        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,rgba(22,163,74,0.16),rgba(2,132,199,0.14)_42%,rgba(0,0,0,0.52)_100%)]" />
+      </div>
+
+      {/* WeScore top sky-blue & turf-green accent bar */}
       <div
-        className="fixed top-0 left-0 right-0 w-full bg-gradient-to-r from-[#0284C7] via-[#0EA5E9] to-[#38BDF8] z-20"
+        className="fixed top-0 left-0 right-0 w-full bg-gradient-to-r from-[#16A34A] via-[#0EA5E9] to-[#0284C7] z-20"
         style={{ height: 'max(env(safe-area-inset-top, 0px), 3px)' }}
       />
 
-      {/* Subtle WeScore light-blue radial glow */}
+      {/* Stadium Spotlight Halo behind the Logo */}
       <motion.div
-        initial={{ opacity: 0.12, scale: 0.9 }}
+        initial={{ opacity: 0.25, scale: 0.88 }}
         animate={
           shouldReduceMotion
-            ? { opacity: 0.25, scale: 1 }
-            : { opacity: [0.15, 0.34, 0.24], scale: [0.92, 1.08, 1] }
+            ? { opacity: 0.42, scale: 1 }
+            : { opacity: [0.28, 0.55, 0.4], scale: [0.92, 1.08, 1] }
         }
-        transition={{ duration: 2.6, ease: 'easeOut' }}
-        className="absolute w-80 h-80 sm:w-96 sm:h-96 rounded-full bg-gradient-to-tr from-[#0EA5E9]/25 via-[#38BDF8]/15 to-transparent blur-3xl pointer-events-none"
+        transition={{ duration: 2.4, ease: 'easeOut' }}
+        className="absolute w-80 h-52 sm:w-[420px] sm:h-64 rounded-full bg-gradient-to-r from-[#16A34A]/35 via-[#38BDF8]/30 to-[#0284C7]/35 blur-3xl pointer-events-none"
       />
 
-      {/* Centered WeScore Custom Logo + 8-Ball Sequence */}
-      <div className="relative z-10 flex flex-col items-center justify-center w-full max-w-[340px]">
+      {/* Official WeScore Logo blended directly into the stadium decor + 8-Ball Sequence */}
+      <div className="relative z-10 flex flex-col items-center justify-center w-full max-w-[360px]">
         <motion.div
-          initial={shouldReduceMotion ? { opacity: 1, y: 0, scale: 1 } : { opacity: 0, y: 10, scale: 0.88 }}
+          initial={shouldReduceMotion ? { opacity: 1, y: 0, scale: 1 } : { opacity: 0, y: 12, scale: 0.9 }}
           animate={{ opacity: 1, y: 0, scale: 1 }}
-          transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
-          className="w-full max-w-[270px] pt-4 pb-2.5 px-4 mb-6 rounded-2xl bg-[#111] border border-[#38BDF8]/50 shadow-[0_0_30px_rgba(56,189,248,0.45)] flex items-center justify-center overflow-visible"
+          transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
+          className="relative w-full max-w-[285px] mb-7 flex items-center justify-center overflow-visible"
         >
-          <CustomLogo height="52px" width="auto" className="rounded-xl" />
+          <CustomLogo
+            height="64px"
+            width="auto"
+            className="rounded-2xl overflow-hidden shadow-[0_14px_42px_rgba(0,0,0,0.75),0_0_28px_rgba(56,189,248,0.35)]"
+          />
         </motion.div>
 
         {/* 8-Slot Progressive Sports-Ball Loader Animation */}

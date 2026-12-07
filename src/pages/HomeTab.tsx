@@ -39,12 +39,15 @@ import {
 } from '../utils/demo';
 import { PWAInstallButton } from '../components/PWAInstallButton';
 import { motion } from 'motion/react';
+import { HomeTabSkeleton, MatchListSkeleton, usePageSkeleton } from '../components/Skeletons';
 
 interface HomeTabProps {
   matches: Match[];
   liveFeed?: LiveFeedMatch[];
   user: UserProfile;
   favoriteMatchIds: string[];
+  isLoadingData?: boolean;
+  isActiveTab?: boolean;
   onToggleFavorite: (matchId: string) => void;
   onSelectMatch: (match: Match) => void;
   onDemoLockedClick?: () => void;
@@ -65,6 +68,8 @@ export function HomeTab({
   liveFeed,
   user,
   favoriteMatchIds,
+  isLoadingData = false,
+  isActiveTab = true,
   onToggleFavorite,
   onSelectMatch,
   onDemoLockedClick,
@@ -77,19 +82,15 @@ export function HomeTab({
   const [statusFilter, setStatusFilter] = useState<'all' | 'live' | 'upcoming'>('all');
   const [selectedLeagueFilter, setSelectedLeagueFilter] = useState<string>('Toutes');
   const [collapsedLeagues, setCollapsedLeagues] = useState<Record<string, boolean>>({});
-  const [showInitialSkeleton, setShowInitialSkeleton] = useState(true);
   const [carouselIndex, setCarouselIndex] = useState(0);
   const exactScoresTrackRef = React.useRef<HTMLDivElement | null>(null);
   const nowMs = useCoarseNowMs(true, 20_000);
-
-  useEffect(() => {
-    if (matches.length > 0) {
-      setShowInitialSkeleton(false);
-      return;
-    }
-    const timer = setTimeout(() => setShowInitialSkeleton(false), 2200);
-    return () => clearTimeout(timer);
-  }, [matches.length]);
+  const showHomeSkeleton = usePageSkeleton(
+    Boolean(isLoadingData && matches.length === 0),
+    isActiveTab,
+    260,
+    homeView
+  );
 
   const getLocalTodayStr = () => {
     const now = new Date();
@@ -1301,32 +1302,8 @@ export function HomeTab({
               )}
 
               {/* Skeleton Loader during initial fetch OR League-grouped Matches */}
-              {matches.length === 0 && showInitialSkeleton ? (
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                  {[0, 1, 2, 3].map((idx) => (
-                    <div
-                      key={`skel-${idx}`}
-                      className="p-4 rounded-2xl border border-slate-200 bg-white space-y-3 animate-pulse"
-                    >
-                      <div className="flex justify-between items-center">
-                        <div className="h-3 w-28 rounded bg-slate-200" />
-                        <div className="h-3 w-12 rounded bg-slate-200" />
-                      </div>
-                      <div className="flex items-center justify-between py-2">
-                        <div className="flex items-center space-x-2 w-1/3">
-                          <div className="w-8 h-8 rounded-full bg-slate-200" />
-                          <div className="h-3 w-20 rounded bg-slate-200" />
-                        </div>
-                        <div className="h-6 w-14 rounded-xl bg-slate-200" />
-                        <div className="flex items-center justify-end space-x-2 w-1/3">
-                          <div className="h-3 w-20 rounded bg-slate-200" />
-                          <div className="w-8 h-8 rounded-full bg-slate-200" />
-                        </div>
-                      </div>
-                      <div className="h-3 w-full rounded bg-slate-100" />
-                    </div>
-                  ))}
-                </div>
+              {showHomeSkeleton ? (
+                <HomeTabSkeleton />
               ) : groupedDayMatches.length > 0 ? (
                 renderLeagueGroups(groupedDayMatches, 'day')
               ) : (
@@ -1386,7 +1363,9 @@ export function HomeTab({
           {/* VIEW 2: FAVORIS */}
           {homeView === 'favoris' && (
             <div className="space-y-3">
-              {favoriteMatches.length === 0 ? (
+              {showHomeSkeleton ? (
+                <MatchListSkeleton theme="light" cards={4} groups={1} />
+              ) : favoriteMatches.length === 0 ? (
                 <div className="bg-slate-50 border border-slate-200 rounded-2xl p-8 text-center space-y-2.5">
                   <Heart size={30} className="mx-auto text-slate-400" />
                   <p className="text-sm font-bold text-slate-900">Aucun match en favori</p>
@@ -1405,7 +1384,9 @@ export function HomeTab({
           {/* VIEW 3: TERMINÉS / PASSÉS */}
           {homeView === 'termines' && (
             <div className="space-y-5">
-              {groupedPastMatches.length > 0 ? (
+              {showHomeSkeleton ? (
+                <MatchListSkeleton theme="light" cards={4} groups={2} />
+              ) : groupedPastMatches.length > 0 ? (
                 renderLeagueGroups(groupedPastMatches, 'past')
               ) : (
                 <div className="bg-slate-50 border border-slate-200 rounded-2xl p-8 text-center space-y-2.5">

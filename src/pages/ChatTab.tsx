@@ -38,6 +38,7 @@ import { TribuneLiveView } from '../components/TribuneLiveView';
 import { TeamLogo } from '../components/TeamLogo';
 import { useToast } from '../components/ToastProvider';
 import { isRestrictedAccountName } from '../utils/restrictedNames';
+import { ChatTabSkeleton, usePageSkeleton } from '../components/Skeletons';
 
 interface ChatTabProps {
   currentUser: UserProfile;
@@ -49,6 +50,8 @@ interface ChatTabProps {
   lockedPredictions: LockedPrediction[];
   challenges: FaceOffChallenge[];
   tribuneReactions: TribuneReaction[];
+  isLoadingData?: boolean;
+  isActiveTab?: boolean;
   initialLobbyMode?: 'messages' | 'matchs' | 'tribune';
   initialTribuneMatchId?: string | null;
   onClearInitialTribune?: () => void;
@@ -142,6 +145,8 @@ export function ChatTab({
   lockedPredictions,
   challenges,
   tribuneReactions,
+  isLoadingData = false,
+  isActiveTab = false,
   initialLobbyMode = 'messages',
   initialTribuneMatchId = null,
   onClearInitialTribune,
@@ -155,6 +160,12 @@ export function ChatTab({
   onBack,
 }: ChatTabProps) {
   const [lobbyMode, setLobbyMode] = useState<'messages' | 'matchs' | 'tribune'>(initialLobbyMode);
+  const showChatSkeleton = usePageSkeleton(
+    Boolean(isLoadingData && messages.length === 0 && registeredUsers.length === 0),
+    isActiveTab,
+    250,
+    lobbyMode
+  );
   const [searchQuery, setSearchQuery] = useState('');
   const [matchSearchQuery, setMatchSearchQuery] = useState('');
   const [activeChatUserId, setActiveChatUserId] = useState<string | null>(null);
@@ -1075,7 +1086,9 @@ export function ChatTab({
           </div>
 
           <div className="flex-1 min-h-0 overflow-y-auto z-10 space-y-4 pb-4 scrollbar-none">
-            {isSearching ? (
+            {showChatSkeleton ? (
+              <ChatTabSkeleton mode="messages" />
+            ) : isSearching ? (
               <div className="space-y-1.5">
                 {filteredSearchUsers.length === 0 ? (
                   <p className="text-xs text-slate-400 py-8 text-center">Aucun résultat</p>
@@ -1221,7 +1234,9 @@ export function ChatTab({
           </div>
 
           <div className="flex-1 min-h-0 overflow-y-auto z-10 space-y-2 pb-4 scrollbar-none">
-            {matchRoomsList.length === 0 ? (
+            {showChatSkeleton ? (
+              <ChatTabSkeleton mode="matchs" />
+            ) : matchRoomsList.length === 0 ? (
               <div className="py-14 text-center text-xs text-slate-400">
                 Aucun salon de match disponible
               </div>
@@ -1272,15 +1287,19 @@ export function ChatTab({
       {/* MODE 3: LA TRIBUNE LIVE (TikTok Live Card List & Arena) */}
       {lobbyMode === 'tribune' && (
         <div className="flex-1 min-h-0 overflow-y-auto z-10 pb-4 scrollbar-none">
-          <TribuneLiveView
-            matches={matches}
-            liveFeed={liveFeed}
-            reactions={tribuneReactions}
-            nowMs={nowMs}
-            selectedMatchId={activeTribuneMatchId}
-            onSelectMatchId={setActiveTribuneMatchId}
-            onSendReaction={onSendTribuneReaction}
-          />
+          {showChatSkeleton ? (
+            <ChatTabSkeleton mode="tribune" />
+          ) : (
+            <TribuneLiveView
+              matches={matches}
+              liveFeed={liveFeed}
+              reactions={tribuneReactions}
+              nowMs={nowMs}
+              selectedMatchId={activeTribuneMatchId}
+              onSelectMatchId={setActiveTribuneMatchId}
+              onSendReaction={onSendTribuneReaction}
+            />
+          )}
         </div>
       )}
 

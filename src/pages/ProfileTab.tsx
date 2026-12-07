@@ -45,6 +45,7 @@ import { LockedPredictionCard } from '../components/LockedPredictionCard';
 import { ChallengeCard } from '../components/ChallengeCard';
 import { PWAInstallButton } from '../components/PWAInstallButton';
 import { getNotificationPermissionState } from '../utils/pushNotifications';
+import { ProfileTabSkeleton, usePageSkeleton } from '../components/Skeletons';
 
 interface ProfileTabProps {
   user: UserProfile;
@@ -55,6 +56,8 @@ interface ProfileTabProps {
   extraKnownClubs?: string[];
   extraKnownPlayers?: string[];
   nowMs?: number;
+  isLoadingData?: boolean;
+  isActiveTab?: boolean;
   onAcceptChallenge?: (challengeId: string, opponentHomeScore: number, opponentAwayScore: number) => void;
   onDeclineChallenge?: (challengeId: string) => void;
   onOpenMyVerifiedPlayerPage?: () => void;
@@ -96,6 +99,8 @@ export function ProfileTab({
   extraKnownClubs = [],
   extraKnownPlayers = [],
   nowMs = Date.now(),
+  isLoadingData = false,
+  isActiveTab = false,
   onAcceptChallenge,
   onDeclineChallenge,
   onOpenMyVerifiedPlayerPage,
@@ -108,6 +113,11 @@ export function ProfileTab({
   onLogout,
   onOpenRobotGuide,
 }: ProfileTabProps) {
+  const showProfileSkeleton = usePageSkeleton(
+    Boolean(isLoadingData && matches.length === 0),
+    isActiveTab,
+    250
+  );
   const notifPrefs: NotificationPreferences = user.notificationPrefs || DEFAULT_NOTIFICATION_PREFS;
   const pushPermission = getNotificationPermissionState();
   const [isEditing, setIsEditing] = useState(false);
@@ -267,6 +277,10 @@ export function ProfileTab({
         <span>Mon Profil WeScore</span>
       </h2>
 
+      {showProfileSkeleton ? (
+        <ProfileTabSkeleton />
+      ) : (
+        <>
       {/* User Card */}
       <div className="bg-white border border-slate-200 rounded-3xl p-5 text-center space-y-3 relative overflow-hidden shadow-sm">
         <div
@@ -754,6 +768,9 @@ export function ProfileTab({
         <LogOut size={16} />
         <span>Se déconnecter</span>
       </button>
+
+      </>
+      )}
 
       <CountryPickerModal
         isOpen={isCountryPickerOpen}

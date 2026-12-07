@@ -23,6 +23,7 @@ import { TeamLogo } from './TeamLogo';
 import { LeagueLogo } from './LeagueLogo';
 import { LiveStreamPlayer } from './LiveStreamPlayer';
 import { formatSportWithEmoji, SportType } from '../types';
+import { LiveCenterSkeleton, usePageSkeleton } from './Skeletons';
 
 export type LiveCenterTab = 'scores' | 'streaming' | 'gameday';
 
@@ -583,6 +584,13 @@ export function LiveMatchCenterModal({
     saveCalendars(next);
   };
 
+  const showCenterSkeleton = usePageSkeleton(
+    isRefreshing || isConnectingStream || isLoadingIcs,
+    isOpen,
+    220,
+    activeTab
+  );
+
   if (!isOpen) return null;
 
   return createPortal(
@@ -748,7 +756,9 @@ export function LiveMatchCenterModal({
             </div>
 
             <div className="flex-1 overflow-y-auto overscroll-y-contain p-3.5 space-y-2.5">
-              {filteredMatches.length === 0 ? (
+              {showCenterSkeleton ? (
+                <LiveCenterSkeleton tab="scores" />
+              ) : filteredMatches.length === 0 ? (
                 <div className="bg-zinc-900/70 border border-zinc-800 rounded-2xl p-6 text-center space-y-2">
                   <Radio size={28} className="mx-auto text-zinc-500" />
                   <p className="text-xs font-bold text-white">
@@ -1040,6 +1050,10 @@ export function LiveMatchCenterModal({
             </section>
 
             {/* Channel Browser */}
+            {showCenterSkeleton ? (
+              <LiveCenterSkeleton tab="streaming" />
+            ) : (
+              <>
             {streamChannels.length > 0 && (
               <section className="space-y-2.5">
                 <div className="flex items-center gap-2">
@@ -1142,6 +1156,8 @@ export function LiveMatchCenterModal({
                   regarder vos matchs en direct dans WeScore.
                 </p>
               </div>
+            )}
+              </>
             )}
           </div>
         )}
@@ -1270,7 +1286,9 @@ export function LiveMatchCenterModal({
             </section>
 
             {/* GameDay Events List */}
-            {allGameDayEvents.length === 0 ? (
+            {showCenterSkeleton ? (
+              <LiveCenterSkeleton tab="gameday" />
+            ) : allGameDayEvents.length === 0 ? (
               <div className="bg-zinc-900/50 border border-zinc-800 rounded-2xl p-6 text-center space-y-2">
                 <Calendar size={26} className="mx-auto text-zinc-500" />
                 <p className="text-xs font-bold text-white">Aucun calendrier suivi</p>

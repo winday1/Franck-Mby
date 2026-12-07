@@ -33,3 +33,32 @@ body,
 .scrollbar-none::-webkit-scrollbar {
   display: none;
 }
+
+@keyframes wescoreShimmerSweep {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+.wescore-skeleton {
+  background: linear-gradient(90deg, #e2e8f0 25%, #f1f5f9 50%, #e2e8f0 75%);
+  background-size: 200% 100%;
+  animation: wescoreShimmerSweep 1.35s ease-in-out infinite;
+}
+
+.wescore-skeleton-dark {
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0.08) 25%, rgba(255, 255, 255, 0.16) 50%, rgba(255, 255, 255, 0.08) 75%);
+  background-size: 200% 100%;
+  animation: wescoreShimmerSweep 1.35s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wescore-skeleton,
+  .wescore-skeleton-dark {
+    animation: none;
+  }
+}
+

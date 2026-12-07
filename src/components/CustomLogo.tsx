@@ -1,5 +1,6 @@
 import React from 'react';
-import customLogo from '/assets/aistudio/IMG-20261207-WA5430_60da9abd.jpg';
+
+const OFFICIAL_WESCORE_LOGO = '/assets/aistudio/IMG-20261207-WA6639_ceb3d62c.jpg';
 
 interface CustomLogoProps {
   className?: string;
@@ -14,7 +15,7 @@ export function CustomLogo({
   imgClassName = 'object-contain',
   width = 'auto',
   height = '36px',
-  showSantaHat = true,
+  showSantaHat = false,
 }: CustomLogoProps) {
   return (
     <div
@@ -23,7 +24,7 @@ export function CustomLogo({
     >
       <div className="relative inline-flex items-center justify-center h-full max-w-full overflow-visible">
         <img
-          src={customLogo}
+          src={OFFICIAL_WESCORE_LOGO}
           alt="WeScore Logo"
           referrerPolicy="no-referrer"
           className={`h-full w-auto max-w-full block rounded-[inherit] ${imgClassName}`}

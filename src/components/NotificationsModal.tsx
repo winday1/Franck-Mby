@@ -3,11 +3,13 @@ import { X, Bell, Trash2, SlidersHorizontal, ChevronRight } from 'lucide-react';
 import { AppNotification } from '../types';
 import { motion, AnimatePresence } from 'motion/react';
 import { WESCORE_PUSH_ICON } from '../utils/pushNotifications';
+import { NotificationsSkeleton, usePageSkeleton } from './Skeletons';
 
 interface NotificationsModalProps {
   isOpen: boolean;
   onClose: () => void;
   notifications: AppNotification[];
+  isLoadingData?: boolean;
   onMarkAllAsRead: () => void;
   onClear: () => void;
   onSelectNotification?: (notif: AppNotification) => void;
@@ -29,11 +31,18 @@ export function NotificationsModal({
   isOpen,
   onClose,
   notifications,
+  isLoadingData = false,
   onMarkAllAsRead,
   onClear,
   onSelectNotification,
   onOpenSettings,
 }: NotificationsModalProps) {
+  const showNotifsSkeleton = usePageSkeleton(
+    Boolean(isLoadingData) && notifications.length === 0,
+    isOpen,
+    220
+  );
+
   if (!isOpen) return null;
 
   return (
@@ -99,7 +108,9 @@ export function NotificationsModal({
 
           {/* List */}
           <div className="flex-1 overflow-y-auto p-4 space-y-3">
-            {notifications.length === 0 ? (
+            {showNotifsSkeleton ? (
+              <NotificationsSkeleton />
+            ) : notifications.length === 0 ? (
               <div className="text-center py-12 text-[#A0A0A0]">
                 <Bell size={40} className="mx-auto mb-3 opacity-30 text-[#38BDF8]" />
                 <p className="font-medium text-white">Aucune notification</p>

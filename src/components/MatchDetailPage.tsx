@@ -66,6 +66,7 @@ import {
   getCachedMatchLineups,
   getMatchLineupsCacheKey,
 } from './MatchLineupsPitch';
+import { MatchDetailSkeleton, usePageSkeleton } from './Skeletons';
 
 interface MatchDetailPageProps {
   match: Match | null;
@@ -338,6 +339,13 @@ export function MatchDetailPage({
     return () => controller.abort();
   }, [cacheKey, match]);
 
+  const showDetailSkeleton = usePageSkeleton(
+    lineupLoading && !lineupData,
+    Boolean(match),
+    240,
+    match?.id
+  );
+
   if (!match) return null;
 
   const timing = computeMatchTimingState(match, nowMs, liveFeed);
@@ -430,6 +438,10 @@ export function MatchDetailPage({
       {/* Main Scrollable Content */}
       <div className="flex-1 overflow-y-auto overscroll-y-contain">
         <div className="max-w-4xl mx-auto px-4 sm:px-6 py-5 pb-12 space-y-6">
+          {showDetailSkeleton ? (
+            <MatchDetailSkeleton />
+          ) : (
+            <>
           {/* 1. Rectangular Sports Pitch Arena Backdrop with Match, Score, Live Minutes & VAR */}
           <section
             className={`relative rounded-2xl overflow-hidden border border-emerald-500/25 bg-gradient-to-br ${pitchGradient} shadow-2xl min-h-[225px] sm:min-h-[250px] flex flex-col justify-between p-5 sm:p-6`}
@@ -1284,6 +1296,8 @@ export function MatchDetailPage({
               )}
             </div>
           </section>
+            </>
+          )}
         </div>
       </div>
 

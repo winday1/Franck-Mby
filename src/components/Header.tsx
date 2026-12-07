@@ -222,10 +222,10 @@ export function Header({
             className="flex items-center space-x-2 cursor-pointer select-none overflow-visible"
             title={hasLiveMatch ? `WeScore · ${liveMatchCount || 1} match en direct` : 'WeScore'}
           >
-            <div className="flex items-center overflow-visible">
+            <div className="flex items-center overflow-hidden">
               <CustomLogo
                 height="31px"
-                className="max-w-[132px] sm:max-w-[152px] rounded-lg shadow-md"
+                className="max-w-[144px] sm:max-w-[164px] rounded-lg overflow-hidden shadow-md"
               />
             </div>
           </div>

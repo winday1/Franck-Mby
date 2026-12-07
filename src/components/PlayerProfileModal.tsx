@@ -38,6 +38,7 @@ import { isDemoAccount } from '../utils/demo';
 import { SuperWeScoreShareModal } from './SuperWeScoreShareModal';
 import { InstagramRingAvatar, TikTokVerifiedBadge } from './VerifiedBadge';
 import { useToast } from './ToastProvider';
+import { EntityProfileSkeleton, usePageSkeleton } from './Skeletons';
 
 export interface PlayerTargetDescriptor {
   id?: string;
@@ -89,6 +90,7 @@ export function PlayerProfileModal({
   onClose,
 }: PlayerProfileModalProps) {
   const [bio, setBio] = useState<PlayerBioInfo | null>(null);
+  const [isFetchingBio, setIsFetchingBio] = useState(false);
   const [isShareOpen, setIsShareOpen] = useState(false);
 
   // Voting form states
@@ -110,8 +112,11 @@ export function PlayerProfileModal({
   useEffect(() => {
     if (!player) {
       setBio(null);
+      setIsFetchingBio(false);
       return;
     }
+    setBio(null);
+    setIsFetchingBio(true);
     const controller = new AbortController();
     const params = new URLSearchParams({
       name: player.name,
@@ -125,9 +130,21 @@ export function PlayerProfileModal({
       })
       .catch(() => {
         // Silent fallback to lineup fields
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) {
+          setIsFetchingBio(false);
+        }
       });
     return () => controller.abort();
   }, [player]);
+
+  const showPlayerSkeleton = usePageSkeleton(
+    isFetchingBio && !bio,
+    Boolean(player),
+    220,
+    player?.name
+  );
 
   const stats = useMemo(
     () =>
@@ -352,6 +369,10 @@ export function PlayerProfileModal({
       {/* Scrollable Body */}
       <div className="flex-1 overflow-y-auto overscroll-y-contain">
         <div className="max-w-2xl mx-auto px-4 py-5 pb-16 space-y-5">
+          {showPlayerSkeleton ? (
+            <EntityProfileSkeleton theme="dark" />
+          ) : (
+            <>
           {/* 1. LA PAGE JOUEUR - FIFA-Style Real Fan Card */}
           <section className="relative rounded-3xl overflow-hidden border border-amber-400/40 bg-gradient-to-br from-[#0F2442] via-[#13294B] to-[#0A1324] p-5 shadow-2xl space-y-5">
             <div className="absolute -top-16 -right-16 w-48 h-48 rounded-full bg-sky-400/15 blur-3xl pointer-events-none" />
@@ -824,6 +845,8 @@ export function PlayerProfileModal({
               </div>
             )}
           </section>
+            </>
+          )}
         </div>
       </div>
 

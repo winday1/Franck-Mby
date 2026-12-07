@@ -30,12 +30,15 @@ import {
 } from '../utils/demo';
 import { motion } from 'motion/react';
 import { PlayersBackdrop } from '../components/PlayersBackdrop';
+import { MatchListSkeleton, usePageSkeleton } from '../components/Skeletons';
 
 interface ScoresTabProps {
   matches: Match[];
   liveFeed?: LiveFeedMatch[];
   user: UserProfile;
   favoriteMatchIds: string[];
+  isLoadingData?: boolean;
+  isActiveTab?: boolean;
   onToggleFavorite: (matchId: string) => void;
   onSelectMatch: (match: Match) => void;
   onDemoLockedClick?: () => void;
@@ -55,6 +58,8 @@ export function ScoresTab({
   liveFeed,
   user,
   favoriteMatchIds,
+  isLoadingData = false,
+  isActiveTab = false,
   onToggleFavorite,
   onSelectMatch,
   onDemoLockedClick,
@@ -65,6 +70,11 @@ export function ScoresTab({
   const [typeFilter, setTypeFilter] = useState<'Tous' | 'En direct' | SportType>('Tous');
   const [collapsedLeagues, setCollapsedLeagues] = useState<Record<string, boolean>>({});
   const nowMs = useCoarseNowMs(true, 20_000);
+  const showScoresSkeleton = usePageSkeleton(
+    Boolean(isLoadingData && matches.length === 0),
+    isActiveTab,
+    260
+  );
 
   const getLocalDateKey = (offsetDays: number) => {
     const d = new Date();
@@ -242,7 +252,9 @@ export function ScoresTab({
           </div>
 
           {/* FootyLive League-Grouped Matches */}
-          {groupedMatches.length === 0 ? (
+          {showScoresSkeleton ? (
+            <MatchListSkeleton theme="dark" cards={6} groups={2} />
+          ) : groupedMatches.length === 0 ? (
             <div className="bg-[#121216]/80 backdrop-blur-md border border-white/12 rounded-2xl p-8 text-center space-y-3">
               <Trophy size={34} className="mx-auto text-zinc-400" />
               <p className="text-sm font-bold text-white">Aucun match disponible</p>

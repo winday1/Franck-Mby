@@ -27,6 +27,7 @@ import { PlayerTargetDescriptor } from '../components/PlayerProfileModal';
 import { ClubTargetDescriptor } from '../components/ClubProfileModal';
 import { InstagramRingAvatar, TikTokVerifiedBadge } from '../components/VerifiedBadge';
 import { isDemoAccount } from '../utils/demo';
+import { VestiaireSkeleton, usePageSkeleton } from '../components/Skeletons';
 
 interface WorldPlayerApiItem {
   id: string;
@@ -60,6 +61,8 @@ interface VestiaireTabProps {
   allPlayerVotes: PlayerRatingVote[];
   allClubVotes: ClubRatingVote[];
   allClubSubscriptions: ClubSubscription[];
+  isLoadingData?: boolean;
+  isActiveTab?: boolean;
   onSelectPlayer: (player: PlayerTargetDescriptor) => void;
   onSelectClub: (club: ClubTargetDescriptor) => void;
   onToggleClubSubscription: (sub: ClubSubscription, subscribe: boolean) => Promise<boolean>;
@@ -80,6 +83,8 @@ export function VestiaireTab({
   allPlayerVotes,
   allClubVotes,
   allClubSubscriptions,
+  isLoadingData = false,
+  isActiveTab = false,
   onSelectPlayer,
   onSelectClub,
   onToggleClubSubscription,
@@ -104,6 +109,12 @@ export function VestiaireTab({
   const [searchedPlayers, setSearchedPlayers] = useState<WorldPlayerApiItem[] | null>(null);
   const [searchedClubs, setSearchedClubs] = useState<WorldClubApiItem[] | null>(null);
   const [isSearchingRemote, setIsSearchingRemote] = useState(false);
+  const showVestiaireSkeleton = usePageSkeleton(
+    Boolean((isLoadingDirectory && worldPlayers.length === 0) || isSearchingRemote || isLoadingData),
+    isActiveTab,
+    260,
+    subTab
+  );
 
   const isDemo = isDemoAccount(user);
   const followedPlayerKeys = useMemo(
@@ -456,7 +467,7 @@ export function VestiaireTab({
 
         <div className="px-4 sm:px-6 pt-4 space-y-5">
           {/* Instagram-Style Horizontal Purple-Ring Stories Strip */}
-          {storyProfiles.length > 0 && !query.trim() && (
+          {!showVestiaireSkeleton && storyProfiles.length > 0 && !query.trim() && (
             <section aria-label="Profils populaires" className="space-y-2">
               <div className="flex items-center justify-between">
                 <h2 className="text-xs font-bold text-slate-900">Vestiaire en vue</h2>
@@ -553,11 +564,8 @@ export function VestiaireTab({
           {/* TAB 1: JOUEURS DU MONDE */}
           {subTab === 'joueurs' && (
             <section className="space-y-3">
-              {isLoadingDirectory && displayedPlayers.length === 0 ? (
-                <div className="py-12 text-center space-y-2 text-slate-500">
-                  <Loader2 size={24} className="animate-spin mx-auto text-purple-600" />
-                  <p className="text-xs font-semibold">Chargement des joueurs du monde...</p>
-                </div>
+              {showVestiaireSkeleton ? (
+                <VestiaireSkeleton includeStories={!query.trim()} />
               ) : displayedPlayers.length === 0 ? (
                 <div className="py-12 text-center space-y-2 border border-slate-100 rounded-2xl bg-slate-50/70 px-4">
                   <p className="text-sm font-bold text-slate-800">
@@ -670,7 +678,9 @@ export function VestiaireTab({
           {/* TAB 2: CLUBS */}
           {subTab === 'clubs' && (
             <section className="space-y-3">
-              {displayedClubs.length === 0 ? (
+              {showVestiaireSkeleton ? (
+                <VestiaireSkeleton includeStories={false} />
+              ) : displayedClubs.length === 0 ? (
                 <div className="py-12 text-center space-y-2 border border-slate-100 rounded-2xl bg-slate-50/70 px-4">
                   <p className="text-sm font-bold text-slate-800">
                     Aucun club trouvé pour &ldquo;{query}&rdquo;
@@ -759,7 +769,9 @@ export function VestiaireTab({
           {/* TAB 3: MES ABONNEMENTS (Clubs + Joueurs suivis) */}
           {subTab === 'abonnements' && (
             <section className="space-y-5">
-              {totalSubscriptionsCount === 0 ? (
+              {showVestiaireSkeleton ? (
+                <VestiaireSkeleton includeStories={false} />
+              ) : totalSubscriptionsCount === 0 ? (
                 <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-6 text-center space-y-3">
                   <div className="w-14 h-14 rounded-full bg-gradient-to-tr from-[#6D28D9] via-[#9333EA] to-[#D946EF] p-[2.5px] mx-auto">
                     <div className="w-full h-full rounded-full bg-white flex items-center justify-center text-purple-700">

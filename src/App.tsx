@@ -93,11 +93,26 @@ import { ProfileTab } from './pages/ProfileTab';
 import { SwipeableTabs } from './components/SwipeableTabs';
 
 const BOTTOM_TABS = ['accueil', 'scores', 'vestiaire', 'chat', 'profil'] as const;
+const ONE_TIME_UPDATE_KEY = 'wescore_one_time_update_2026_12_noel_v1';
+const JUST_UPDATED_SESSION_KEY = 'wescore_just_updated_notice_v1';
 
 export default function App() {
   const [showSplash, setShowSplash] = useState(true);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
-  const [authInitialMode, setAuthInitialMode] = useState<'login' | 'signup'>('signup');
+  const [showUpdateNoticeOnAuth, setShowUpdateNoticeOnAuth] = useState<boolean>(() => {
+    try {
+      return sessionStorage.getItem(JUST_UPDATED_SESSION_KEY) === '1';
+    } catch {
+      return false;
+    }
+  });
+  const [authInitialMode, setAuthInitialMode] = useState<'login' | 'signup'>(() => {
+    try {
+      return sessionStorage.getItem(JUST_UPDATED_SESSION_KEY) === '1' ? 'login' : 'signup';
+    } catch {
+      return 'signup';
+    }
+  });
   const [currentTab, setCurrentTab] = useState('accueil');
   const [isLoading, setIsLoading] = useState(false);
   const [loadingMessage, setLoadingMessage] = useState('Chargement en cours...');
@@ -170,9 +185,12 @@ export default function App() {
   const matchesRef = useRef<Match[]>(matches);
   const deletedAutoIdsRef = useRef<string[]>(loadLocalDeletedAutoIds());
   const hasHydratedRemoteRef = useRef(false);
+  const [isHydratingData, setIsHydratingData] = useState(true);
   const autoSyncInFlightRef = useRef(false);
   const lastAutoSyncAtRef = useRef(0);
   const [isAutoSyncing, setIsAutoSyncing] = useState(false);
+  const shouldRunOneTimeUpdateRef = useRef(false);
+  const oneTimeUpdateScheduledRef = useRef(false);
 
   useEffect(() => {
     userRef.current = user;
@@ -780,10 +798,37 @@ export default function App() {
       setFavoriteMatchIds(session.favoriteMatchIds);
       setHasSeenRobotGuide(session.hasSeenRobotGuide);
 
-      if (session.isAuthenticated && session.user) {
+      let justUpdatedRedirect = false;
+      try {
+        if (sessionStorage.getItem(JUST_UPDATED_SESSION_KEY) === '1') {
+          justUpdatedRedirect = true;
+          sessionStorage.removeItem(JUST_UPDATED_SESSION_KEY);
+          setShowUpdateNoticeOnAuth(true);
+          setAuthInitialMode('login');
+        }
+      } catch {
+        // ignore storage access issues
+      }
+
+      if (justUpdatedRedirect) {
+        if (session.user) {
+          userRef.current = session.user;
+          setUser(session.user);
+        }
+        setIsAuthenticated(false);
+      } else if (session.isAuthenticated && session.user) {
         userRef.current = session.user;
         setUser(session.user);
         setIsAuthenticated(true);
+        if (!isDemoAccount(session.user)) {
+          try {
+            if (localStorage.getItem(ONE_TIME_UPDATE_KEY) !== 'done') {
+              shouldRunOneTimeUpdateRef.current = true;
+            }
+          } catch {
+            // ignore storage errors
+          }
+        }
       }
 
       const fetchStartedAt = Date.now();
@@ -798,9 +843,14 @@ export default function App() {
 
       hasHydratedRemoteRef.current = true;
       if (mounted) {
+        setIsHydratingData(false);
         void runAutoMatchSync(false);
       }
     };
+
+    const hydrationSafetyTimer = setTimeout(() => {
+      if (mounted) setIsHydratingData(false);
+    }, 3000);
 
     void loadData();
 
@@ -842,10 +892,62 @@ export default function App() {
       if (realtimeDebounce) clearTimeout(realtimeDebounce);
       clearInterval(pollInterval);
       clearInterval(autoPublishInterval);
+      clearTimeout(hydrationSafetyTimer);
       window.removeEventListener('focus', handleVisibilityOrFocus);
       document.removeEventListener('visibilitychange', handleVisibilityOrFocus);
     };
   }, [applyRemoteSnapshot, syncFromRemote, runAutoMatchSync]);
+
+  // One-time automatic update refresh -> returns existing registered users to login once only
+  useEffect(() => {
+    if (
+      showSplash ||
+      !isAuthenticated ||
+      !shouldRunOneTimeUpdateRef.current ||
+      oneTimeUpdateScheduledRef.current ||
+      isDemoAccount(user) ||
+      isAdminOpen ||
+      isAdminLoginOpen
+    ) {
+      return;
+    }
+
+    oneTimeUpdateScheduledRef.current = true;
+    let reloadTimer: ReturnType<typeof setTimeout> | null = null;
+
+    const triggerTimer = setTimeout(() => {
+      shouldRunOneTimeUpdateRef.current = false;
+      setLoadingMessage('Mise à jour WeScore en cours...');
+      setIsLoading(true);
+      showToast({
+        title: 'Mise à jour WeScore disponible',
+        message: 'Actualisation automatique de la plateforme...',
+        type: 'info',
+        duration: 2400,
+      });
+
+      reloadTimer = setTimeout(() => {
+        try {
+          localStorage.setItem(ONE_TIME_UPDATE_KEY, 'done');
+          sessionStorage.setItem(JUST_UPDATED_SESSION_KEY, '1');
+        } catch {
+          // ignore storage errors
+        }
+        sessionStore.saveAuth(false);
+        window.location.reload();
+        // Fallback if a restricted browser context blocks location.reload()
+        setShowUpdateNoticeOnAuth(true);
+        setAuthInitialMode('login');
+        setIsAuthenticated(false);
+        setIsLoading(false);
+      }, 1300);
+    }, 3200);
+
+    return () => {
+      clearTimeout(triggerTimer);
+      if (reloadTimer) clearTimeout(reloadTimer);
+    };
+  }, [showSplash, isAuthenticated, user, isAdminOpen, isAdminLoginOpen, showToast]);
 
   // Automatically open WeScore Bot tour on the user's first arrival in the app
   useEffect(() => {
@@ -854,7 +956,8 @@ export default function App() {
       isAuthenticated &&
       !hasSeenRobotGuide &&
       welcomeAuthType === null &&
-      !isLoading
+      !isLoading &&
+      !shouldRunOneTimeUpdateRef.current
     ) {
       setIsRobotGuideOpen(true);
     }
@@ -1940,6 +2043,9 @@ export default function App() {
         {!showSplash && (
           <AuthScreen
             initialMode={authInitialMode}
+            showUpdateNotice={showUpdateNoticeOnAuth}
+            prefillName={showUpdateNoticeOnAuth ? user.name : ''}
+            prefillWhatsapp={showUpdateNoticeOnAuth ? user.whatsapp : ''}
             registeredUsers={registeredUsers}
             extraKnownClubs={extraKnownClubs}
             extraKnownPlayers={extraKnownPlayers}
@@ -1953,16 +2059,42 @@ export default function App() {
               ) {
                 return;
               }
+              try {
+                localStorage.setItem(ONE_TIME_UPDATE_KEY, 'done');
+                sessionStorage.removeItem(JUST_UPDATED_SESSION_KEY);
+              } catch {
+                // ignore storage errors
+              }
+              shouldRunOneTimeUpdateRef.current = false;
+              setShowUpdateNoticeOnAuth(false);
               markMutated();
               runWithLoader(() => {
-                setUser(profile);
+                const cleanPhone = profile.whatsapp.replace(/\s+/g, '');
+                const cleanName = profile.name.trim().toLowerCase();
+                const savedUserMatches =
+                  authType === 'login' &&
+                  user.name &&
+                  ((cleanPhone && user.whatsapp.replace(/\s+/g, '') === cleanPhone) ||
+                    user.name.trim().toLowerCase() === cleanName);
+
+                const finalProfile: UserProfile = savedUserMatches
+                  ? {
+                      ...user,
+                      name: profile.name,
+                      whatsapp: profile.whatsapp,
+                      country: profile.country ?? user.country,
+                      countryCode: profile.countryCode ?? user.countryCode,
+                      promoCode: profile.promoCode ?? user.promoCode,
+                      isDemo: false,
+                    }
+                  : profile;
+
+                setUser(finalProfile);
                 setIsAuthenticated(true);
                 setCurrentTab('accueil');
                 setWelcomeAuthType(authType);
-                sessionStore.saveAuth(true, profile);
+                sessionStore.saveAuth(true, finalProfile);
 
-                const cleanPhone = profile.whatsapp.replace(/\s+/g, '');
-                const cleanName = profile.name.trim().toLowerCase();
                 const recordId =
                   authType === 'demo'
                     ? 'user_demo'
@@ -2589,6 +2721,8 @@ export default function App() {
             liveFeed={liveFeed}
             user={effectiveUser}
             favoriteMatchIds={favoriteMatchIds}
+            isLoadingData={isHydratingData}
+            isActiveTab={currentTab === 'accueil'}
             onToggleFavorite={toggleFavorite}
             onSelectMatch={(match) => setSelectedMatch(match)}
             onDemoLockedClick={() => setIsDemoAuthModalOpen(true)}
@@ -2609,6 +2743,8 @@ export default function App() {
             liveFeed={liveFeed}
             user={effectiveUser}
             favoriteMatchIds={favoriteMatchIds}
+            isLoadingData={isHydratingData}
+            isActiveTab={currentTab === 'scores'}
             onToggleFavorite={toggleFavorite}
             onSelectMatch={(match) => setSelectedMatch(match)}
             onDemoLockedClick={() => setIsDemoAuthModalOpen(true)}
@@ -2630,6 +2766,8 @@ export default function App() {
             allPlayerVotes={playerRatings}
             allClubVotes={clubRatings}
             allClubSubscriptions={clubSubscriptions}
+            isLoadingData={isHydratingData}
+            isActiveTab={currentTab === 'vestiaire'}
             onSelectPlayer={(p) => setActivePlayerTarget(p)}
             onSelectClub={(c) => setActiveClubTarget(c)}
             onToggleClubSubscription={handleToggleClubSubscription}
@@ -2646,6 +2784,8 @@ export default function App() {
             lockedPredictions={lockedPredictions}
             challenges={challenges}
             tribuneReactions={tribuneReactions}
+            isLoadingData={isHydratingData}
+            isActiveTab={currentTab === 'chat'}
             initialTribuneMatchId={pendingTribuneMatchId}
             onClearInitialTribune={() => setPendingTribuneMatchId(null)}
             onSendMessage={handleSendMessage}
@@ -2666,6 +2806,8 @@ export default function App() {
             extraKnownClubs={extraKnownClubs}
             extraKnownPlayers={extraKnownPlayers}
             nowMs={nowMs}
+            isLoadingData={isHydratingData}
+            isActiveTab={currentTab === 'profil'}
             onAcceptChallenge={handleAcceptChallenge}
             onDeclineChallenge={handleDeclineChallenge}
             onOpenMyVerifiedPlayerPage={
@@ -2745,6 +2887,7 @@ export default function App() {
         isOpen={isNotificationsOpen}
         onClose={() => setIsNotificationsOpen(false)}
         notifications={notifications}
+        isLoadingData={isHydratingData}
         onMarkAllAsRead={handleMarkAllRead}
         onClear={handleClearNotifications}
         onSelectNotification={(notif) => {

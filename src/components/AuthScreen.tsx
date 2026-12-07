@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { Phone, User, ArrowRight, Trophy, LogIn, UserPlus, Globe, ChevronRight, Loader2 } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { Phone, User, ArrowRight, Trophy, LogIn, UserPlus, Globe, ChevronRight, Loader2, RefreshCw } from 'lucide-react';
 import { motion, useReducedMotion } from 'motion/react';
 import { UserProfile, RegisteredUserRecord } from '../types';
 import { Country } from '../data/countries';
@@ -38,6 +38,9 @@ const AUTH_SNOWFLAKES = [
 
 interface AuthScreenProps {
   initialMode?: 'login' | 'signup';
+  showUpdateNotice?: boolean;
+  prefillName?: string;
+  prefillWhatsapp?: string;
   registeredUsers?: RegisteredUserRecord[];
   extraKnownClubs?: string[];
   extraKnownPlayers?: string[];
@@ -46,6 +49,9 @@ interface AuthScreenProps {
 
 export function AuthScreen({
   initialMode = 'signup',
+  showUpdateNotice = false,
+  prefillName = '',
+  prefillWhatsapp = '',
   registeredUsers = [],
   extraKnownClubs = [],
   extraKnownPlayers = [],
@@ -53,14 +59,30 @@ export function AuthScreen({
 }: AuthScreenProps) {
   const shouldReduceMotion = useReducedMotion();
   const [authMode, setAuthMode] = useState<'login' | 'signup'>(initialMode);
-  const [name, setName] = useState('');
-  const [whatsapp, setWhatsapp] = useState('');
+  const [name, setName] = useState(prefillName);
+  const [whatsapp, setWhatsapp] = useState(prefillWhatsapp);
   const [promoCode, setPromoCode] = useState('');
   const [selectedCountry, setSelectedCountry] = useState<Country | null>(null);
   const [isCountryPickerOpen, setIsCountryPickerOpen] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [isCheckingName, setIsCheckingName] = useState(false);
   const { showToast } = useToast();
+
+  useEffect(() => {
+    setAuthMode(initialMode);
+  }, [initialMode]);
+
+  useEffect(() => {
+    if (prefillName) {
+      setName((prev) => prev || prefillName);
+    }
+  }, [prefillName]);
+
+  useEffect(() => {
+    if (prefillWhatsapp) {
+      setWhatsapp((prev) => prev || prefillWhatsapp);
+    }
+  }, [prefillWhatsapp]);
 
   const handleSelectCountry = (country: Country) => {
     setSelectedCountry(country);
@@ -291,9 +313,9 @@ export function AuthScreen({
               initial={{ opacity: 0, scale: 0.9 }}
               animate={{ opacity: 1, scale: 1 }}
               transition={{ duration: 0.4 }}
-              className="w-full max-w-[248px] pt-4 pb-2.5 px-4 rounded-2xl bg-[#0B121E]/90 backdrop-blur-md border border-amber-300/45 shadow-2xl flex items-center justify-center overflow-visible"
+              className="w-full max-w-[248px] p-2.5 rounded-2xl bg-[#0B121E]/85 backdrop-blur-md border border-amber-300/45 shadow-2xl flex items-center justify-center overflow-hidden"
             >
-              <CustomLogo height="48px" width="auto" className="rounded-xl" />
+              <CustomLogo height="52px" width="auto" className="rounded-xl overflow-hidden" />
             </motion.div>
           </div>
 
@@ -314,6 +336,20 @@ export function AuthScreen({
           transition={{ delay: 0.2, duration: 0.5 }}
           className="w-full max-w-md mx-auto bg-[#0B121E]/88 backdrop-blur-md border border-amber-200/30 rounded-3xl p-6 shadow-2xl space-y-5 z-10 my-auto"
         >
+          {showUpdateNotice && (
+            <div className="flex items-start space-x-2.5 bg-[#0284C7]/15 border border-[#38BDF8]/40 rounded-2xl px-3.5 py-2.5 text-left">
+              <RefreshCw size={15} className="text-[#38BDF8] flex-shrink-0 mt-0.5" />
+              <div className="min-w-0">
+                <p className="text-[11px] font-bold text-[#7DD3FC]">
+                  Mise à jour WeScore appliquée
+                </p>
+                <p className="text-[10px] text-slate-300 leading-snug">
+                  La plateforme a été actualisée avec les dernières nouveautés. Veuillez vous reconnecter.
+                </p>
+              </div>
+            </div>
+          )}
+
           {/* Top Toggle: Se connecter / S'inscrire */}
           <div className="grid grid-cols-2 gap-2 bg-zinc-900 p-1.5 rounded-2xl border border-zinc-800">
             <button

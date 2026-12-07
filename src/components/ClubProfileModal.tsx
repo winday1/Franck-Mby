@@ -27,6 +27,7 @@ import {
 import { InstagramRingAvatar, TikTokVerifiedBadge } from './VerifiedBadge';
 import { isDemoAccount } from '../utils/demo';
 import { useToast } from './ToastProvider';
+import { EntityProfileSkeleton, usePageSkeleton } from './Skeletons';
 
 export interface ClubTargetDescriptor {
   name: string;
@@ -59,6 +60,7 @@ export function ClubProfileModal({
   onClose,
 }: ClubProfileModalProps) {
   const [info, setInfo] = useState<ClubProfileInfo | null>(null);
+  const [isFetchingInfo, setIsFetchingInfo] = useState(false);
   const [ambiance, setAmbiance] = useState(8);
   const [attack, setAttack] = useState(8);
   const [defense, setDefense] = useState(7.5);
@@ -72,8 +74,11 @@ export function ClubProfileModal({
   useEffect(() => {
     if (!club) {
       setInfo(null);
+      setIsFetchingInfo(false);
       return;
     }
+    setInfo(null);
+    setIsFetchingInfo(true);
     const controller = new AbortController();
     const params = new URLSearchParams({
       team: club.name,
@@ -87,9 +92,21 @@ export function ClubProfileModal({
       })
       .catch(() => {
         // Silent fallback
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) {
+          setIsFetchingInfo(false);
+        }
       });
     return () => controller.abort();
   }, [club]);
+
+  const showClubSkeleton = usePageSkeleton(
+    isFetchingInfo && !info,
+    Boolean(club),
+    220,
+    club?.name
+  );
 
   const stats = useMemo(
     () =>
@@ -222,6 +239,10 @@ export function ClubProfileModal({
 
       <div className="flex-1 overflow-y-auto overscroll-y-contain">
         <div className="max-w-2xl mx-auto px-4 py-5 pb-16 space-y-5">
+          {showClubSkeleton ? (
+            <EntityProfileSkeleton theme="dark" />
+          ) : (
+            <>
           {/* Club Banner Card: Photo du club, logo, stade, classement */}
           <section className="relative rounded-3xl overflow-hidden border border-sky-400/35 bg-[#0F1E36] shadow-2xl">
             <div className="relative h-36 sm:h-44 w-full overflow-hidden">
@@ -464,6 +485,8 @@ export function ClubProfileModal({
               </div>
             )}
           </section>
+            </>
+          )}
         </div>
       </div>
     </div>,

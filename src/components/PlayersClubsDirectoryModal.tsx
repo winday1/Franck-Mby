@@ -6,6 +6,7 @@ import { computeClubAggregatedStats, computePlayerAggregatedStats, normalizeEnti
 import { TeamLogo } from './TeamLogo';
 import { PlayerTargetDescriptor } from './PlayerProfileModal';
 import { ClubTargetDescriptor } from './ClubProfileModal';
+import { DirectoryModalSkeleton, usePageSkeleton } from './Skeletons';
 
 interface PlayersClubsDirectoryModalProps {
   isOpen: boolean;
@@ -32,6 +33,7 @@ export function PlayersClubsDirectoryModal({
 }: PlayersClubsDirectoryModalProps) {
   const [tab, setTab] = useState<'players' | 'clubs'>('players');
   const [query, setQuery] = useState('');
+  const showDirSkeleton = usePageSkeleton(false, isOpen, 200, tab);
 
   const { playerEntries, clubEntries } = useMemo(() => {
     const pMap = new Map<string, { name: string; clubName: string; position?: string; jersey?: string; photoUrl?: string }>();
@@ -166,6 +168,10 @@ export function PlayersClubsDirectoryModal({
         </div>
 
         <div className="flex-1 overflow-y-auto p-3 space-y-2">
+          {showDirSkeleton ? (
+            <DirectoryModalSkeleton />
+          ) : (
+            <>
           {tab === 'players' && (
             <>
               {query.trim().length >= 2 &&
@@ -322,6 +328,8 @@ export function PlayersClubsDirectoryModal({
                   </div>
                 </button>
               ))}
+            </>
+          )}
             </>
           )}
         </div>
