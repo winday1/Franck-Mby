@@ -63,6 +63,8 @@ import { useCoarseNowMs } from './components/MatchCountdown';
 import { DemoAuthPromptModal } from './components/DemoAuthPromptModal';
 import { WelcomeModal } from './components/WelcomeModal';
 import { RobotGuideModal } from './components/RobotGuideModal';
+import { WeScoreAiModal } from './components/WeScoreAiModal';
+import { Sparkles } from 'lucide-react';
 import { PlayerProfileModal, PlayerTargetDescriptor } from './components/PlayerProfileModal';
 import { ClubProfileModal, ClubTargetDescriptor } from './components/ClubProfileModal';
 import { PlayersClubsDirectoryModal } from './components/PlayersClubsDirectoryModal';
@@ -153,6 +155,7 @@ export default function App() {
   const [welcomeAuthType, setWelcomeAuthType] = useState<'signup' | 'login' | 'demo' | null>(null);
   const [hasSeenRobotGuide, setHasSeenRobotGuide] = useState(true);
   const [isRobotGuideOpen, setIsRobotGuideOpen] = useState(false);
+  const [isWeScoreAiOpen, setIsWeScoreAiOpen] = useState(false);
   const [selectedMatch, setSelectedMatch] = useState<Match | null>(null);
   const [supabaseStatus, setSupabaseStatus] = useState<SupabaseSyncStatus>(() =>
     remoteDb.getSupabaseStatus()
@@ -2638,6 +2641,7 @@ export default function App() {
       <Header
         unreadCount={unreadCount}
         onOpenNotifications={() => setIsNotificationsOpen(true)}
+        onOpenAi={() => setIsWeScoreAiOpen(true)}
         onTriggerAdminAccess={() => setIsAdminLoginOpen(true)}
         user={effectiveUser}
         onLogout={handleLogout}
@@ -2819,6 +2823,20 @@ export default function App() {
         </SwipeableTabs>
       </main>
 
+      {/* Floating WeScore IA Button */}
+      {currentTab !== 'chat' && !selectedMatch && (
+        <button
+          type="button"
+          onClick={() => setIsWeScoreAiOpen(true)}
+          aria-label="Ouvrir l'assistant WeScore IA"
+          style={{ bottom: 'calc(env(safe-area-inset-bottom, 0px) + 74px)' }}
+          className="fixed right-3.5 z-30 h-11 px-3.5 rounded-full bg-gradient-to-r from-[#054A25] via-[#009E40] to-[#0052A5] text-white shadow-lg shadow-[#0052A5]/30 border border-white/40 flex items-center space-x-1.5 hover:scale-105 active:scale-95 transition-transform"
+        >
+          <Sparkles size={16} className="text-[#4ADE80]" />
+          <span className="text-xs font-black tracking-tight">WeScore IA</span>
+        </button>
+      )}
+
       {/* Bottom Navigation (Hidden in Chat Tab) */}
       {currentTab !== 'chat' && (
         <Navbar
@@ -2928,6 +2946,14 @@ export default function App() {
           setHasSeenRobotGuide(true);
           sessionStore.saveRobotGuideSeen(true);
         }}
+      />
+
+      {/* WeScore IA Interactive Assistant Modal */}
+      <WeScoreAiModal
+        isOpen={isWeScoreAiOpen}
+        onClose={() => setIsWeScoreAiOpen(false)}
+        matches={visibleMatches}
+        onOpenRobotGuide={() => setIsRobotGuideOpen(true)}
       />
 
       {/* Global Center Loader */}

@@ -33,6 +33,18 @@ import {
   rewriteHlsManifestLines,
   safePublicFetch,
 } from './server/liveStreamEngine.ts';
+import {
+  isValidKind,
+  sqliteDeleteById,
+  sqliteDeleteByKind,
+  sqliteGetAllRows,
+  sqliteGetStats,
+  sqliteUpsertRows,
+} from './server/sqliteDb.ts';
+import {
+  analyzeMatchWithWeScoreAi,
+  chatWithWeScoreAi,
+} from './server/aiEngine.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -616,6 +628,131 @@ async function startServer() {
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Erreur lecture calendrier GameDay';
       res.status(400).json({ ok: false, events: [], error: message });
+    }
+  });
+
+  // SQLite automatic fallback database (mirrors Supabase winday_data schema)
+  app.get('/api/db/status', (_req, res) => {
+    try {
+      res.json(sqliteGetStats());
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Erreur statut SQLite';
+      res.status(500).json({ ok: false, error: message });
+    }
+  });
+
+  app.get('/api/db/all', (_req, res) => {
+    try {
+      const rows = sqliteGetAllRows();
+      res.json({ ok: true, engine: 'sqlite', rows });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Erreur lecture SQLite';
+      res.status(500).json({ ok: false, error: message, rows: [] });
+    }
+  });
+
+  app.post('/api/db/upsert', (req, res) => {
+    try {
+      const rows = Array.isArray(req.body?.rows) ? req.body.rows : [];
+      if (rows.length === 0) {
+        res.json({ ok: true, count: 0 });
+        return;
+      }
+      if (rows.length > 500) {
+        res.status(400).json({ ok: false, error: 'Lot trop volumineux (max 500 entrées).' });
+        return;
+      }
+      const result = sqliteUpsertRows(rows);
+      res.json({ ok: true, engine: 'sqlite', count: result.count });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Erreur écriture SQLite';
+      res.status(500).json({ ok: false, error: message });
+    }
+  });
+
+  app.post('/api/db/delete', (req, res) => {
+    try {
+      const id = typeof req.body?.id === 'string' ? req.body.id.trim() : '';
+      if (!id) {
+        res.status(400).json({ ok: false, error: 'Identifiant requis.' });
+        return;
+      }
+      const result = sqliteDeleteById(id);
+      res.json({ ok: true, engine: 'sqlite', changes: result.changes });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Erreur suppression SQLite';
+      res.status(500).json({ ok: false, error: message });
+    }
+  });
+
+  app.post('/api/db/clear-kind', (req, res) => {
+    try {
+      const kind = req.body?.kind;
+      if (!isValidKind(kind)) {
+        res.status(400).json({ ok: false, error: 'Catégorie invalide.' });
+        return;
+      }
+      const result = sqliteDeleteByKind(kind);
+      res.json({ ok: true, engine: 'sqlite', changes: result.changes });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Erreur nettoyage SQLite';
+      res.status(500).json({ ok: false, error: message });
+    }
+  });
+
+  // WeScore IA endpoints powered by @google/genai (server-side)
+  app.post('/api/ai/chat', async (req, res) => {
+    try {
+      const message = typeof req.body?.message === 'string' ? req.body.message.trim() : '';
+      if (!message) {
+        res.status(400).json({ ok: false, error: 'Veuillez écrire une question.' });
+        return;
+      }
+      const history = Array.isArray(req.body?.history) ? req.body.history : [];
+      const matchesContext =
+        typeof req.body?.matchesContext === 'string' ? req.body.matchesContext : '';
+      const result = await chatWithWeScoreAi({ message, history, matchesContext });
+      res.json({ ok: true, reply: result.reply });
+    } catch (err) {
+      const anyErr = err as Error & { statusCode?: number };
+      const status = anyErr?.statusCode && anyErr.statusCode >= 400 ? anyErr.statusCode : 500;
+      res.status(status).json({
+        ok: false,
+        error: anyErr?.message || "Erreur lors de la réponse de WeScore IA.",
+      });
+    }
+  });
+
+  app.post('/api/ai/analyze-match', async (req, res) => {
+    try {
+      const match = req.body?.match;
+      if (!match || typeof match.team1 !== 'string' || typeof match.team2 !== 'string') {
+        res.status(400).json({ ok: false, error: 'Informations du match incomplètes.' });
+        return;
+      }
+      const analysis = await analyzeMatchWithWeScoreAi({
+        team1: match.team1.trim().slice(0, 100),
+        team2: match.team2.trim().slice(0, 100),
+        league: typeof match.league === 'string' ? match.league.slice(0, 100) : undefined,
+        sport: typeof match.sport === 'string' ? match.sport.slice(0, 50) : undefined,
+        date: typeof match.date === 'string' ? match.date.slice(0, 30) : undefined,
+        time: typeof match.time === 'string' ? match.time.slice(0, 20) : undefined,
+        score: typeof match.score === 'string' ? match.score.slice(0, 40) : undefined,
+        prediction: typeof match.prediction === 'string' ? match.prediction.slice(0, 120) : undefined,
+        odds: typeof match.odds === 'string' ? match.odds.slice(0, 20) : undefined,
+        confidence: typeof match.confidence === 'number' ? match.confidence : undefined,
+        status: typeof match.status === 'string' ? match.status.slice(0, 30) : undefined,
+        analysisNote:
+          typeof match.analysisNote === 'string' ? match.analysisNote.slice(0, 500) : undefined,
+      });
+      res.json({ ok: true, analysis });
+    } catch (err) {
+      const anyErr = err as Error & { statusCode?: number };
+      const status = anyErr?.statusCode && anyErr.statusCode >= 400 ? anyErr.statusCode : 500;
+      res.status(status).json({
+        ok: false,
+        error: anyErr?.message || "Erreur lors de l'analyse IA du match.",
+      });
     }
   });
 

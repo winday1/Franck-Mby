@@ -244,20 +244,48 @@ export function AdminModal({
 
         {/* Content */}
         <div className="flex-1 overflow-y-auto p-4 space-y-4">
-          {(supabaseStatus === 'missing_table' || supabaseStatus === 'error') && (
-            <div className="bg-amber-500/10 border border-amber-500/40 rounded-2xl p-3 space-y-2">
+          {(supabaseStatus === 'sqlite_fallback' ||
+            supabaseStatus === 'missing_table' ||
+            supabaseStatus === 'error') && (
+            <div
+              className={`rounded-2xl p-3 space-y-2 border ${
+                supabaseStatus === 'sqlite_fallback'
+                  ? 'bg-emerald-500/10 border-emerald-500/40'
+                  : 'bg-amber-500/10 border-amber-500/40'
+              }`}
+            >
               <div className="flex items-start space-x-2">
-                <Database size={16} className="text-amber-400 flex-shrink-0 mt-0.5" />
+                <Database
+                  size={16}
+                  className={`flex-shrink-0 mt-0.5 ${
+                    supabaseStatus === 'sqlite_fallback' ? 'text-emerald-400' : 'text-amber-400'
+                  }`}
+                />
                 <div className="text-[11px] text-zinc-200 space-y-1">
-                  <p className="font-bold text-amber-300">
-                    {supabaseStatus === 'missing_table'
+                  <p
+                    className={`font-bold ${
+                      supabaseStatus === 'sqlite_fallback' ? 'text-emerald-300' : 'text-amber-300'
+                    }`}
+                  >
+                    {supabaseStatus === 'sqlite_fallback'
+                      ? 'Base de secours SQLite active'
+                      : supabaseStatus === 'missing_table'
                       ? 'Table Supabase winday_data introuvable'
                       : 'Connexion Supabase interrompue'}
                   </p>
                   <p className="text-zinc-300 leading-relaxed">
-                    Toutes les données passent uniquement par votre Supabase. Exécutez ce script
-                    dans <span className="font-bold text-white">Supabase → SQL Editor</span> puis
-                    cliquez sur Vérifier :
+                    {supabaseStatus === 'sqlite_fallback' ? (
+                      <>
+                        Supabase est hors ligne ou non configuré : toutes vos données sont
+                        enregistrées automatiquement dans <span className="font-bold text-white">SQLite</span>.
+                        Dès que Supabase est prêt, cliquez sur Vérifier :
+                      </>
+                    ) : (
+                      <>
+                        Exécutez ce script dans <span className="font-bold text-white">Supabase → SQL Editor</span> puis
+                        cliquez sur Vérifier :
+                      </>
+                    )}
                   </p>
                 </div>
               </div>

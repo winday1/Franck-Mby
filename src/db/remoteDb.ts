@@ -31,7 +31,12 @@ export type StoreKind =
   | 'player_replies'
   | 'club_ratings'
   | 'club_subscriptions';
-export type SupabaseSyncStatus = 'checking' | 'connected' | 'missing_table' | 'error';
+export type SupabaseSyncStatus =
+  | 'checking'
+  | 'connected'
+  | 'sqlite_fallback'
+  | 'missing_table'
+  | 'error';
 
 export interface RemoteDbSnapshot {
   matches: Match[];
@@ -163,43 +168,280 @@ function sortSnapshotItems<T extends { id: string }>(
     .map((x) => x.item);
 }
 
+async function sqliteFetchAll(): Promise<{ ok: boolean; rows: WindayDataRow[]; error?: string }> {
+  try {
+    const res = await fetch('/api/db/all', { method: 'GET' });
+    if (!res.ok) {
+      return { ok: false, rows: [], error: `SQLite HTTP ${res.status}` };
+    }
+    const data = (await res.json()) as { ok?: boolean; rows?: WindayDataRow[]; error?: string };
+    if (!data?.ok || !Array.isArray(data.rows)) {
+      return { ok: false, rows: [], error: data?.error || 'Réponse SQLite invalide' };
+    }
+    return { ok: true, rows: data.rows };
+  } catch (err) {
+    return {
+      ok: false,
+      rows: [],
+      error: err instanceof Error ? err.message : 'SQLite inaccessible',
+    };
+  }
+}
+
+async function sqliteUpsertBatch(rows: WindayDataRow[]): Promise<RemoteMutationResult> {
+  try {
+    const res = await fetch('/api/db/upsert', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ rows }),
+    });
+    const data = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string };
+    if (!res.ok || !data?.ok) {
+      return { ok: false, error: data?.error || `SQLite HTTP ${res.status}` };
+    }
+    return { ok: true };
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : 'SQLite inaccessible',
+    };
+  }
+}
+
+async function sqliteDeleteById(id: string): Promise<RemoteMutationResult> {
+  try {
+    const res = await fetch('/api/db/delete', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id }),
+    });
+    const data = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string };
+    if (!res.ok || !data?.ok) {
+      return { ok: false, error: data?.error || `SQLite HTTP ${res.status}` };
+    }
+    return { ok: true };
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : 'SQLite inaccessible',
+    };
+  }
+}
+
+async function sqliteClearKind(kind: StoreKind): Promise<RemoteMutationResult> {
+  try {
+    const res = await fetch('/api/db/clear-kind', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ kind }),
+    });
+    const data = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string };
+    if (!res.ok || !data?.ok) {
+      return { ok: false, error: data?.error || `SQLite HTTP ${res.status}` };
+    }
+    return { ok: true };
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : 'SQLite inaccessible',
+    };
+  }
+}
+
+function buildSnapshotFromRows(rows: WindayDataRow[]): {
+  fingerprint: string;
+  snapshot: RemoteDbSnapshot;
+} {
+  const fingerprint = rows
+    .map((r) => `${r.id}:${r.created_at}:${JSON.stringify(r.payload || {}).length}`)
+    .join('|');
+
+  const buckets: {
+    matches: Array<{ item: Match; createdAt: number }>;
+    coupons: Array<{ item: Coupon; createdAt: number }>;
+    notifications: Array<{ item: AppNotification; createdAt: number }>;
+    users: Array<{ item: RegisteredUserRecord; createdAt: number }>;
+    comments: Array<{ item: MatchComment; createdAt: number }>;
+    chats: Array<{ item: ChatMessage; createdAt: number }>;
+    lockedPredictions: Array<{ item: LockedPrediction; createdAt: number }>;
+    challenges: Array<{ item: FaceOffChallenge; createdAt: number }>;
+    tribuneReactions: Array<{ item: TribuneReaction; createdAt: number }>;
+    playerRatings: Array<{ item: PlayerRatingVote; createdAt: number }>;
+    playerReplies: Array<{ item: VerifiedPlayerReply; createdAt: number }>;
+    clubRatings: Array<{ item: ClubRatingVote; createdAt: number }>;
+    clubSubscriptions: Array<{ item: ClubSubscription; createdAt: number }>;
+  } = {
+    matches: [],
+    coupons: [],
+    notifications: [],
+    users: [],
+    comments: [],
+    chats: [],
+    lockedPredictions: [],
+    challenges: [],
+    tribuneReactions: [],
+    playerRatings: [],
+    playerReplies: [],
+    clubRatings: [],
+    clubSubscriptions: [],
+  };
+  let deletedAutoIds: string[] = [];
+
+  for (const row of rows) {
+    if (!row.payload || typeof row.payload !== 'object') continue;
+    const createdAt = Number(row.created_at) || extractCreatedAt(row.id);
+    switch (row.kind) {
+      case 'matches':
+        buckets.matches.push({ item: row.payload as unknown as Match, createdAt });
+        break;
+      case 'coupons':
+        buckets.coupons.push({ item: row.payload as unknown as Coupon, createdAt });
+        break;
+      case 'notifications':
+        buckets.notifications.push({ item: row.payload as unknown as AppNotification, createdAt });
+        break;
+      case 'users':
+        buckets.users.push({ item: row.payload as unknown as RegisteredUserRecord, createdAt });
+        break;
+      case 'comments':
+        buckets.comments.push({ item: row.payload as unknown as MatchComment, createdAt });
+        break;
+      case 'chats':
+        buckets.chats.push({ item: row.payload as unknown as ChatMessage, createdAt });
+        break;
+      case 'locked_predictions':
+        buckets.lockedPredictions.push({
+          item: row.payload as unknown as LockedPrediction,
+          createdAt,
+        });
+        break;
+      case 'challenges':
+        buckets.challenges.push({ item: row.payload as unknown as FaceOffChallenge, createdAt });
+        break;
+      case 'tribune_reactions':
+        buckets.tribuneReactions.push({
+          item: row.payload as unknown as TribuneReaction,
+          createdAt,
+        });
+        break;
+      case 'player_ratings':
+        buckets.playerRatings.push({ item: row.payload as unknown as PlayerRatingVote, createdAt });
+        break;
+      case 'player_replies':
+        buckets.playerReplies.push({
+          item: row.payload as unknown as VerifiedPlayerReply,
+          createdAt,
+        });
+        break;
+      case 'club_ratings':
+        buckets.clubRatings.push({ item: row.payload as unknown as ClubRatingVote, createdAt });
+        break;
+      case 'club_subscriptions':
+        buckets.clubSubscriptions.push({
+          item: row.payload as unknown as ClubSubscription,
+          createdAt,
+        });
+        break;
+      case 'settings':
+        if (row.id === 'auto_deleted_ids' && Array.isArray((row.payload as { ids?: unknown }).ids)) {
+          deletedAutoIds = ((row.payload as { ids: unknown[] }).ids).filter(
+            (v): v is string => typeof v === 'string'
+          );
+        }
+        break;
+    }
+  }
+
+  return {
+    fingerprint,
+    snapshot: {
+      matches: sortSnapshotItems(buckets.matches),
+      coupons: sortSnapshotItems(buckets.coupons),
+      notifications: sortSnapshotItems(buckets.notifications),
+      users: sortSnapshotItems(buckets.users),
+      comments: sortSnapshotItems(buckets.comments),
+      chats: sortSnapshotItems(buckets.chats),
+      lockedPredictions: sortSnapshotItems(buckets.lockedPredictions),
+      challenges: sortSnapshotItems(buckets.challenges),
+      tribuneReactions: sortSnapshotItems(buckets.tribuneReactions),
+      playerRatings: sortSnapshotItems(buckets.playerRatings),
+      playerReplies: sortSnapshotItems(buckets.playerReplies),
+      clubRatings: sortSnapshotItems(buckets.clubRatings),
+      clubSubscriptions: sortSnapshotItems(buckets.clubSubscriptions),
+      deletedAutoIds,
+    },
+  };
+}
+
+async function upsertBatchWithFallback(rows: WindayDataRow[], label: string): Promise<RemoteMutationResult> {
+  if (rows.length === 0) return { ok: true };
+  try {
+    const { error } = await supabase.from('winday_data').upsert(rows, { onConflict: 'id' });
+    if (!error) {
+      setSupabaseStatus('connected');
+      return { ok: true };
+    }
+    const missing = isMissingTableError(error);
+    console.warn(`Supabase upsert unavailable (${label}), switching to SQLite fallback:`, error.message);
+    const fb = await sqliteUpsertBatch(rows);
+    if (fb.ok) {
+      setSupabaseStatus('sqlite_fallback');
+      return { ok: true };
+    }
+    setSupabaseStatus(missing ? 'missing_table' : 'error');
+    return { ok: false, error: formatSupabaseError(error) };
+  } catch (err) {
+    console.warn(`Supabase network error (${label}), switching to SQLite fallback:`, err);
+    const fb = await sqliteUpsertBatch(rows);
+    if (fb.ok) {
+      setSupabaseStatus('sqlite_fallback');
+      return { ok: true };
+    }
+    setSupabaseStatus('error');
+    return { ok: false, error: err instanceof Error ? err.message : 'Erreur réseau' };
+  }
+}
+
 async function upsertRow(
   kind: StoreKind,
   id: string,
   payload: unknown
 ): Promise<RemoteMutationResult> {
-  const createdAt = extractCreatedAt(id);
-  const record = payload as Record<string, unknown>;
-
-  const { error } = await supabase
-    .from('winday_data')
-    .upsert({ id, kind, payload: record, created_at: createdAt }, { onConflict: 'id' });
-
-  if (error) {
-    const missing = isMissingTableError(error);
-    setSupabaseStatus(missing ? 'missing_table' : 'error');
-    const errMsg = formatSupabaseError(error);
-    console.error(`Supabase upsert error (${kind}):`, error);
-    return { ok: false, error: errMsg };
-  }
-
-  setSupabaseStatus('connected');
-  return { ok: true };
+  const row: WindayDataRow = {
+    id,
+    kind,
+    payload: payload as Record<string, unknown>,
+    created_at: extractCreatedAt(id),
+  };
+  return upsertBatchWithFallback([row], kind);
 }
 
 async function deleteRow(kind: StoreKind, id: string): Promise<RemoteMutationResult> {
-  const { error } = await supabase.from('winday_data').delete().eq('id', id);
-
-  if (error) {
+  try {
+    const { error } = await supabase.from('winday_data').delete().eq('id', id);
+    if (!error) {
+      setSupabaseStatus('connected');
+      return { ok: true };
+    }
     const missing = isMissingTableError(error);
+    console.warn(`Supabase delete unavailable (${kind}), switching to SQLite fallback:`, error.message);
+    const fb = await sqliteDeleteById(id);
+    if (fb.ok) {
+      setSupabaseStatus('sqlite_fallback');
+      return { ok: true };
+    }
     setSupabaseStatus(missing ? 'missing_table' : 'error');
-    const errMsg = formatSupabaseError(error);
-    console.error(`Supabase delete error (${kind}):`, error);
-    return { ok: false, error: errMsg };
+    return { ok: false, error: formatSupabaseError(error) };
+  } catch (err) {
+    console.warn(`Supabase delete network error (${kind}), switching to SQLite fallback:`, err);
+    const fb = await sqliteDeleteById(id);
+    if (fb.ok) {
+      setSupabaseStatus('sqlite_fallback');
+      return { ok: true };
+    }
+    setSupabaseStatus('error');
+    return { ok: false, error: err instanceof Error ? err.message : 'Erreur réseau' };
   }
-
-  setSupabaseStatus('connected');
-  return { ok: true };
 }
 
 export const remoteDb = {
@@ -243,180 +485,75 @@ export const remoteDb = {
   },
 
   async fetchAll(): Promise<FetchAllResult> {
-    const { data, error } = await supabase
-      .from('winday_data')
-      .select('id, kind, payload, created_at')
-      .neq('kind', 'push_subscriptions')
-      .order('created_at', { ascending: false });
+    let supabaseError: { code?: string; message?: string } | null = null;
+    try {
+      const { data, error } = await supabase
+        .from('winday_data')
+        .select('id, kind, payload, created_at')
+        .neq('kind', 'push_subscriptions')
+        .order('created_at', { ascending: false });
 
-    if (error) {
-      const missing = isMissingTableError(error);
-      const nextStatus: SupabaseSyncStatus = missing ? 'missing_table' : 'error';
-      setSupabaseStatus(nextStatus);
-      console.error('Supabase fetchAll error:', error);
-      return {
-        ok: false,
-        error: formatSupabaseError(error),
-        supabaseStatus: nextStatus,
-        snapshot: EMPTY_SNAPSHOT,
+      if (!error) {
+        setSupabaseStatus('connected');
+        const rows = (Array.isArray(data) ? data : []) as WindayDataRow[];
+        const { fingerprint, snapshot } = buildSnapshotFromRows(rows);
+        if (fingerprint === lastSnapshotFingerprint && lastSnapshotCache) {
+          return {
+            ok: true,
+            changed: false,
+            supabaseStatus: 'connected',
+            snapshot: lastSnapshotCache,
+          };
+        }
+        lastSnapshotFingerprint = fingerprint;
+        lastSnapshotCache = snapshot;
+        return {
+          ok: true,
+          changed: true,
+          supabaseStatus: 'connected',
+          snapshot,
+        };
+      }
+      supabaseError = error;
+    } catch (err) {
+      supabaseError = {
+        message: err instanceof Error ? err.message : 'Erreur réseau Supabase',
       };
     }
 
-    setSupabaseStatus('connected');
-    const rows = (Array.isArray(data) ? data : []) as WindayDataRow[];
-    const fingerprint = rows
-      .map((r) => `${r.id}:${r.created_at}:${JSON.stringify(r.payload || {}).length}`)
-      .join('|');
-    if (fingerprint === lastSnapshotFingerprint && lastSnapshotCache) {
+    // Automatic fallback to persistent SQLite database
+    const missing = isMissingTableError(supabaseError);
+    console.warn('Supabase fetchAll failed, falling back to SQLite:', supabaseError?.message);
+    const fb = await sqliteFetchAll();
+    if (fb.ok) {
+      setSupabaseStatus('sqlite_fallback');
+      const { fingerprint, snapshot } = buildSnapshotFromRows(fb.rows);
+      const taggedFingerprint = `sqlite:${fingerprint}`;
+      if (taggedFingerprint === lastSnapshotFingerprint && lastSnapshotCache) {
+        return {
+          ok: true,
+          changed: false,
+          supabaseStatus: 'sqlite_fallback',
+          snapshot: lastSnapshotCache,
+        };
+      }
+      lastSnapshotFingerprint = taggedFingerprint;
+      lastSnapshotCache = snapshot;
       return {
         ok: true,
-        changed: false,
-        supabaseStatus: 'connected',
-        snapshot: lastSnapshotCache,
+        changed: true,
+        supabaseStatus: 'sqlite_fallback',
+        snapshot,
       };
     }
 
-    const buckets: {
-      matches: Array<{ item: Match; createdAt: number }>;
-      coupons: Array<{ item: Coupon; createdAt: number }>;
-      notifications: Array<{ item: AppNotification; createdAt: number }>;
-      users: Array<{ item: RegisteredUserRecord; createdAt: number }>;
-      comments: Array<{ item: MatchComment; createdAt: number }>;
-      chats: Array<{ item: ChatMessage; createdAt: number }>;
-      lockedPredictions: Array<{ item: LockedPrediction; createdAt: number }>;
-      challenges: Array<{ item: FaceOffChallenge; createdAt: number }>;
-      tribuneReactions: Array<{ item: TribuneReaction; createdAt: number }>;
-      playerRatings: Array<{ item: PlayerRatingVote; createdAt: number }>;
-      playerReplies: Array<{ item: VerifiedPlayerReply; createdAt: number }>;
-      clubRatings: Array<{ item: ClubRatingVote; createdAt: number }>;
-      clubSubscriptions: Array<{ item: ClubSubscription; createdAt: number }>;
-    } = {
-      matches: [],
-      coupons: [],
-      notifications: [],
-      users: [],
-      comments: [],
-      chats: [],
-      lockedPredictions: [],
-      challenges: [],
-      tribuneReactions: [],
-      playerRatings: [],
-      playerReplies: [],
-      clubRatings: [],
-      clubSubscriptions: [],
-    };
-    let deletedAutoIds: string[] = [];
-
-    for (const row of rows) {
-      if (!row.payload || typeof row.payload !== 'object') continue;
-      const createdAt = Number(row.created_at) || extractCreatedAt(row.id);
-      switch (row.kind) {
-        case 'matches':
-          buckets.matches.push({ item: row.payload as unknown as Match, createdAt });
-          break;
-        case 'coupons':
-          buckets.coupons.push({ item: row.payload as unknown as Coupon, createdAt });
-          break;
-        case 'notifications':
-          buckets.notifications.push({
-            item: row.payload as unknown as AppNotification,
-            createdAt,
-          });
-          break;
-        case 'users':
-          buckets.users.push({
-            item: row.payload as unknown as RegisteredUserRecord,
-            createdAt,
-          });
-          break;
-        case 'comments':
-          buckets.comments.push({
-            item: row.payload as unknown as MatchComment,
-            createdAt,
-          });
-          break;
-        case 'chats':
-          buckets.chats.push({
-            item: row.payload as unknown as ChatMessage,
-            createdAt,
-          });
-          break;
-        case 'locked_predictions':
-          buckets.lockedPredictions.push({
-            item: row.payload as unknown as LockedPrediction,
-            createdAt,
-          });
-          break;
-        case 'challenges':
-          buckets.challenges.push({
-            item: row.payload as unknown as FaceOffChallenge,
-            createdAt,
-          });
-          break;
-        case 'tribune_reactions':
-          buckets.tribuneReactions.push({
-            item: row.payload as unknown as TribuneReaction,
-            createdAt,
-          });
-          break;
-        case 'player_ratings':
-          buckets.playerRatings.push({
-            item: row.payload as unknown as PlayerRatingVote,
-            createdAt,
-          });
-          break;
-        case 'player_replies':
-          buckets.playerReplies.push({
-            item: row.payload as unknown as VerifiedPlayerReply,
-            createdAt,
-          });
-          break;
-        case 'club_ratings':
-          buckets.clubRatings.push({
-            item: row.payload as unknown as ClubRatingVote,
-            createdAt,
-          });
-          break;
-        case 'club_subscriptions':
-          buckets.clubSubscriptions.push({
-            item: row.payload as unknown as ClubSubscription,
-            createdAt,
-          });
-          break;
-        case 'settings':
-          if (row.id === 'auto_deleted_ids' && Array.isArray((row.payload as { ids?: unknown }).ids)) {
-            deletedAutoIds = ((row.payload as { ids: unknown[] }).ids).filter(
-              (v): v is string => typeof v === 'string'
-            );
-          }
-          break;
-      }
-    }
-
-    const nextSnapshot: RemoteDbSnapshot = {
-      matches: sortSnapshotItems(buckets.matches),
-      coupons: sortSnapshotItems(buckets.coupons),
-      notifications: sortSnapshotItems(buckets.notifications),
-      users: sortSnapshotItems(buckets.users),
-      comments: sortSnapshotItems(buckets.comments),
-      chats: sortSnapshotItems(buckets.chats),
-      lockedPredictions: sortSnapshotItems(buckets.lockedPredictions),
-      challenges: sortSnapshotItems(buckets.challenges),
-      tribuneReactions: sortSnapshotItems(buckets.tribuneReactions),
-      playerRatings: sortSnapshotItems(buckets.playerRatings),
-      playerReplies: sortSnapshotItems(buckets.playerReplies),
-      clubRatings: sortSnapshotItems(buckets.clubRatings),
-      clubSubscriptions: sortSnapshotItems(buckets.clubSubscriptions),
-      deletedAutoIds,
-    };
-    lastSnapshotFingerprint = fingerprint;
-    lastSnapshotCache = nextSnapshot;
-
+    const nextStatus: SupabaseSyncStatus = missing ? 'missing_table' : 'error';
+    setSupabaseStatus(nextStatus);
     return {
-      ok: true,
-      changed: true,
-      supabaseStatus: 'connected',
-      snapshot: nextSnapshot,
+      ok: false,
+      error: formatSupabaseError(supabaseError),
+      supabaseStatus: nextStatus,
+      snapshot: EMPTY_SNAPSHOT,
     };
   },
 
@@ -432,18 +569,7 @@ export const remoteDb = {
       payload: m as unknown as Record<string, unknown>,
       created_at: extractCreatedAt(m.id),
     }));
-
-    const { error } = await supabase.from('winday_data').upsert(rows, { onConflict: 'id' });
-    if (error) {
-      const missing = isMissingTableError(error);
-      setSupabaseStatus(missing ? 'missing_table' : 'error');
-      const errMsg = formatSupabaseError(error);
-      console.error('Supabase batch matches upsert error:', error);
-      return { ok: false, error: errMsg };
-    }
-
-    setSupabaseStatus('connected');
-    return { ok: true };
+    return upsertBatchWithFallback(rows, 'matches_batch');
   },
 
   async saveDeletedAutoIds(ids: string[]): Promise<RemoteMutationResult> {
@@ -467,18 +593,7 @@ export const remoteDb = {
       payload: c as unknown as Record<string, unknown>,
       created_at: extractCreatedAt(c.id),
     }));
-
-    const { error } = await supabase.from('winday_data').upsert(rows, { onConflict: 'id' });
-    if (error) {
-      const missing = isMissingTableError(error);
-      setSupabaseStatus(missing ? 'missing_table' : 'error');
-      const errMsg = formatSupabaseError(error);
-      console.error('Supabase batch coupons upsert error:', error);
-      return { ok: false, error: errMsg };
-    }
-
-    setSupabaseStatus('connected');
-    return { ok: true };
+    return upsertBatchWithFallback(rows, 'coupons_batch');
   },
 
   async deleteCoupon(couponId: string): Promise<RemoteMutationResult> {
@@ -501,28 +616,33 @@ export const remoteDb = {
       payload: n as unknown as Record<string, unknown>,
       created_at: extractCreatedAt(n.id),
     }));
-
-    const { error } = await supabase.from('winday_data').upsert(rows, { onConflict: 'id' });
-    if (error) {
-      const missing = isMissingTableError(error);
-      setSupabaseStatus(missing ? 'missing_table' : 'error');
-      return { ok: false, error: formatSupabaseError(error) };
-    }
-
-    setSupabaseStatus('connected');
-    return { ok: true };
+    return upsertBatchWithFallback(rows, 'notifications_batch');
   },
 
   async clearNotifications(): Promise<RemoteMutationResult> {
-    const { error } = await supabase.from('winday_data').delete().eq('kind', 'notifications');
-    if (error) {
+    try {
+      const { error } = await supabase.from('winday_data').delete().eq('kind', 'notifications');
+      if (!error) {
+        setSupabaseStatus('connected');
+        return { ok: true };
+      }
       const missing = isMissingTableError(error);
+      const fb = await sqliteClearKind('notifications');
+      if (fb.ok) {
+        setSupabaseStatus('sqlite_fallback');
+        return { ok: true };
+      }
       setSupabaseStatus(missing ? 'missing_table' : 'error');
       return { ok: false, error: formatSupabaseError(error) };
+    } catch (err) {
+      const fb = await sqliteClearKind('notifications');
+      if (fb.ok) {
+        setSupabaseStatus('sqlite_fallback');
+        return { ok: true };
+      }
+      setSupabaseStatus('error');
+      return { ok: false, error: err instanceof Error ? err.message : 'Erreur réseau' };
     }
-
-    setSupabaseStatus('connected');
-    return { ok: true };
   },
 
   async saveRegisteredUser(record: RegisteredUserRecord): Promise<RemoteMutationResult> {
@@ -537,14 +657,7 @@ export const remoteDb = {
       payload: r as unknown as Record<string, unknown>,
       created_at: extractCreatedAt(r.id),
     }));
-    const { error } = await supabase.from('winday_data').upsert(rows, { onConflict: 'id' });
-    if (error) {
-      const missing = isMissingTableError(error);
-      setSupabaseStatus(missing ? 'missing_table' : 'error');
-      return { ok: false, error: formatSupabaseError(error) };
-    }
-    setSupabaseStatus('connected');
-    return { ok: true };
+    return upsertBatchWithFallback(rows, 'users_batch');
   },
 
   async deleteRegisteredUser(userId: string): Promise<RemoteMutationResult> {
@@ -567,14 +680,7 @@ export const remoteDb = {
       payload: p as unknown as Record<string, unknown>,
       created_at: p.lockedAtMs || extractCreatedAt(p.id),
     }));
-    const { error } = await supabase.from('winday_data').upsert(rows, { onConflict: 'id' });
-    if (error) {
-      const missing = isMissingTableError(error);
-      setSupabaseStatus(missing ? 'missing_table' : 'error');
-      return { ok: false, error: formatSupabaseError(error) };
-    }
-    setSupabaseStatus('connected');
-    return { ok: true };
+    return upsertBatchWithFallback(rows, 'locked_predictions_batch');
   },
 
   async saveChallenge(challenge: FaceOffChallenge): Promise<RemoteMutationResult> {
@@ -589,14 +695,7 @@ export const remoteDb = {
       payload: c as unknown as Record<string, unknown>,
       created_at: c.createdAtMs || extractCreatedAt(c.id),
     }));
-    const { error } = await supabase.from('winday_data').upsert(rows, { onConflict: 'id' });
-    if (error) {
-      const missing = isMissingTableError(error);
-      setSupabaseStatus(missing ? 'missing_table' : 'error');
-      return { ok: false, error: formatSupabaseError(error) };
-    }
-    setSupabaseStatus('connected');
-    return { ok: true };
+    return upsertBatchWithFallback(rows, 'challenges_batch');
   },
 
   async saveTribuneReaction(reaction: TribuneReaction): Promise<RemoteMutationResult> {

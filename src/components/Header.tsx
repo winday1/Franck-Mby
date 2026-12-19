@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Bell, LogIn, UserPlus } from 'lucide-react';
+import { Bell, LogIn, Sparkles, UserPlus } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { UserProfile } from '../types';
 import { CustomLogo } from './CustomLogo';
@@ -7,6 +7,7 @@ import { CustomLogo } from './CustomLogo';
 interface HeaderProps {
   unreadCount: number;
   onOpenNotifications: () => void;
+  onOpenAi?: () => void;
   onTriggerAdminAccess: () => void;
   user: UserProfile;
   onLogout: () => void;
@@ -31,6 +32,7 @@ function resolveFrenchCountryName(code: string, apiName?: string): string {
 export function Header({
   unreadCount,
   onOpenNotifications,
+  onOpenAi,
   onTriggerAdminAccess,
   user,
   onLogout,
@@ -206,6 +208,19 @@ export function Header({
                 <span>S&apos;inscrire</span>
               </button>
             </div>
+          )}
+
+          {onOpenAi && (
+            <button
+              type="button"
+              onClick={onOpenAi}
+              aria-label="Ouvrir WeScore IA"
+              title="WeScore IA"
+              className="h-8 px-2.5 rounded-full bg-white/15 hover:bg-white/25 active:scale-95 border border-white/30 text-white text-[11px] font-black flex items-center space-x-1 transition-all whitespace-nowrap shrink-0"
+            >
+              <Sparkles size={13} className="text-[#4ADE80]" />
+              <span>IA</span>
+            </button>
           )}
 
           <a

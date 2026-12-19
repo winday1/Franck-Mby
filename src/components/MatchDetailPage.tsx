@@ -250,10 +250,72 @@ export function MatchDetailPage({
   const [lineupLoading, setLineupLoading] = useState<boolean>(() =>
     match ? !getCachedMatchLineups(match) : false
   );
+  const [aiAnalysis, setAiAnalysis] = useState<{
+    summary: string;
+    tacticalKey: string;
+    keyFactors: string[];
+    suggestedPick: string;
+    riskLevel: 'Faible' | 'Modéré' | 'Élevé';
+    confidenceNote: string;
+  } | null>(null);
+  const [aiLoading, setAiLoading] = useState(false);
+  const [aiError, setAiError] = useState<string | null>(null);
 
   useEffect(() => {
     setActiveTab('apercu');
+    setAiAnalysis(null);
+    setAiError(null);
+    setAiLoading(false);
   }, [match?.id]);
+
+  const handleRequestAiAnalysis = async () => {
+    if (!match || aiLoading) return;
+    setAiLoading(true);
+    setAiError(null);
+    try {
+      const res = await fetch('/api/ai/analyze-match', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          match: {
+            team1: match.team1,
+            team2: match.team2,
+            league: match.league,
+            sport: match.sport,
+            date: match.date,
+            time: match.time,
+            score: match.score,
+            prediction: match.prediction,
+            odds: match.odds,
+            confidence: match.confidence,
+            status: match.status,
+            analysisNote: match.analysisNote,
+          },
+        }),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        analysis?: {
+          summary: string;
+          tacticalKey: string;
+          keyFactors: string[];
+          suggestedPick: string;
+          riskLevel: 'Faible' | 'Modéré' | 'Élevé';
+          confidenceNote: string;
+        };
+        error?: string;
+      };
+      if (!res.ok || !data?.ok || !data?.analysis) {
+        setAiError(data?.error || "Impossible de générer l'analyse IA pour le moment.");
+        return;
+      }
+      setAiAnalysis(data.analysis);
+    } catch {
+      setAiError('Connexion au serveur interrompue. Réessayez.');
+    } finally {
+      setAiLoading(false);
+    }
+  };
 
   useEffect(() => {
     if (!match) {
@@ -706,6 +768,98 @@ export function MatchDetailPage({
                         </p>
                       </div>
                     )}
+
+                    {/* Live WeScore IA Match Breakdown */}
+                    <div className="pt-2 border-t border-slate-100 space-y-2.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center space-x-1.5">
+                          <Sparkles size={14} className="text-[#009E40]" />
+                          <span className="text-[11px] font-extrabold uppercase tracking-wide text-slate-900">
+                            Analyse WeScore IA
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => void handleRequestAiAnalysis()}
+                          disabled={aiLoading}
+                          className="min-h-[34px] px-3 rounded-lg bg-gradient-to-r from-[#009E40] to-[#0052A5] text-white text-[11px] font-bold flex items-center space-x-1.5 hover:opacity-95 active:scale-95 transition-all disabled:opacity-50"
+                        >
+                          <Sparkles size={12} />
+                          <span>
+                            {aiLoading
+                              ? 'Analyse...'
+                              : aiAnalysis
+                              ? 'Actualiser'
+                              : 'Analyser ce match'}
+                          </span>
+                        </button>
+                      </div>
+
+                      {aiError && (
+                        <div className="bg-red-50 border border-red-200 rounded-lg p-2.5 text-[11px] text-red-700 font-medium">
+                          {aiError}
+                        </div>
+                      )}
+
+                      {aiLoading && !aiAnalysis && (
+                        <div className="bg-[#F6F8FA] border border-slate-200 rounded-lg p-3 space-y-2 animate-pulse">
+                          <div className="h-3 bg-slate-200 rounded w-5/6" />
+                          <div className="h-3 bg-slate-200 rounded w-2/3" />
+                          <div className="h-3 bg-slate-200 rounded w-1/2" />
+                        </div>
+                      )}
+
+                      {aiAnalysis && (
+                        <div className="bg-gradient-to-br from-emerald-50/70 to-sky-50/70 border border-emerald-200/80 rounded-xl p-3 space-y-2.5">
+                          <p className="text-xs text-slate-800 leading-relaxed font-medium">
+                            {aiAnalysis.summary}
+                          </p>
+                          <div className="bg-white/90 border border-slate-200/80 rounded-lg p-2.5 space-y-1">
+                            <p className="text-[10px] font-extrabold uppercase tracking-wide text-[#0052A5]">
+                              Clé tactique
+                            </p>
+                            <p className="text-xs text-slate-700 leading-relaxed">
+                              {aiAnalysis.tacticalKey}
+                            </p>
+                          </div>
+                          {aiAnalysis.keyFactors.length > 0 && (
+                            <ul className="space-y-1">
+                              {aiAnalysis.keyFactors.map((factor, idx) => (
+                                <li
+                                  key={`${idx}-${factor.slice(0, 12)}`}
+                                  className="text-[11px] text-slate-700 flex items-start space-x-1.5"
+                                >
+                                  <span className="w-1.5 h-1.5 rounded-full bg-[#009E40] mt-1.5 shrink-0" />
+                                  <span>{factor}</span>
+                                </li>
+                              ))}
+                            </ul>
+                          )}
+                          <div className="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-emerald-200/60">
+                            <div className="text-[11px]">
+                              <span className="text-slate-500">Orientation IA : </span>
+                              <span className="font-extrabold text-[#0052A5]">
+                                {aiAnalysis.suggestedPick}
+                              </span>
+                            </div>
+                            <span
+                              className={`px-2 py-0.5 rounded text-[10px] font-black border ${
+                                aiAnalysis.riskLevel === 'Faible'
+                                  ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
+                                  : aiAnalysis.riskLevel === 'Élevé'
+                                  ? 'bg-red-100 text-red-800 border-red-300'
+                                  : 'bg-amber-100 text-amber-800 border-amber-300'
+                              }`}
+                            >
+                              Risque {aiAnalysis.riskLevel}
+                            </span>
+                          </div>
+                          <p className="text-[10px] text-slate-500 italic">
+                            {aiAnalysis.confidenceNote}
+                          </p>
+                        </div>
+                      )}
+                    </div>
                   </section>
 
                   {/* Timeline Events */}
