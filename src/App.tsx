@@ -29,7 +29,6 @@ import {
 } from './db/remoteDb';
 import { isDemoAccount } from './utils/demo';
 import { isRestrictedAccountName } from './utils/restrictedNames';
-import { stadiumAudio } from './utils/stadiumAudio';
 import {
   computeMatchTimingState,
   evaluateMatchScoreStatus,
@@ -72,7 +71,6 @@ import { FavoriteClubPickerModal } from './components/FavoriteClubPickerModal';
 import {
   dispatchServerPush,
   getNotificationPermissionState,
-  playNotificationChime,
   showSystemNotificationIfGranted,
   subscribeToWeScorePush,
   syncPushPreferencesToServer,
@@ -220,52 +218,6 @@ export default function App() {
     };
   }, []);
 
-  // Background stadium supporters ambiance (auto-starts when permitted or on first tap/click)
-  useEffect(() => {
-    let unlocked = false;
-
-    const tryStartAudio = async (fromUserGesture: boolean) => {
-      if (unlocked) return;
-      const started = await stadiumAudio.unlockAndPlay(fromUserGesture);
-      if (started && fromUserGesture) {
-        unlocked = true;
-        cleanupGestureListeners();
-      }
-    };
-
-    const handleUserGesture = () => {
-      void tryStartAudio(true);
-    };
-
-    const cleanupGestureListeners = () => {
-      window.removeEventListener('pointerdown', handleUserGesture, true);
-      window.removeEventListener('touchstart', handleUserGesture, true);
-      window.removeEventListener('click', handleUserGesture, true);
-      window.removeEventListener('keydown', handleUserGesture, true);
-    };
-
-    const handleVisibilityChange = () => {
-      if (document.visibilityState === 'hidden') {
-        stadiumAudio.pauseForVisibility();
-      } else {
-        stadiumAudio.resumeFromVisibility();
-      }
-    };
-
-    stadiumAudio.prewarm();
-    void tryStartAudio(false);
-    window.addEventListener('pointerdown', handleUserGesture, { capture: true, passive: true });
-    window.addEventListener('touchstart', handleUserGesture, { capture: true, passive: true });
-    window.addEventListener('click', handleUserGesture, { capture: true, passive: true });
-    window.addEventListener('keydown', handleUserGesture, { capture: true, passive: true });
-    document.addEventListener('visibilitychange', handleVisibilityChange);
-
-    return () => {
-      cleanupGestureListeners();
-      document.removeEventListener('visibilitychange', handleVisibilityChange);
-    };
-  }, []);
-
   const markMutated = () => {
     lastMutationAtRef.current = Date.now();
   };
@@ -348,9 +300,6 @@ export default function App() {
     (notif: AppNotification, allMatches: Match[]) => {
       if (notif.category && !isCategoryEnabled(notif.category)) {
         return;
-      }
-      if (notif.category) {
-        playNotificationChime(notif.category);
       }
       showToast({
         title: notif.title,
@@ -466,7 +415,6 @@ export default function App() {
               senderId: chatMsg.senderId,
               createdAtMs: chatMsg.createdAtMs || Date.now(),
             };
-            playNotificationChime('chat');
             showToast({
               title: chatNotif.title,
               message: chatNotif.message,
@@ -522,7 +470,6 @@ export default function App() {
               senderId: ch.challengerId,
               createdAtMs: ch.createdAtMs || Date.now(),
             };
-            playNotificationChime('chat');
             showToast({
               title: chalNotif.title,
               message: chalNotif.message,
@@ -2504,7 +2451,6 @@ export default function App() {
 
     setIsPushPromptOpen(false);
     if (res.permission === 'granted') {
-      playNotificationChime('goals');
       showToast({
         title: 'Notifications WeScore activées 🔔',
         message: 'Vous recevrez les buts en direct (<3s), notes et messages même app fermée.',
@@ -2582,7 +2528,6 @@ export default function App() {
       createdAtMs: Date.now(),
     };
     pushLocalNotification(testNotif);
-    playNotificationChime('goals');
     showToast({
       title: testNotif.title,
       message: testNotif.message,
@@ -2685,10 +2630,10 @@ export default function App() {
   ).length;
   const hasLiveMatch = liveMatchCount > 0;
 
-  const showTopHeader = !['scores', 'vestiaire', 'chat'].includes(currentTab);
+  const showTopHeader = currentTab !== 'chat';
 
   return (
-    <div className="h-[100dvh] w-full bg-white text-slate-900 font-sans relative selection:bg-[#0EA5E9] selection:text-white overflow-hidden flex flex-col">
+    <div className="h-[100dvh] w-full bg-[#F2F4F7] text-slate-900 font-sans relative selection:bg-[#009E40] selection:text-white overflow-hidden flex flex-col">
       {/* Top Header (hidden on Scores, Vestiaire, and Chat) */}
       <Header
         unreadCount={unreadCount}
@@ -2706,8 +2651,8 @@ export default function App() {
         className="flex-1 w-full overflow-hidden relative transition-[padding] duration-250 ease-out"
         style={{
           paddingTop: showTopHeader
-            ? 'calc(max(env(safe-area-inset-top, 0px), 3px) + 58px)'
-            : 'max(env(safe-area-inset-top, 0px), 6px)',
+            ? 'calc(env(safe-area-inset-top, 0px) + 52px)'
+            : 'env(safe-area-inset-top, 0px)',
         }}
       >
         <SwipeableTabs

@@ -998,75 +998,86 @@ export function ChatTab({
       : null;
 
   return (
-    <div className="h-full w-full bg-white text-black pb-4 pt-3 px-4 max-w-2xl mx-auto flex flex-col relative overflow-hidden">
+    <div className="h-full w-full bg-[#F2F4F7] text-slate-900 pb-4 pt-3 px-3 sm:px-4 max-w-2xl mx-auto flex flex-col relative overflow-hidden">
       <WatermarkBackdrop />
 
-      {/* Immobile Chat Header ("Chat" in black) */}
-      <div className="flex items-center justify-between pb-3 z-10 flex-shrink-0">
-        <div className="flex items-center space-x-2.5">
+      {/* Immobile BeSoccer Chat Header */}
+      <div className="flex items-center justify-between pb-2.5 z-10 flex-shrink-0">
+        <div className="flex items-center space-x-2">
           {onBack && (
             <button
               type="button"
               onClick={onBack}
               aria-label="Retour à l'accueil"
-              className="p-2 rounded-full bg-slate-100 hover:bg-slate-200 text-black transition-colors"
+              className="w-9 h-9 rounded-full bg-white border border-slate-200 hover:bg-slate-50 text-slate-900 flex items-center justify-center transition-colors"
             >
-              <ArrowLeft size={18} />
+              <ArrowLeft size={17} />
             </button>
           )}
-          <h1 className="text-2xl font-black tracking-tight text-black">Chat</h1>
+          <h1 className="text-lg font-black uppercase tracking-tight text-slate-900">
+            Chat &amp; Tribune
+          </h1>
         </div>
 
         {/* Quick Certified Badge on Current User */}
         {myEffectiveIdentity.isCertifiedSeer && (
-          <div className="inline-flex items-center space-x-1 text-[11px] font-black text-amber-800 bg-amber-100 border border-amber-300 px-2.5 py-1 rounded-full">
-            <Sparkles size={12} />
-            <span>Devin Certifié</span>
+          <div className="inline-flex items-center space-x-1 text-[10.5px] font-black text-amber-800 bg-amber-100 border border-amber-300 px-2 py-0.5 rounded">
+            <Sparkles size={11} />
+            <span>Devin</span>
           </div>
         )}
       </div>
 
-      {/* Mode Switcher: Messages | Matchs | Tribune Live */}
-      <div className="grid grid-cols-3 gap-1 p-1 bg-slate-100 border border-slate-200 rounded-2xl z-10 flex-shrink-0 mb-3">
+      {/* BeSoccer Underlined Mode Switcher: Messages | Matchs | Tribune Live */}
+      <div className="grid grid-cols-3 bg-white border border-slate-200 rounded-lg z-10 flex-shrink-0 mb-3 overflow-hidden">
         <button
           type="button"
           onClick={() => setLobbyMode('messages')}
-          className={`min-h-[38px] px-2 rounded-xl text-xs font-bold flex items-center justify-center space-x-1 transition-all whitespace-nowrap ${
+          className={`relative h-10 px-2 text-[11.5px] font-extrabold uppercase tracking-tight flex items-center justify-center space-x-1 transition-colors whitespace-nowrap ${
             lobbyMode === 'messages'
-              ? 'bg-white text-black shadow-sm'
-              : 'text-slate-600 hover:text-black'
+              ? 'text-[#009E40]'
+              : 'text-slate-500 hover:text-slate-900'
           }`}
         >
-          <MessageSquare size={13} />
+          <MessageSquare size={12} />
           <span>Messages</span>
+          {lobbyMode === 'messages' && (
+            <span className="absolute bottom-0 left-2 right-2 h-[2.5px] bg-[#009E40]" />
+          )}
         </button>
 
         <button
           type="button"
           onClick={() => setLobbyMode('matchs')}
-          className={`min-h-[38px] px-2 rounded-xl text-xs font-bold flex items-center justify-center space-x-1 transition-all whitespace-nowrap ${
+          className={`relative h-10 px-2 text-[11.5px] font-extrabold uppercase tracking-tight flex items-center justify-center space-x-1 transition-colors whitespace-nowrap ${
             lobbyMode === 'matchs'
-              ? 'bg-white text-black shadow-sm'
-              : 'text-slate-600 hover:text-black'
+              ? 'text-[#009E40]'
+              : 'text-slate-500 hover:text-slate-900'
           }`}
         >
-          <Trophy size={13} />
+          <Trophy size={12} />
           <span>Matchs</span>
+          {lobbyMode === 'matchs' && (
+            <span className="absolute bottom-0 left-2 right-2 h-[2.5px] bg-[#009E40]" />
+          )}
         </button>
 
         <button
           type="button"
           onClick={() => setLobbyMode('tribune')}
-          className={`min-h-[38px] px-2 rounded-xl text-xs font-bold flex items-center justify-center space-x-1 transition-all whitespace-nowrap ${
+          className={`relative h-10 px-2 text-[11.5px] font-extrabold uppercase tracking-tight flex items-center justify-center space-x-1 transition-colors whitespace-nowrap ${
             lobbyMode === 'tribune'
-              ? 'bg-gradient-to-r from-rose-500 to-orange-500 text-white shadow-sm'
-              : 'text-slate-700 hover:text-black'
+              ? 'text-rose-600'
+              : 'text-slate-500 hover:text-slate-900'
           }`}
         >
-          <Radio size={13} className={lobbyMode === 'tribune' ? 'animate-pulse' : 'text-rose-500'} />
+          <Radio size={12} className={lobbyMode === 'tribune' ? 'animate-pulse text-rose-600' : 'text-rose-500'} />
           <span>Tribune</span>
           {liveMatchCount > 0 && (
             <span className="text-[10px] font-black tabular-nums">({liveMatchCount})</span>
+          )}
+          {lobbyMode === 'tribune' && (
+            <span className="absolute bottom-0 left-2 right-2 h-[2.5px] bg-rose-600" />
           )}
         </button>
       </div>
@@ -1249,7 +1260,7 @@ export function ChatTab({
                     key={m.id}
                     type="button"
                     onClick={() => setActiveMatchRoomId(m.id)}
-                    className="w-full bg-white/95 border border-slate-200 hover:border-[#0EA5E9] rounded-2xl p-3 text-left transition-all shadow-sm space-y-2"
+                    className="w-full bg-white border border-slate-200 hover:border-[#009E40] rounded-lg p-3 text-left transition-colors space-y-2"
                   >
                     <div className="flex items-center justify-between text-[10px] text-slate-500">
                       <span className="font-semibold truncate">{m.league}</span>
@@ -1272,7 +1283,7 @@ export function ChatTab({
                         </span>
                         <TeamLogo teamName={m.team2} size="w-6 h-6" />
                       </div>
-                      <span className="text-[11px] font-bold text-[#0284C7] whitespace-nowrap shrink-0">
+                      <span className="text-[11px] font-bold text-[#009E40] whitespace-nowrap shrink-0">
                         {msgCount > 0 ? `${msgCount} msg` : 'Ouvrir chat'}
                       </span>
                     </div>

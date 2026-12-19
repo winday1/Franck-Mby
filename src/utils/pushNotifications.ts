@@ -232,6 +232,7 @@ export async function showSystemNotificationIfGranted(params: {
     icon: params.icon || WESCORE_PUSH_ICON,
     badge: WESCORE_PUSH_BADGE,
     tag: params.tag,
+    silent: true,
     data: {
       category: params.category || 'general',
       ...(params.data || {}),
@@ -251,46 +252,6 @@ export async function showSystemNotificationIfGranted(params: {
   }
 }
 
-export function playNotificationChime(category: NotificationCategory): void {
-  if (typeof window === 'undefined') return;
-  const AudioCtx =
-    window.AudioContext ||
-    (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-  if (!AudioCtx) return;
-
-  try {
-    const ctx = new AudioCtx();
-    const now = ctx.currentTime;
-
-    const notes =
-      category === 'goals'
-        ? [587.33, 880, 1174.66] // Energetic Goal fanfare triad
-        : category === 'chat'
-        ? [783.99, 1046.5] // Crisp WhatsApp-like 2-tone ping
-        : category === 'ratings'
-        ? [659.25, 987.77] // Bright rating chime
-        : [523.25, 659.25]; // Warm pre-match reminder
-
-    notes.forEach((freq, idx) => {
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = category === 'goals' ? 'triangle' : 'sine';
-      const t0 = now + idx * (category === 'goals' ? 0.08 : 0.065);
-      const dur = category === 'goals' ? 0.22 : 0.14;
-      osc.frequency.setValueAtTime(freq, t0);
-      gain.gain.setValueAtTime(0.0001, t0);
-      gain.gain.linearRampToValueAtTime(category === 'goals' ? 0.14 : 0.09, t0 + 0.015);
-      gain.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start(t0);
-      osc.stop(t0 + dur + 0.02);
-    });
-
-    setTimeout(() => {
-      void ctx.close().catch(() => {});
-    }, 900);
-  } catch {
-    // Ignore audio context autoplay errors
-  }
+export function playNotificationChime(_category: NotificationCategory): void {
+  // Audio intentionally disabled across WeScore
 }

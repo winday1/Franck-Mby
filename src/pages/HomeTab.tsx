@@ -13,7 +13,6 @@ import {
   ChevronRight,
   ChevronDown,
   ChevronUp,
-  PauseCircle,
   X,
   Award,
   Tv,
@@ -22,7 +21,6 @@ import {
 import {
   Match,
   UserProfile,
-  formatSportWithEmoji,
   getSportEmoji,
   getMatchBetNumber,
   isExactScoreMatch,
@@ -63,6 +61,13 @@ interface LeagueGroup {
   matches: Match[];
 }
 
+function splitScorePair(rawScore?: string | null): [string, string] | null {
+  if (!rawScore) return null;
+  const m = String(rawScore).trim().match(/(\d+)\s*[-:–]\s*(\d+)/);
+  if (!m) return null;
+  return [m[1], m[2]];
+}
+
 export function HomeTab({
   matches,
   liveFeed,
@@ -88,7 +93,7 @@ export function HomeTab({
   const showHomeSkeleton = usePageSkeleton(
     Boolean(isLoadingData && matches.length === 0),
     isActiveTab,
-    260,
+    240,
     homeView
   );
 
@@ -164,7 +169,6 @@ export function HomeTab({
     return getTiming(m).isFinished;
   };
 
-  // Spotlight: today's active classic matches only
   const carouselMatches = matches.filter((m) => {
     if (!m.isCarousel || isExactScoreMatch(m)) return false;
     if (m.date !== todayStr) return false;
@@ -204,7 +208,6 @@ export function HomeTab({
     return m.date === selectedDate;
   });
 
-  // Base day matches before status & league chip filtering
   const baseDayMatches = useMemo(() => {
     const list = matches.filter((m) => {
       if (isExactScoreMatch(m)) return false;
@@ -259,7 +262,6 @@ export function HomeTab({
     });
   }, [baseDayMatches, selectedLeagueFilter, statusFilter, timingByMatchId]);
 
-  // FootyLive Pinned Favorites: matches starred OR involving user's favoriteClub
   const pinnedMatches = useMemo(() => {
     const favClubLower = (user.favoriteClub || '').trim().toLowerCase();
     return baseDayMatches.filter((m) => {
@@ -275,7 +277,6 @@ export function HomeTab({
     });
   }, [baseDayMatches, favoriteMatchIds, user.favoriteClub, isDemo, demoUnlockedIds, todayStr]);
 
-  // FootyLive Live Ticker matches
   const liveTickerMatches = useMemo(() => {
     return matches.filter((m) => {
       if (m.status !== 'pending') return false;
@@ -337,18 +338,42 @@ export function HomeTab({
     setCollapsedLeagues((prev) => ({ ...prev, [key]: !prev[key] }));
   };
 
-  const renderMatchCard = (match: Match, keyPrefix: string, showLeagueMeta = false) => {
+  /** Iconic BeSoccer Match Row (stacked 2-team rows with time/min on left, score on right) */
+  const renderBeSoccerRow = (match: Match, keyPrefix: string, showLeagueHint = false) => {
     const demoLocked = isMatchDemoLocked(match, isDemo, demoUnlockedIds, todayStr);
     const isWon = match.status === 'won';
     const isLost = match.status === 'lost';
     const isFavorite = favoriteMatchIds.includes(match.id);
     const timing = getTiming(match);
     const isEnded = isWon || isLost || timing.isFinished;
+    const scorePair = splitScorePair(
+      timing.liveScore || (match.score && match.score !== 'À venir' ? match.score : null)
+    );
+
+    const statusLeft = demoLocked ? (
+      <span className="text-[11px] font-bold text-slate-400 tabular-nums">--:--</span>
+    ) : isEnded ? (
+      <span className="text-[11px] font-extrabold text-slate-500 uppercase tracking-tight">
+        FIN
+      </span>
+    ) : timing.isHalfTime ? (
+      <span className="text-[11px] font-black text-amber-600">MT</span>
+    ) : timing.isLiveNow ? (
+      <span className="flex flex-col items-center leading-tight">
+        <span className="text-[11px] font-black text-[#009E40] tabular-nums">
+          {timing.displayClock}
+        </span>
+        <span className="w-1.5 h-1.5 rounded-full bg-[#009E40] animate-pulse mt-0.5" />
+      </span>
+    ) : (
+      <span className="text-[11.5px] font-bold text-slate-600 tabular-nums">
+        {match.time}
+      </span>
+    );
 
     return (
-      <motion.div
+      <div
         key={`${keyPrefix}-${match.id}`}
-        whileTap={{ scale: 0.985 }}
         onClick={() => {
           if (demoLocked) {
             onDemoLockedClick?.();
@@ -356,279 +381,249 @@ export function HomeTab({
             onSelectMatch(match);
           }
         }}
-        className={`p-4 rounded-2xl border transition-all cursor-pointer relative overflow-hidden ${
+        role="button"
+        tabIndex={0}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            if (demoLocked) onDemoLockedClick?.();
+            else onSelectMatch(match);
+          }
+        }}
+        className={`relative px-3 py-2.5 transition-colors cursor-pointer ${
           demoLocked
-            ? 'bg-slate-50 border-slate-200'
+            ? 'bg-slate-50/70'
             : isWon
-            ? 'bg-emerald-50/70 border-emerald-400'
+            ? 'bg-emerald-50/55 hover:bg-emerald-50'
             : isLost
-            ? 'bg-red-50/70 border-red-300'
-            : timing.isLiveNow
-            ? 'bg-white border-[#0EA5E9]/55 shadow-sm shadow-[#0EA5E9]/10 hover:border-[#0284C7]'
-            : 'bg-white border-slate-200 hover:border-[#0EA5E9]/60 shadow-sm'
-        }`}
+            ? 'bg-red-50/45 hover:bg-red-50/80'
+            : 'bg-white hover:bg-slate-50'
+        } ${timing.isLiveNow && !isEnded && !demoLocked ? 'border-l-[3px] border-l-[#009E40]' : ''}`}
       >
-        <div className={demoLocked ? 'blur-[7px] select-none pointer-events-none opacity-45' : ''}>
-          {/* Clean unboxed FootyLive metadata header (no pill sandwiches) */}
-          <div className="flex justify-between items-center text-[11px] mb-3 gap-2">
-            <div className="flex items-center space-x-1.5 min-w-0">
-              {showLeagueMeta && (
-                <div className="flex items-center space-x-1.5 min-w-0">
-                  <LeagueLogo
-                    leagueName={demoLocked ? '' : match.league}
-                    sport={match.sport}
-                    size="w-4 h-4"
-                  />
-                  <span className="text-slate-700 font-semibold truncate">
-                    {demoLocked ? 'Compétition' : match.league}
-                  </span>
-                  <span className="text-slate-300" aria-hidden="true">·</span>
-                </div>
-              )}
-
-              {!demoLocked && isEnded ? (
-                <span className="text-slate-500 font-bold uppercase tracking-wide flex-shrink-0">
-                  Terminé
-                </span>
-              ) : !demoLocked && timing.isHalfTime ? (
-                <span className="text-amber-700 font-extrabold inline-flex items-center space-x-1 flex-shrink-0">
-                  <PauseCircle size={12} />
-                  <span>Mi-temps</span>
-                </span>
-              ) : !demoLocked && timing.isLiveNow ? (
-                <span className="text-[#00A846] font-extrabold inline-flex items-center space-x-1 flex-shrink-0 tabular-nums">
-                  <Radio size={11} className="text-[#0284C7]" />
-                  <span>En direct · {timing.displayClock}</span>
-                </span>
-              ) : !demoLocked && match.isPreMatch ? (
-                <span className="text-[#0284C7] font-semibold flex-shrink-0">
-                  Avant-match
-                </span>
-              ) : (
-                <span className="text-slate-500 font-medium flex-shrink-0 tabular-nums">
-                  {match.time}
-                </span>
-              )}
-
-              {!demoLocked && timing.hasVar && (
-                <>
-                  <span className="text-slate-300" aria-hidden="true">·</span>
-                  <span
-                    title={timing.varLabel || 'Intervention VAR'}
-                    className="text-[#0284C7] font-black tracking-wider flex-shrink-0"
-                  >
-                    VAR
-                  </span>
-                </>
-              )}
-            </div>
-
-            <div className="flex items-center space-x-2 flex-shrink-0">
-              {!isEnded && (
-                <MatchCountdown
-                  match={match}
-                  liveFeed={liveFeed}
-                  demoLocked={demoLocked}
-                  className="text-slate-500 font-medium text-[11px]"
-                />
-              )}
-              {!demoLocked && (
-                <FavoriteHeartButton
-                  isFavorite={isFavorite}
-                  onToggle={() => onToggleFavorite(match.id)}
-                  size={15}
-                />
-              )}
-            </div>
+        <div
+          className={`flex items-center gap-2.5 ${
+            demoLocked ? 'blur-[6px] select-none pointer-events-none opacity-45' : ''
+          }`}
+        >
+          {/* Left status / time / live minute */}
+          <div className="w-[46px] shrink-0 flex flex-col items-center justify-center text-center">
+            {statusLeft}
+            {!demoLocked && timing.hasVar && (
+              <span className="text-[9px] font-black text-[#0052A5] mt-0.5 tracking-wider">
+                VAR
+              </span>
+            )}
           </div>
 
-          {/* Matchup center row */}
-          <div className="flex items-center justify-between gap-2 py-0.5">
-            <div className="flex items-center space-x-2.5 w-[38%] min-w-0">
-              <TeamLogo teamName={demoLocked ? 'WS' : match.team1} size="w-9 h-9" />
-              <div className="min-w-0 flex-1">
-                <span className="text-xs sm:text-[13px] font-bold text-slate-900 truncate block">
+          {/* Middle teams stacked vertically (classic BeSoccer) */}
+          <div className="flex-1 min-w-0 border-l border-slate-100 pl-2.5 space-y-1.5">
+            {showLeagueHint && (
+              <div className="flex items-center space-x-1 text-[10px] text-slate-500 font-semibold mb-0.5">
+                <LeagueLogo
+                  leagueName={demoLocked ? '' : match.league}
+                  sport={match.sport}
+                  size="w-3.5 h-3.5"
+                />
+                <span className="truncate">{demoLocked ? 'Compétition' : match.league}</span>
+              </div>
+            )}
+
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center space-x-2 min-w-0">
+                <TeamLogo teamName={demoLocked ? 'WS' : match.team1} size="w-5 h-5" />
+                <span
+                  className={`text-[13px] truncate ${
+                    timing.isLiveNow && !isEnded
+                      ? 'font-bold text-slate-950'
+                      : 'font-semibold text-slate-900'
+                  }`}
+                >
                   {demoLocked ? 'Équipe Domicile' : match.team1}
                 </span>
                 {!demoLocked && (timing.homeYellow > 0 || timing.homeRed > 0) && (
-                  <div className="flex items-center space-x-1.5 mt-0.5 text-[10px] font-bold tabular-nums">
+                  <span className="inline-flex items-center space-x-1 shrink-0 text-[9px] font-black tabular-nums">
                     {timing.homeYellow > 0 && (
-                      <span className="inline-flex items-center space-x-0.5 text-amber-600">
-                        <span className="inline-block w-2 h-2.5 rounded-[1px] bg-amber-400" />
-                        <span>{timing.homeYellow}</span>
+                      <span className="inline-flex items-center gap-0.5 text-amber-600">
+                        <span className="w-1.5 h-2 rounded-[1px] bg-amber-400" />
+                        {timing.homeYellow}
                       </span>
                     )}
                     {timing.homeRed > 0 && (
-                      <span className="inline-flex items-center space-x-0.5 text-red-600">
-                        <span className="inline-block w-2 h-2.5 rounded-[1px] bg-red-500" />
-                        <span>{timing.homeRed}</span>
+                      <span className="inline-flex items-center gap-0.5 text-red-600">
+                        <span className="w-1.5 h-2 rounded-[1px] bg-red-500" />
+                        {timing.homeRed}
                       </span>
                     )}
-                  </div>
+                  </span>
                 )}
               </div>
-            </div>
 
-            <div className="text-center w-[24%] flex flex-col items-center justify-center">
-              {demoLocked ? (
-                <span className="text-xs font-black text-slate-400 tabular-nums">?-?</span>
-              ) : isEnded ? (
-                <div className="px-2.5 py-1 rounded-xl bg-slate-100 text-slate-900 font-display-score text-base font-extrabold tabular-nums">
-                  {timing.liveScore || (match.score && match.score !== 'À venir' ? match.score : 'FIN')}
-                </div>
-              ) : timing.isLiveNow ? (
-                <div className="px-3 py-1 rounded-xl bg-emerald-50 border border-emerald-200 text-[#00A846] font-display-score text-lg font-extrabold tabular-nums">
-                  {timing.liveScore || '0 - 0'}
-                </div>
+              {!demoLocked && scorePair && (isEnded || timing.isLiveNow) ? (
+                <span
+                  className={`font-display-score text-[17px] leading-none font-extrabold tabular-nums w-5 text-right shrink-0 ${
+                    timing.isLiveNow && !isEnded ? 'text-[#009E40]' : 'text-slate-900'
+                  }`}
+                >
+                  {scorePair[0]}
+                </span>
               ) : (
-                <div className="px-2.5 py-1 rounded-xl bg-sky-50/70 text-[#0284C7] font-display-score text-base font-extrabold tabular-nums">
-                  {match.time}
-                </div>
+                <span className="text-[11px] font-semibold text-slate-300 w-5 text-right shrink-0">
+                  -
+                </span>
               )}
             </div>
 
-            <div className="flex items-center justify-end space-x-2.5 w-[38%] min-w-0">
-              <div className="min-w-0 flex-1 text-right">
-                <span className="text-xs sm:text-[13px] font-bold text-slate-900 truncate block">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center space-x-2 min-w-0">
+                <TeamLogo teamName={demoLocked ? 'WS' : match.team2} size="w-5 h-5" />
+                <span
+                  className={`text-[13px] truncate ${
+                    timing.isLiveNow && !isEnded
+                      ? 'font-bold text-slate-950'
+                      : 'font-semibold text-slate-900'
+                  }`}
+                >
                   {demoLocked ? 'Équipe Ext.' : match.team2}
                 </span>
                 {!demoLocked && (timing.awayYellow > 0 || timing.awayRed > 0) && (
-                  <div className="flex items-center justify-end space-x-1.5 mt-0.5 text-[10px] font-bold tabular-nums">
+                  <span className="inline-flex items-center space-x-1 shrink-0 text-[9px] font-black tabular-nums">
                     {timing.awayYellow > 0 && (
-                      <span className="inline-flex items-center space-x-0.5 text-amber-600">
-                        <span className="inline-block w-2 h-2.5 rounded-[1px] bg-amber-400" />
-                        <span>{timing.awayYellow}</span>
+                      <span className="inline-flex items-center gap-0.5 text-amber-600">
+                        <span className="w-1.5 h-2 rounded-[1px] bg-amber-400" />
+                        {timing.awayYellow}
                       </span>
                     )}
                     {timing.awayRed > 0 && (
-                      <span className="inline-flex items-center space-x-0.5 text-red-600">
-                        <span className="inline-block w-2 h-2.5 rounded-[1px] bg-red-500" />
-                        <span>{timing.awayRed}</span>
+                      <span className="inline-flex items-center gap-0.5 text-red-600">
+                        <span className="w-1.5 h-2 rounded-[1px] bg-red-500" />
+                        {timing.awayRed}
                       </span>
                     )}
-                  </div>
+                  </span>
                 )}
               </div>
-              <TeamLogo teamName={demoLocked ? 'WS' : match.team2} size="w-9 h-9" />
-            </div>
-          </div>
 
-          {!demoLocked && (timing.latestSub || timing.subCountHome + timing.subCountAway > 0) && (
-            <div className="mt-2 flex items-center justify-between gap-2 text-[10px] text-[#00A846] bg-emerald-50/80 rounded-lg px-2.5 py-1">
-              <span className="truncate font-semibold">
-                ⇄ {timing.latestSub || `${timing.subCountHome + timing.subCountAway} changement(s)`}
-              </span>
-              {timing.subCountHome + timing.subCountAway > 0 && (
-                <span className="text-[10px] text-slate-500 tabular-nums shrink-0">
-                  {timing.subCountHome}-{timing.subCountAway} rempl.
-                </span>
-              )}
-            </div>
-          )}
-
-          {/* Footer */}
-          <div className="flex justify-between items-center mt-3 pt-2.5 border-t border-slate-100 text-[11px] gap-2">
-            <div className="flex items-center space-x-1.5 text-slate-500 tabular-nums min-w-0 truncate">
-              {demoLocked ? (
-                <span className="text-[#0284C7] font-bold text-[11px]">Verrouillé</span>
-              ) : isWon ? (
-                <span className="text-[#00A846] font-extrabold text-[11px]">
-                  GAGNÉ · Cote {match.odds}
-                </span>
-              ) : isLost ? (
-                <span className="text-red-600 font-extrabold text-[11px]">
-                  PERDU · Cote {match.odds}
+              {!demoLocked && scorePair && (isEnded || timing.isLiveNow) ? (
+                <span
+                  className={`font-display-score text-[17px] leading-none font-extrabold tabular-nums w-5 text-right shrink-0 ${
+                    timing.isLiveNow && !isEnded ? 'text-[#009E40]' : 'text-slate-900'
+                  }`}
+                >
+                  {scorePair[1]}
                 </span>
               ) : (
-                <>
-                  <span>
-                    Cote <strong className="text-slate-900">{match.odds}</strong>
-                  </span>
-                  {match.points !== undefined && match.points > 0 && (
-                    <span className="text-[#0284C7] font-bold">· {match.points} pts</span>
-                  )}
-                </>
+                <span className="text-[11px] font-semibold text-slate-300 w-5 text-right shrink-0">
+                  -
+                </span>
               )}
             </div>
 
-            <div className="flex items-center space-x-2 shrink-0">
-              {!demoLocked && !isEnded && onOpenLiveStream && (
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onOpenLiveStream(`${match.team1} ${match.team2}`);
-                  }}
-                  className="px-2 py-1 rounded-lg bg-sky-50 hover:bg-sky-100 text-[#0284C7] text-[10px] font-extrabold inline-flex items-center space-x-1 whitespace-nowrap transition-colors"
-                >
-                  <Tv size={11} />
-                  <span>TV</span>
-                </button>
-              )}
+            {/* Subtle BeSoccer metadata sub-row */}
+            {!demoLocked && (
+              <div className="flex items-center justify-between gap-2 pt-0.5 text-[10px] tabular-nums">
+                <div className="flex items-center space-x-1.5 min-w-0 truncate text-slate-500">
+                  {isWon ? (
+                    <span className="font-extrabold text-[#009E40]">GAGNÉ</span>
+                  ) : isLost ? (
+                    <span className="font-extrabold text-red-600">PERDU</span>
+                  ) : match.isPreMatch ? (
+                    <span className="font-bold text-[#0052A5]">Avant-match</span>
+                  ) : !isEnded && !timing.isLiveNow ? (
+                    <MatchCountdown
+                      match={match}
+                      liveFeed={liveFeed}
+                      demoLocked={demoLocked}
+                      className="text-slate-500 font-medium text-[10px]"
+                    />
+                  ) : null}
+                  {match.odds && (
+                    <span>
+                      · Cote <strong className="text-slate-700">{match.odds}</strong>
+                    </span>
+                  )}
+                  {match.points !== undefined && match.points > 0 && (
+                    <span className="text-[#0052A5] font-bold">· {match.points} pts</span>
+                  )}
+                  {timing.latestSub && (
+                    <span className="text-[#009E40] font-semibold truncate">
+                      · ⇄ {timing.latestSub}
+                    </span>
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
 
+          {/* Right actions: TV shortcut + Favorite star/heart */}
+          <div className="flex items-center space-x-0.5 shrink-0">
+            {!demoLocked && !isEnded && onOpenLiveStream && (
               <button
                 type="button"
                 onClick={(e) => {
                   e.stopPropagation();
-                  if (demoLocked) {
-                    onDemoLockedClick?.();
-                  } else {
-                    onSelectMatch(match);
-                  }
+                  onOpenLiveStream(`${match.team1} ${match.team2}`);
                 }}
-                className="text-[11px] font-bold text-[#0284C7] hover:text-slate-950 transition-colors inline-flex items-center space-x-0.5 whitespace-nowrap"
+                aria-label="Regarder en TV Live"
+                title="TV Live"
+                className="w-8 h-8 rounded-full hover:bg-sky-50 text-[#0052A5] flex items-center justify-center transition-colors"
               >
-                <span>Pronos</span>
-                <ChevronRight size={13} />
+                <Tv size={14} />
               </button>
-            </div>
+            )}
+            {!demoLocked && (
+              <FavoriteHeartButton
+                isFavorite={isFavorite}
+                onToggle={() => onToggleFavorite(match.id)}
+                size={15}
+              />
+            )}
           </div>
         </div>
 
         {demoLocked && (
-          <div className="absolute inset-0 z-10 flex flex-col items-center justify-center bg-white/75 backdrop-blur-[2px] p-3 text-center">
-            <div className="w-8 h-8 rounded-full bg-white border border-[#0EA5E9]/60 flex items-center justify-center text-[#0284C7] shadow-lg mb-1">
-              <Lock size={14} />
-            </div>
-            <p className="text-xs font-extrabold text-slate-900">Pronostic verrouillé</p>
-            <p className="text-[10px] text-slate-600 font-medium mt-0.5">
-              Créez un compte pour débloquer ce match
-            </p>
+          <div className="absolute inset-0 z-10 flex items-center justify-center gap-2 bg-white/75 backdrop-blur-[1.5px] px-3">
+            <Lock size={14} className="text-[#0052A5]" />
+            <span className="text-xs font-extrabold text-slate-900">
+              Match verrouillé · Créez un compte pour débloquer
+            </span>
           </div>
         )}
-      </motion.div>
+      </div>
     );
   };
 
+  /** Iconic BeSoccer Competition Table Block */
   const renderLeagueGroups = (groups: LeagueGroup[], keyPrefix: string) => (
-    <div className="space-y-4">
+    <div className="space-y-2.5">
       {groups.map((group) => {
         const isCollapsed = Boolean(collapsedLeagues[`${keyPrefix}-${group.key}`]);
         return (
-          <section key={`${keyPrefix}-grp-${group.key}`} className="space-y-2.5">
+          <section
+            key={`${keyPrefix}-grp-${group.key}`}
+            className="bg-white border-y sm:border sm:rounded-lg border-slate-200 overflow-hidden"
+          >
             <button
               type="button"
               onClick={() => toggleLeagueCollapse(`${keyPrefix}-${group.key}`)}
-              className="w-full min-h-[42px] px-3 py-2 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200/80 flex items-center justify-between gap-2 transition-colors"
+              className="w-full min-h-[38px] px-3 py-1.5 bg-[#ECEFF3] hover:bg-[#E3E8EE] border-b border-slate-200 flex items-center justify-between gap-2 transition-colors"
             >
               <div className="flex items-center space-x-2 min-w-0">
-                <LeagueLogo leagueName={group.league} sport={group.sport} size="w-5 h-5" />
-                <span className="text-xs font-extrabold text-slate-900 truncate">
+                <LeagueLogo leagueName={group.league} sport={group.sport} size="w-4 h-4" />
+                <span className="text-[11.5px] font-extrabold text-slate-800 uppercase tracking-tight truncate">
                   {group.league}
                 </span>
-                <span className="text-[11px] text-slate-400 font-medium shrink-0">
-                  · {getSportEmoji(group.sport)}
+                <span className="text-[10px] text-slate-400 shrink-0">
+                  {getSportEmoji(group.sport)}
                 </span>
               </div>
-              <div className="flex items-center space-x-2 text-[11px] text-slate-500 font-bold tabular-nums shrink-0">
+              <div className="flex items-center space-x-1.5 text-[10.5px] text-slate-500 font-bold tabular-nums shrink-0">
                 <span>{group.matches.length}</span>
                 {isCollapsed ? <ChevronDown size={14} /> : <ChevronUp size={14} />}
               </div>
             </button>
 
             {!isCollapsed && (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                {group.matches.map((match) => renderMatchCard(match, keyPrefix, false))}
+              <div className="divide-y divide-slate-100">
+                {group.matches.map((match) => renderBeSoccerRow(match, keyPrefix, false))}
               </div>
             )}
           </section>
@@ -638,147 +633,166 @@ export function HomeTab({
   );
 
   return (
-    <div className="relative h-full w-full overflow-hidden bg-white">
-      <div className="relative z-10 h-full w-full overflow-y-auto overscroll-y-contain scrollbar-none bg-white">
-        <div className="max-w-6xl mx-auto pb-24 pt-3 px-4 sm:px-6 w-full space-y-4">
-          {/* Top Greeting & FootyLive Quick Actions */}
-          <div className="space-y-3">
-            <div className="flex flex-wrap justify-between items-center gap-2">
-              <div>
-                <p className="text-[11px] text-slate-500 font-medium">Bonjour</p>
-                <h2 className="text-lg font-extrabold text-slate-900 tracking-tight">
-                  {user.name || 'Parieur Pro'}
-                </h2>
-              </div>
-
-              <div className="flex flex-wrap items-center justify-end gap-1.5">
-                <PWAInstallButton compact />
-                {onOpenDirectory && (
-                  <button
-                    type="button"
-                    onClick={onOpenDirectory}
-                    className="min-h-[40px] flex items-center space-x-1 bg-slate-100 hover:bg-slate-200 border border-slate-200 px-3 py-1.5 rounded-xl transition-colors whitespace-nowrap"
-                    title="Notes Joueurs & Pages Clubs"
-                  >
-                    <Award size={14} className="text-[#0284C7]" />
-                    <span className="text-[11px] font-bold text-slate-900">Vestiaire</span>
-                  </button>
-                )}
-
-                {onOpenLiveStream && (
-                  <button
-                    type="button"
-                    onClick={() => onOpenLiveStream()}
-                    className="min-h-[40px] flex items-center space-x-1.5 bg-gradient-to-r from-[#0284C7] to-[#0EA5E9] text-white px-3 py-1.5 rounded-xl shadow-sm shadow-[#0EA5E9]/25 hover:opacity-95 transition-opacity whitespace-nowrap"
-                  >
-                    <Tv size={14} />
-                    <span className="text-xs font-extrabold">TV Live</span>
-                  </button>
-                )}
-
-                <button
-                  type="button"
-                  onClick={() => onOpenLiveCenter?.()}
-                  className="min-h-[40px] flex items-center space-x-1.5 bg-emerald-50 border border-emerald-200 hover:border-[#00A846] px-3 py-1.5 rounded-xl transition-colors whitespace-nowrap"
-                >
-                  <Flame size={14} className="text-[#00A846]" />
-                  <span className="text-xs font-extrabold text-slate-900">Direct</span>
-                  {liveFeedCount > 0 && (
-                    <span className="text-[#00A846] text-xs font-black tabular-nums">
-                      · {liveFeedCount}
-                    </span>
-                  )}
-                </button>
-              </div>
-            </div>
-
-            {/* Search Input */}
-            <div className="relative">
-              <Search size={15} className="absolute left-3.5 top-3.5 text-slate-400" />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Rechercher une équipe, compétition ou numéro..."
-                className="w-full min-h-[44px] bg-slate-50 border border-slate-200 rounded-2xl pl-10 pr-10 py-2.5 text-xs sm:text-sm text-slate-900 placeholder-slate-400 focus:border-[#0EA5E9] focus:bg-white outline-none transition-colors"
-              />
-              {searchQuery && (
-                <button
-                  type="button"
-                  onClick={() => setSearchQuery('')}
-                  aria-label="Effacer la recherche"
-                  className="absolute right-3 top-3 text-slate-400 hover:text-slate-900 p-1"
-                >
-                  <X size={15} />
-                </button>
-              )}
-            </div>
-          </div>
-
-          {/* FootyLive Live Scoreboard Ticker (horizontal rapid scan strip when matches are live) */}
-          {liveTickerMatches.length > 0 && (
-            <section className="rounded-2xl bg-gradient-to-r from-[#0B1726] via-[#0F243D] to-[#0A2E1D] p-3 text-white shadow-md">
-              <div className="flex items-center justify-between mb-2 px-1">
-                <span className="text-[11px] font-extrabold tracking-wide text-[#7DD3FC] inline-flex items-center space-x-1.5">
-                  <Radio size={12} className="text-[#00C853]" />
-                  <span>En direct sur le terrain ({liveTickerMatches.length})</span>
-                </span>
-                {onOpenLiveStream && (
-                  <button
-                    type="button"
-                    onClick={() => onOpenLiveStream()}
-                    className="text-[11px] font-bold text-[#38BDF8] hover:text-white inline-flex items-center space-x-1 whitespace-nowrap"
-                  >
-                    <Tv size={12} />
-                    <span>Regarder en TV</span>
-                  </button>
-                )}
-              </div>
-
-              <div
-                data-no-tab-swipe="true"
-                className="flex space-x-2.5 overflow-x-auto scrollbar-none pb-0.5"
+    <div className="relative h-full w-full overflow-hidden bg-[#F2F4F7]">
+      <div className="relative z-10 h-full w-full overflow-y-auto overscroll-y-contain scrollbar-none">
+        {/* Sticky BeSoccer Top White Controls Bar (Date Strip + Underline Tabs) */}
+        <div className="sticky top-0 z-20 bg-white border-b border-slate-200 shadow-[0_1px_3px_rgba(15,23,42,0.04)]">
+          <div className="max-w-5xl mx-auto">
+            {/* Horizontal BeSoccer Rolling Date Strip */}
+            <div className="flex items-center border-b border-slate-100 px-1 sm:px-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedDate(shiftDateStr(selectedDate, -1));
+                  setHomeView('matchs');
+                }}
+                aria-label="Jour précédent"
+                className="w-8 h-11 shrink-0 flex items-center justify-center text-slate-500 hover:text-slate-900"
               >
-                {liveTickerMatches.map((lm) => {
-                  const t = getTiming(lm);
+                <ChevronLeft size={16} />
+              </button>
+
+              <div className="flex-1 grid grid-cols-7 items-stretch">
+                {rollingDays.map((dayStr) => {
+                  const parts = formatShortDayParts(dayStr);
+                  const isSelected = dayStr === selectedDate;
+                  const isToday = dayStr === todayStr;
+                  const hasMatches = matchDatesSet.has(dayStr);
                   return (
                     <button
-                      key={`ticker-${lm.id}`}
+                      key={dayStr}
                       type="button"
-                      onClick={() => onSelectMatch(lm)}
-                      className="min-w-[210px] rounded-xl bg-white/10 hover:bg-white/15 border border-white/10 px-3 py-2 text-left transition-colors shrink-0"
+                      onClick={() => {
+                        setSelectedDate(dayStr);
+                        setHomeView('matchs');
+                      }}
+                      className={`relative py-1.5 flex flex-col items-center justify-center transition-colors ${
+                        isSelected
+                          ? 'text-[#009E40]'
+                          : isToday
+                          ? 'text-[#0052A5]'
+                          : 'text-slate-500 hover:text-slate-900'
+                      }`}
                     >
-                      <div className="flex items-center justify-between text-[10px] text-zinc-300 mb-1">
-                        <span className="truncate max-w-[130px]">{lm.league}</span>
-                        <span className="text-[#00C853] font-black tabular-nums">
-                          {t.displayClock}
-                        </span>
-                      </div>
-                      <div className="flex items-center justify-between gap-2 text-xs font-bold tabular-nums">
-                        <span className="truncate flex-1">{lm.team1}</span>
-                        <span className="px-2 py-0.5 rounded bg-black/35 text-[#38BDF8] font-display-score text-sm font-extrabold">
-                          {t.liveScore || '0-0'}
-                        </span>
-                        <span className="truncate flex-1 text-right">{lm.team2}</span>
-                      </div>
+                      <span className="text-[9.5px] uppercase font-bold leading-none">
+                        {isToday ? 'AUJ' : parts.weekday}
+                      </span>
+                      <span
+                        className={`text-[12px] tabular-nums mt-0.5 leading-none ${
+                          isSelected ? 'font-black' : 'font-bold'
+                        }`}
+                      >
+                        {parts.dayNum}
+                      </span>
+                      <span
+                        className={`w-1 h-1 rounded-full mt-1 ${
+                          hasMatches
+                            ? isSelected
+                              ? 'bg-[#009E40]'
+                              : 'bg-slate-300'
+                            : 'bg-transparent'
+                        }`}
+                      />
+                      {isSelected && (
+                        <span className="absolute bottom-0 left-1 right-1 h-[2.5px] bg-[#009E40] rounded-t-full" />
+                      )}
                     </button>
                   );
                 })}
               </div>
-            </section>
-          )}
 
-          {/* Rolling Matchday Calendar Strip */}
-          <div className="space-y-2">
-            <div className="flex items-center justify-between px-0.5">
-              <div className="flex items-center space-x-2 min-w-0">
-                <Calendar size={14} className="text-[#0284C7] flex-shrink-0" />
-                <span className="text-xs font-extrabold text-slate-900 truncate">
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedDate(shiftDateStr(selectedDate, 1));
+                  setHomeView('matchs');
+                }}
+                aria-label="Jour suivant"
+                className="w-8 h-11 shrink-0 flex items-center justify-center text-slate-500 hover:text-slate-900"
+              >
+                <ChevronRight size={16} />
+              </button>
+
+              <div className="relative shrink-0 pr-1">
+                <button
+                  type="button"
+                  aria-label="Choisir une date"
+                  className="w-8 h-9 rounded-md hover:bg-slate-100 text-slate-600 flex items-center justify-center"
+                >
+                  <Calendar size={15} />
+                </button>
+                <input
+                  type="date"
+                  value={selectedDate}
+                  onChange={(e) => {
+                    if (e.target.value) {
+                      setSelectedDate(e.target.value);
+                      setHomeView('matchs');
+                    }
+                  }}
+                  aria-label="Choisir une date dans le calendrier"
+                  className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+                />
+              </div>
+            </div>
+
+            {/* BeSoccer Flat Sub-Tabs with Emerald Underline */}
+            <div className="grid grid-cols-3 text-center">
+              <button
+                type="button"
+                onClick={() => setHomeView('matchs')}
+                className={`relative h-10 text-[12px] font-extrabold uppercase tracking-wide flex items-center justify-center space-x-1.5 transition-colors whitespace-nowrap ${
+                  homeView === 'matchs' ? 'text-[#009E40]' : 'text-slate-500 hover:text-slate-800'
+                }`}
+              >
+                <span>Matchs</span>
+                <span className="text-[10.5px] opacity-75 tabular-nums">({filteredMatches.length})</span>
+                {homeView === 'matchs' && (
+                  <span className="absolute bottom-0 left-3 right-3 h-[2.5px] bg-[#009E40]" />
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setHomeView('favoris')}
+                className={`relative h-10 text-[12px] font-extrabold uppercase tracking-wide flex items-center justify-center space-x-1.5 transition-colors whitespace-nowrap ${
+                  homeView === 'favoris' ? 'text-[#009E40]' : 'text-slate-500 hover:text-slate-800'
+                }`}
+              >
+                <Heart size={12} />
+                <span>Favoris</span>
+                <span className="text-[10.5px] opacity-75 tabular-nums">({favoriteMatches.length})</span>
+                {homeView === 'favoris' && (
+                  <span className="absolute bottom-0 left-3 right-3 h-[2.5px] bg-[#009E40]" />
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setHomeView('termines')}
+                className={`relative h-10 text-[12px] font-extrabold uppercase tracking-wide flex items-center justify-center space-x-1.5 transition-colors whitespace-nowrap ${
+                  homeView === 'termines' ? 'text-[#009E40]' : 'text-slate-500 hover:text-slate-800'
+                }`}
+              >
+                <span>Terminés</span>
+                <span className="text-[10.5px] opacity-75 tabular-nums">({pastMatches.length})</span>
+                {homeView === 'termines' && (
+                  <span className="absolute bottom-0 left-3 right-3 h-[2.5px] bg-[#009E40]" />
+                )}
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {/* Main Content Stream */}
+        <div className="max-w-5xl mx-auto pb-24 pt-2.5 sm:px-3 space-y-2.5">
+          {/* Compact Search & Quick Action Bar */}
+          <div className="px-3 sm:px-0 space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center space-x-1.5 min-w-0">
+                <span className="text-[12px] font-extrabold text-slate-900 truncate">
                   {formatDisplayDate(selectedDate)}
                 </span>
-              </div>
-
-              <div className="flex items-center space-x-1.5 flex-shrink-0">
                 {!isViewingToday && (
                   <button
                     type="button"
@@ -786,403 +800,295 @@ export function HomeTab({
                       setSelectedDate(todayStr);
                       setHomeView('matchs');
                     }}
-                    className="min-h-[34px] px-2.5 rounded-lg bg-sky-50 border border-sky-200 text-[#0284C7] text-[11px] font-bold hover:bg-sky-100 transition-colors"
+                    className="px-2 py-0.5 rounded bg-emerald-50 border border-emerald-200 text-[#009E40] text-[10px] font-extrabold whitespace-nowrap"
                   >
                     Auj.
                   </button>
                 )}
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSelectedDate(shiftDateStr(selectedDate, -1));
-                    setHomeView('matchs');
-                  }}
-                  aria-label="Jour précédent"
-                  className="min-h-[34px] min-w-[34px] rounded-lg bg-slate-100 border border-slate-200 text-slate-700 hover:text-slate-950 flex items-center justify-center transition-colors"
-                >
-                  <ChevronLeft size={14} />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSelectedDate(shiftDateStr(selectedDate, 1));
-                    setHomeView('matchs');
-                  }}
-                  aria-label="Jour suivant"
-                  className="min-h-[34px] min-w-[34px] rounded-lg bg-slate-100 border border-slate-200 text-slate-700 hover:text-slate-950 flex items-center justify-center transition-colors"
-                >
-                  <ChevronRight size={14} />
-                </button>
-                <div className="relative">
+              </div>
+
+              <div className="flex items-center gap-1.5 shrink-0">
+                <PWAInstallButton compact />
+                {onOpenDirectory && (
                   <button
                     type="button"
-                    aria-label="Ouvrir le calendrier"
-                    className="min-h-[34px] min-w-[34px] rounded-lg bg-slate-100 border border-slate-200 text-[#0284C7] flex items-center justify-center hover:border-[#0EA5E9]/50 transition-colors"
+                    onClick={onOpenDirectory}
+                    className="h-8 px-2.5 rounded-md bg-white border border-slate-200 hover:bg-slate-50 text-slate-800 text-[11px] font-bold inline-flex items-center space-x-1 whitespace-nowrap"
                   >
-                    <Calendar size={14} />
+                    <Award size={12} className="text-[#0052A5]" />
+                    <span className="hidden xs:inline">Vestiaire</span>
                   </button>
-                  <input
-                    type="date"
-                    value={selectedDate}
-                    onChange={(e) => {
-                      if (e.target.value) {
-                        setSelectedDate(e.target.value);
-                        setHomeView('matchs');
-                      }
-                    }}
-                    aria-label="Choisir une date dans le calendrier"
-                    className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
-                  />
-                </div>
+                )}
+                {onOpenLiveStream && (
+                  <button
+                    type="button"
+                    onClick={() => onOpenLiveStream()}
+                    className="h-8 px-2.5 rounded-md bg-[#0052A5] hover:bg-[#00448A] text-white text-[11px] font-extrabold inline-flex items-center space-x-1 whitespace-nowrap"
+                  >
+                    <Tv size={12} />
+                    <span>TV</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => onOpenLiveCenter?.()}
+                  className="h-8 px-2.5 rounded-md bg-[#009E40] hover:bg-[#008837] text-white text-[11px] font-extrabold inline-flex items-center space-x-1 whitespace-nowrap tabular-nums"
+                >
+                  <Flame size={12} />
+                  <span>Live{liveFeedCount > 0 ? ` ${liveFeedCount}` : ''}</span>
+                </button>
               </div>
             </div>
 
-            <div className="grid grid-cols-7 gap-1.5">
-              {rollingDays.map((dayStr) => {
-                const parts = formatShortDayParts(dayStr);
-                const isSelected = dayStr === selectedDate;
-                const isToday = dayStr === todayStr;
-                const hasMatches = matchDatesSet.has(dayStr);
-
-                return (
-                  <button
-                    key={dayStr}
-                    type="button"
-                    onClick={() => {
-                      setSelectedDate(dayStr);
-                      setHomeView('matchs');
-                    }}
-                    className={`min-h-[54px] py-1.5 px-1 rounded-xl border text-center transition-all flex flex-col items-center justify-center ${
-                      isSelected
-                        ? 'bg-gradient-to-b from-[#0284C7] to-[#0EA5E9] border-transparent text-white shadow-md shadow-[#0EA5E9]/25'
-                        : isToday
-                        ? 'bg-sky-50 border-[#0EA5E9]/45 text-slate-900'
-                        : 'bg-slate-50 border-slate-200 text-slate-600 hover:text-slate-900 hover:border-slate-300'
-                    }`}
-                  >
-                    <span
-                      className={`text-[9px] uppercase font-bold ${
-                        isSelected ? 'text-white/90' : 'text-slate-500'
-                      }`}
-                    >
-                      {isToday ? 'Auj' : parts.weekday}
-                    </span>
-                    <span className="text-xs font-black tabular-nums leading-tight mt-0.5">
-                      {parts.dayNum}
-                    </span>
-                    <span
-                      className={`w-1 h-1 rounded-full mt-1 ${
-                        hasMatches
-                          ? isSelected
-                            ? 'bg-white'
-                            : 'bg-[#00A846]'
-                          : 'bg-transparent'
-                      }`}
-                    />
-                  </button>
-                );
-              })}
+            <div className="relative">
+              <Search size={14} className="absolute left-3 top-2.5 text-slate-400" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Rechercher équipe, ligue ou nº..."
+                className="w-full h-9 bg-white border border-slate-200 rounded-lg pl-9 pr-8 text-xs text-slate-900 placeholder-slate-400 focus:border-[#009E40] outline-none transition-colors"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  aria-label="Effacer la recherche"
+                  className="absolute right-2.5 top-2.5 text-slate-400 hover:text-slate-900"
+                >
+                  <X size={14} />
+                </button>
+              )}
             </div>
           </div>
 
-          {/* Segmented View Switcher */}
-          <div className="grid grid-cols-3 gap-1.5 bg-slate-100 p-1 rounded-2xl border border-slate-200">
-            <button
-              type="button"
-              onClick={() => setHomeView('matchs')}
-              className={`min-h-[40px] px-2 rounded-xl text-xs font-bold transition-all flex items-center justify-center space-x-1.5 whitespace-nowrap ${
-                homeView === 'matchs'
-                  ? 'bg-gradient-to-r from-[#0284C7] to-[#0EA5E9] text-white shadow'
-                  : 'text-slate-600 hover:text-slate-950'
-              }`}
-            >
-              <Trophy size={13} />
-              <span>Matchs</span>
-              <span className="text-[10px] opacity-85 tabular-nums">({filteredMatches.length})</span>
-            </button>
+          {/* Horizontal Live Strip (BeSoccer Live Banner) */}
+          {liveTickerMatches.length > 0 && (
+            <section className="px-3 sm:px-0">
+              <div className="bg-[#0B2A1E] text-white rounded-lg p-2.5">
+                <div className="flex items-center justify-between mb-2">
+                  <span className="text-[10.5px] font-extrabold uppercase tracking-wide text-[#4ADE80] inline-flex items-center space-x-1.5">
+                    <Radio size={12} className="animate-pulse" />
+                    <span>En direct ({liveTickerMatches.length})</span>
+                  </span>
+                  {onOpenLiveStream && (
+                    <button
+                      type="button"
+                      onClick={() => onOpenLiveStream()}
+                      className="text-[10.5px] font-bold text-sky-300 hover:text-white inline-flex items-center space-x-1"
+                    >
+                      <Tv size={11} />
+                      <span>TV Live</span>
+                    </button>
+                  )}
+                </div>
 
-            <button
-              type="button"
-              onClick={() => setHomeView('favoris')}
-              className={`min-h-[40px] px-2 rounded-xl text-xs font-bold transition-all flex items-center justify-center space-x-1.5 whitespace-nowrap ${
-                homeView === 'favoris'
-                  ? 'bg-gradient-to-r from-[#0284C7] to-[#0EA5E9] text-white shadow'
-                  : 'text-slate-600 hover:text-slate-950'
-              }`}
-            >
-              <Heart size={13} />
-              <span>Favoris</span>
-              <span className="text-[10px] opacity-85 tabular-nums">({favoriteMatches.length})</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setHomeView('termines')}
-              className={`min-h-[40px] px-2 rounded-xl text-xs font-bold transition-all flex items-center justify-center space-x-1.5 whitespace-nowrap ${
-                homeView === 'termines'
-                  ? 'bg-gradient-to-r from-[#0284C7] to-[#0EA5E9] text-white shadow'
-                  : 'text-slate-600 hover:text-slate-950'
-              }`}
-            >
-              <History size={13} />
-              <span>Terminés</span>
-              <span className="text-[10px] opacity-85 tabular-nums">({pastMatches.length})</span>
-            </button>
-          </div>
-
-          {/* VIEW 1: MATCHS DU JOUR / DATE */}
-          {homeView === 'matchs' && (
-            <div className="space-y-5">
-              {/* Status + Competition Filter Row (FootyLive organization) */}
-              {baseDayMatches.length > 0 && (
-                <div className="space-y-2">
-                  <div className="flex items-center space-x-1.5 overflow-x-auto scrollbar-none pb-0.5">
-                    {(
-                      [
-                        { id: 'all', label: 'Tout voir' },
-                        { id: 'live', label: 'En direct' },
-                        { id: 'upcoming', label: 'À venir' },
-                      ] as const
-                    ).map((st) => (
+                <div
+                  data-no-tab-swipe="true"
+                  className="flex space-x-2 overflow-x-auto scrollbar-none"
+                >
+                  {liveTickerMatches.map((lm) => {
+                    const t = getTiming(lm);
+                    return (
                       <button
-                        key={st.id}
+                        key={`ticker-${lm.id}`}
                         type="button"
-                        onClick={() => setStatusFilter(st.id)}
-                        className={`min-h-[34px] px-3 rounded-xl text-[11px] font-bold whitespace-nowrap border transition-colors ${
-                          statusFilter === st.id
-                            ? st.id === 'live'
-                              ? 'bg-[#00A846] border-[#00A846] text-white'
-                              : 'bg-slate-900 border-slate-900 text-white'
-                            : 'bg-white border-slate-200 text-slate-600 hover:text-slate-950'
+                        onClick={() => onSelectMatch(lm)}
+                        className="min-w-[186px] rounded-md bg-white/10 hover:bg-white/15 px-2.5 py-1.5 text-left shrink-0 transition-colors"
+                      >
+                        <div className="flex items-center justify-between text-[9.5px] text-emerald-100/80 mb-0.5">
+                          <span className="truncate max-w-[120px]">{lm.league}</span>
+                          <span className="text-[#4ADE80] font-black tabular-nums">
+                            {t.displayClock}
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between gap-1.5 text-[11.5px] font-bold tabular-nums">
+                          <span className="truncate flex-1">{lm.team1}</span>
+                          <span className="px-1.5 py-0.5 rounded bg-black/35 text-white font-display-score text-xs font-extrabold">
+                            {t.liveScore || '0-0'}
+                          </span>
+                          <span className="truncate flex-1 text-right">{lm.team2}</span>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </section>
+          )}
+
+          {/* VIEW 1: MATCHS */}
+          {homeView === 'matchs' && (
+            <div className="space-y-2.5">
+              {/* Filter chips row */}
+              {baseDayMatches.length > 0 && (
+                <div
+                  data-no-tab-swipe="true"
+                  className="flex items-center space-x-1.5 overflow-x-auto scrollbar-none px-3 sm:px-0"
+                >
+                  {(
+                    [
+                      { id: 'all', label: 'Tous' },
+                      { id: 'live', label: 'En direct' },
+                      { id: 'upcoming', label: 'À venir' },
+                    ] as const
+                  ).map((st) => (
+                    <button
+                      key={st.id}
+                      type="button"
+                      onClick={() => setStatusFilter(st.id)}
+                      className={`h-7 px-2.5 rounded-md text-[11px] font-bold whitespace-nowrap border transition-colors ${
+                        statusFilter === st.id
+                          ? st.id === 'live'
+                            ? 'bg-[#009E40] border-[#009E40] text-white'
+                            : 'bg-slate-900 border-slate-900 text-white'
+                          : 'bg-white border-slate-200 text-slate-600 hover:text-slate-900'
+                      }`}
+                    >
+                      {st.label}
+                    </button>
+                  ))}
+
+                  {availableLeaguesForDay.length > 2 &&
+                    availableLeaguesForDay.map((lg) => (
+                      <button
+                        key={lg}
+                        type="button"
+                        onClick={() => setSelectedLeagueFilter(lg)}
+                        className={`h-7 px-2.5 rounded-md text-[11px] font-semibold whitespace-nowrap border transition-colors ${
+                          selectedLeagueFilter === lg
+                            ? 'bg-emerald-50 border-[#009E40] text-[#009E40]'
+                            : 'bg-white border-slate-200 text-slate-600 hover:text-slate-900'
                         }`}
                       >
-                        {st.label}
+                        {lg}
                       </button>
                     ))}
-
-                    {availableLeaguesForDay.length > 2 &&
-                      availableLeaguesForDay.map((lg) => (
-                        <button
-                          key={lg}
-                          type="button"
-                          onClick={() => setSelectedLeagueFilter(lg)}
-                          className={`min-h-[34px] px-3 rounded-xl text-[11px] font-semibold whitespace-nowrap border transition-colors ${
-                            selectedLeagueFilter === lg
-                              ? 'bg-sky-50 border-[#0284C7] text-[#0284C7]'
-                              : 'bg-slate-50 border-slate-200 text-slate-600 hover:text-slate-900'
-                          }`}
-                        >
-                          {lg}
-                        </button>
-                      ))}
-                  </div>
                 </div>
               )}
 
-              {/* FootyLive Pinned Favorite Matches at Top */}
+              {/* Pinned Favorites Block */}
               {pinnedMatches.length > 0 && searchQuery === '' && selectedLeagueFilter === 'Toutes' && (
-                <section className="space-y-2.5">
-                  <div className="flex items-center justify-between px-0.5">
-                    <h3 className="text-xs font-extrabold text-slate-900 flex items-center space-x-1.5">
-                      <Pin size={13} className="text-[#0284C7]" />
-                      <span>Matchs Épinglés</span>
-                    </h3>
-                    <span className="text-[11px] text-slate-500 font-semibold tabular-nums">
-                      {pinnedMatches.length} suivi{pinnedMatches.length > 1 ? 's' : ''}
+                <section className="bg-white border-y sm:border sm:rounded-lg border-slate-200 overflow-hidden">
+                  <div className="h-[34px] px-3 bg-[#E6F4EC] border-b border-emerald-200/70 flex items-center justify-between">
+                    <span className="text-[11px] font-extrabold text-[#007A33] uppercase tracking-wide flex items-center space-x-1.5">
+                      <Pin size={12} />
+                      <span>Mes Favoris</span>
+                    </span>
+                    <span className="text-[10.5px] font-bold text-[#007A33] tabular-nums">
+                      {pinnedMatches.length}
                     </span>
                   </div>
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                    {pinnedMatches.slice(0, 4).map((m) => renderMatchCard(m, 'pinned', true))}
+                  <div className="divide-y divide-slate-100">
+                    {pinnedMatches.slice(0, 4).map((m) => renderBeSoccerRow(m, 'pinned', true))}
                   </div>
                 </section>
               )}
 
-              {/* À la Une Spotlight */}
+              {/* Featured Match of the Day */}
               {carouselMatches.length > 0 && searchQuery === '' && isViewingToday && (
-                <div className="space-y-2.5">
-                  <div className="flex justify-between items-center px-0.5">
-                    <h3 className="text-[11px] font-bold text-slate-700 uppercase tracking-wider flex items-center space-x-1.5">
-                      <Trophy size={13} className="text-[#0284C7]" />
-                      <span>À la Une</span>
-                    </h3>
-                    <span className="text-[10px] text-[#0284C7] font-semibold tabular-nums">
-                      {activeCarouselIndex + 1} / {carouselMatches.length}
+                <section className="bg-white border-y sm:border sm:rounded-lg border-slate-200 overflow-hidden">
+                  <div className="h-[32px] px-3 bg-gradient-to-r from-[#054A25] via-[#007D34] to-[#0052A5] flex items-center justify-between text-white">
+                    <span className="text-[10.5px] font-extrabold uppercase tracking-wider flex items-center space-x-1.5">
+                      <Trophy size={12} />
+                      <span>Match à la Une</span>
+                    </span>
+                    <span className="text-[10px] font-bold opacity-90 tabular-nums">
+                      {activeCarouselIndex + 1}/{carouselMatches.length}
                     </span>
                   </div>
-
-                  <div className="relative overflow-hidden rounded-2xl p-[1.5px] bg-gradient-to-r from-[#0284C7] via-[#0EA5E9] to-[#16A34A] shadow-sm">
-                    <div className="bg-white rounded-2xl p-4 relative">
-                      {(() => {
-                        const match = carouselMatches[activeCarouselIndex] || carouselMatches[0];
-                        const demoLocked = isMatchDemoLocked(match, isDemo, demoUnlockedIds, todayStr);
-                        const isFavorite = favoriteMatchIds.includes(match.id);
-                        const timing = getTiming(match);
-
-                        return (
-                          <motion.div
-                            key={match.id}
-                            whileTap={{ scale: 0.985 }}
-                            onClick={() => {
-                              if (demoLocked) {
-                                onDemoLockedClick?.();
-                              } else {
-                                onSelectMatch(match);
-                              }
-                            }}
-                            className="cursor-pointer space-y-3 relative"
-                          >
-                            <div className={demoLocked ? 'blur-[7px] select-none pointer-events-none opacity-45 space-y-3' : 'space-y-3'}>
-                              <div className="flex justify-between items-center text-[11px] gap-2">
-                                <div className="flex items-center space-x-2 min-w-0">
-                                  <LeagueLogo
-                                    leagueName={demoLocked ? '' : match.league}
-                                    sport={match.sport}
-                                    size="w-5 h-5"
-                                  />
-                                  <span className="text-slate-900 font-bold truncate">
-                                    {formatSportWithEmoji(match.sport)} · {demoLocked ? 'Compétition' : match.league}
-                                  </span>
-                                  {!demoLocked && timing.isHalfTime && (
-                                    <span className="text-amber-700 font-black flex-shrink-0">
-                                      · Mi-temps
-                                    </span>
-                                  )}
-                                  {!demoLocked && timing.isLiveNow && !timing.isHalfTime && (
-                                    <span className="text-[#00A846] font-extrabold flex-shrink-0 tabular-nums">
-                                      · {timing.displayClock}
-                                    </span>
-                                  )}
-                                </div>
-                                <div className="flex items-center space-x-2 flex-shrink-0">
-                                  <MatchCountdown
-                                    match={match}
-                                    liveFeed={liveFeed}
-                                    demoLocked={demoLocked}
-                                    className="text-slate-500 font-medium"
-                                  />
-                                  {!demoLocked && (
-                                    <FavoriteHeartButton
-                                      isFavorite={isFavorite}
-                                      onToggle={() => onToggleFavorite(match.id)}
-                                      size={15}
-                                    />
-                                  )}
-                                </div>
-                              </div>
-
-                              <div className="flex items-center justify-between py-1">
-                                <div className="flex flex-col items-center space-y-1.5 w-1/3">
-                                  <TeamLogo teamName={demoLocked ? 'WS' : match.team1} size="w-11 h-11" />
-                                  <span className="text-xs font-bold text-slate-900 text-center truncate w-full">
-                                    {demoLocked ? 'Équipe 1' : match.team1}
-                                  </span>
-                                </div>
-
-                                <div className="flex flex-col items-center justify-center w-1/3">
-                                  {demoLocked ? (
-                                    <span className="text-sm font-black text-slate-400 tabular-nums">?-?</span>
-                                  ) : timing.isLiveNow ? (
-                                    <>
-                                      <span className="font-display-score text-2xl font-extrabold text-[#00A846] tabular-nums">
-                                        {timing.liveScore || '0 - 0'}
-                                      </span>
-                                      <span className="text-[10px] text-[#0284C7] font-bold tabular-nums">
-                                        {timing.displayClock}
-                                      </span>
-                                    </>
-                                  ) : (
-                                    <>
-                                      <span className="font-display-score text-xl font-extrabold text-slate-900 tabular-nums">
-                                        {match.time}
-                                      </span>
-                                      <span className="text-[10px] text-slate-500 uppercase font-bold mt-0.5">
-                                        Affiche du jour
-                                      </span>
-                                    </>
-                                  )}
-                                </div>
-
-                                <div className="flex flex-col items-center space-y-1.5 w-1/3">
-                                  <TeamLogo teamName={demoLocked ? 'WS' : match.team2} size="w-11 h-11" />
-                                  <span className="text-xs font-bold text-slate-900 text-center truncate w-full">
-                                    {demoLocked ? 'Équipe 2' : match.team2}
-                                  </span>
-                                </div>
-                              </div>
-
-                              <div className="flex justify-between items-center pt-2 border-t border-slate-100 text-[11px] gap-2">
-                                <div className="flex items-center space-x-2 text-slate-500 tabular-nums">
-                                  <span>
-                                    Cote <span className="text-slate-900 font-bold">{demoLocked ? '?.??' : match.odds}</span>
-                                  </span>
-                                  {!demoLocked && match.points !== undefined && match.points > 0 && (
-                                    <span className="text-[#0284C7] font-semibold">· {match.points} pts</span>
-                                  )}
-                                </div>
-                                <button
-                                  type="button"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    if (demoLocked) {
-                                      onDemoLockedClick?.();
-                                    } else {
-                                      onSelectMatch(match);
-                                    }
-                                  }}
-                                  className="text-[11px] font-bold text-[#0284C7] hover:text-black transition-colors inline-flex items-center space-x-0.5 whitespace-nowrap shrink-0"
-                                >
-                                  <span>Voir les pronostics</span>
-                                  <ChevronRight size={13} />
-                                </button>
-                              </div>
+                  {(() => {
+                    const match = carouselMatches[activeCarouselIndex] || carouselMatches[0];
+                    const demoLocked = isMatchDemoLocked(match, isDemo, demoUnlockedIds, todayStr);
+                    const timing = getTiming(match);
+                    return (
+                      <motion.div
+                        key={match.id}
+                        whileTap={{ scale: 0.99 }}
+                        onClick={() => (demoLocked ? onDemoLockedClick?.() : onSelectMatch(match))}
+                        className="p-3.5 cursor-pointer relative"
+                      >
+                        <div className={demoLocked ? 'blur-[6px] opacity-40 pointer-events-none' : ''}>
+                          <div className="flex items-center justify-between gap-2 text-center">
+                            <div className="flex flex-col items-center w-[36%] space-y-1">
+                              <TeamLogo teamName={demoLocked ? 'WS' : match.team1} size="w-10 h-10" />
+                              <span className="text-xs font-bold text-slate-900 truncate w-full">
+                                {demoLocked ? 'Équipe 1' : match.team1}
+                              </span>
                             </div>
 
-                            {demoLocked && (
-                              <div className="absolute inset-0 z-10 flex flex-col items-center justify-center bg-white/75 backdrop-blur-[2px] rounded-xl p-4 text-center">
-                                <div className="w-9 h-9 rounded-full bg-white border border-[#0EA5E9]/60 flex items-center justify-center text-[#0284C7] shadow-lg mb-1">
-                                  <Lock size={16} />
-                                </div>
-                                <p className="text-xs font-extrabold text-slate-900">Pronostic verrouillé</p>
-                                <p className="text-[10px] text-slate-600 font-medium mt-0.5">
-                                  Créez un compte pour débloquer
-                                </p>
-                              </div>
-                            )}
-                          </motion.div>
-                        );
-                      })()}
-                    </div>
-                  </div>
-                </div>
+                            <div className="flex flex-col items-center w-[28%]">
+                              {timing.isLiveNow ? (
+                                <>
+                                  <span className="font-display-score text-2xl font-extrabold text-[#009E40] tabular-nums leading-none">
+                                    {timing.liveScore || '0 - 0'}
+                                  </span>
+                                  <span className="text-[10px] font-black text-[#009E40] mt-1 tabular-nums">
+                                    {timing.displayClock}
+                                  </span>
+                                </>
+                              ) : (
+                                <>
+                                  <span className="font-display-score text-xl font-extrabold text-slate-900 tabular-nums leading-none">
+                                    {match.time}
+                                  </span>
+                                  <span className="text-[10px] font-bold text-[#0052A5] mt-1 truncate max-w-full">
+                                    {demoLocked ? 'Compétition' : match.league}
+                                  </span>
+                                </>
+                              )}
+                            </div>
+
+                            <div className="flex flex-col items-center w-[36%] space-y-1">
+                              <TeamLogo teamName={demoLocked ? 'WS' : match.team2} size="w-10 h-10" />
+                              <span className="text-xs font-bold text-slate-900 truncate w-full">
+                                {demoLocked ? 'Équipe 2' : match.team2}
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+
+                        {demoLocked && (
+                          <div className="absolute inset-0 flex items-center justify-center gap-2 bg-white/75">
+                            <Lock size={14} className="text-[#0052A5]" />
+                            <span className="text-xs font-extrabold text-slate-900">
+                              Affiche verrouillée
+                            </span>
+                          </div>
+                        )}
+                      </motion.div>
+                    );
+                  })()}
+                </section>
               )}
 
-              {/* Scores Exacts Carousel */}
+              {/* Exact Scores Horizontal Strip */}
               {exactScoreMatches.length > 0 && (
-                <div className="space-y-2.5">
-                  <div className="flex justify-between items-center px-0.5">
-                    <h3 className="text-[11px] font-bold text-slate-700 uppercase tracking-wider flex items-center space-x-1.5">
-                      <Target size={13} className="text-[#0284C7]" />
+                <section className="px-3 sm:px-0 space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <h3 className="text-[11px] font-extrabold text-slate-700 uppercase tracking-wide flex items-center space-x-1.5">
+                      <Target size={12} className="text-[#0052A5]" />
                       <span>Scores Exacts ({exactScoreMatches.length})</span>
                     </h3>
                     {exactScoreMatches.length > 1 && (
-                      <div className="flex items-center space-x-1.5">
+                      <div className="flex items-center space-x-1">
                         <button
                           type="button"
-                          aria-label="Score exact précédent"
                           onClick={() =>
-                            exactScoresTrackRef.current?.scrollBy({ left: -280, behavior: 'smooth' })
+                            exactScoresTrackRef.current?.scrollBy({ left: -240, behavior: 'smooth' })
                           }
-                          className="p-1 rounded-lg bg-slate-100 border border-slate-200 text-slate-700 hover:text-black transition-colors"
+                          aria-label="Précédent"
+                          className="w-7 h-7 rounded bg-white border border-slate-200 flex items-center justify-center text-slate-600"
                         >
                           <ChevronLeft size={13} />
                         </button>
                         <button
                           type="button"
-                          aria-label="Score exact suivant"
                           onClick={() =>
-                            exactScoresTrackRef.current?.scrollBy({ left: 280, behavior: 'smooth' })
+                            exactScoresTrackRef.current?.scrollBy({ left: 240, behavior: 'smooth' })
                           }
-                          className="p-1 rounded-lg bg-slate-100 border border-slate-200 text-slate-700 hover:text-black transition-colors"
+                          aria-label="Suivant"
+                          className="w-7 h-7 rounded bg-white border border-slate-200 flex items-center justify-center text-slate-600"
                         >
                           <ChevronRight size={13} />
                         </button>
@@ -1193,168 +1099,77 @@ export function HomeTab({
                   <div
                     ref={exactScoresTrackRef}
                     data-no-tab-swipe="true"
-                    className="flex space-x-3 overflow-x-auto snap-x snap-mandatory pb-1 scrollbar-none"
+                    className="flex space-x-2 overflow-x-auto scrollbar-none pb-0.5"
                   >
                     {exactScoreMatches.map((match) => {
                       const demoLocked = isMatchDemoLocked(match, isDemo, demoUnlockedIds, todayStr);
-                      const isFavorite = favoriteMatchIds.includes(match.id);
-
                       return (
-                        <motion.div
-                          key={`exact-carousel-${match.id}`}
-                          whileTap={{ scale: 0.985 }}
-                          onClick={() => {
-                            if (demoLocked) {
-                              onDemoLockedClick?.();
-                            } else {
-                              onSelectMatch(match);
-                            }
-                          }}
-                          className={`w-[82%] sm:w-[300px] flex-shrink-0 snap-start rounded-2xl p-[1.5px] cursor-pointer shadow-sm ${
-                            demoLocked
-                              ? 'bg-slate-200'
-                              : 'bg-gradient-to-r from-[#0284C7]/75 to-[#16A34A]/75'
-                          }`}
+                        <button
+                          key={`exact-${match.id}`}
+                          type="button"
+                          onClick={() => (demoLocked ? onDemoLockedClick?.() : onSelectMatch(match))}
+                          className="w-[220px] shrink-0 bg-white border border-slate-200 hover:border-[#009E40] rounded-lg p-2.5 text-left relative overflow-hidden transition-colors"
                         >
-                          <div className="bg-white rounded-2xl p-3.5 h-full relative overflow-hidden">
-                            <div className={demoLocked ? 'blur-[7px] select-none pointer-events-none opacity-45 space-y-2.5' : 'space-y-2.5'}>
-                              <div className="flex items-center justify-between gap-2 text-[10px]">
-                                <div className="flex items-center space-x-1.5 min-w-0">
-                                  <LeagueLogo
-                                    leagueName={demoLocked ? '' : match.league}
-                                    sport={match.sport}
-                                    size="w-5 h-5"
-                                  />
-                                  <span className="text-slate-700 font-bold truncate">
-                                    {demoLocked ? 'Compétition' : match.league}
-                                  </span>
-                                </div>
-                                {!demoLocked && (
-                                  <FavoriteHeartButton
-                                    isFavorite={isFavorite}
-                                    onToggle={() => onToggleFavorite(match.id)}
-                                    size={14}
-                                  />
-                                )}
+                          <div className={demoLocked ? 'blur-[6px] opacity-40' : ''}>
+                            <div className="flex items-center justify-between text-[10px] text-slate-500 mb-1.5">
+                              <span className="font-bold truncate">{match.league}</span>
+                              <span className="font-extrabold text-[#0052A5] tabular-nums">{match.time}</span>
+                            </div>
+                            <div className="space-y-1">
+                              <div className="flex items-center space-x-1.5 text-xs font-bold text-slate-900">
+                                <TeamLogo teamName={match.team1} size="w-4 h-4" />
+                                <span className="truncate">{match.team1}</span>
                               </div>
-
-                              <div className="flex items-center justify-between pt-1">
-                                <div className="flex flex-col items-center space-y-1 w-[34%]">
-                                  <TeamLogo teamName={demoLocked ? 'WS' : match.team1} size="w-9 h-9" />
-                                  <span className="text-[11px] font-bold text-slate-900 text-center truncate w-full">
-                                    {demoLocked ? 'Équipe 1' : match.team1}
-                                  </span>
-                                </div>
-
-                                <div className="flex flex-col items-center justify-center w-[32%]">
-                                  <span className="text-[9px] text-[#0284C7] uppercase font-black tracking-wider mb-0.5">
-                                    Score Exact
-                                  </span>
-                                  <span className="text-xs font-black text-slate-900 tabular-nums">
-                                    {demoLocked ? '?-?' : match.time}
-                                  </span>
-                                </div>
-
-                                <div className="flex flex-col items-center space-y-1 w-[34%]">
-                                  <TeamLogo teamName={demoLocked ? 'WS' : match.team2} size="w-9 h-9" />
-                                  <span className="text-[11px] font-bold text-slate-900 text-center truncate w-full">
-                                    {demoLocked ? 'Équipe 2' : match.team2}
-                                  </span>
-                                </div>
-                              </div>
-
-                              <div className="flex justify-between items-center pt-2 border-t border-slate-100 text-[10px] tabular-nums gap-2">
-                                <span className="text-slate-500">
-                                  Cote <span className="text-slate-900 font-bold">{demoLocked ? '?.??' : match.odds}</span>
-                                </span>
-                                <button
-                                  type="button"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    if (demoLocked) {
-                                      onDemoLockedClick?.();
-                                    } else {
-                                      onSelectMatch(match);
-                                    }
-                                  }}
-                                  className="text-[10px] font-bold text-[#0284C7] hover:text-black transition-colors inline-flex items-center space-x-0.5 whitespace-nowrap shrink-0"
-                                >
-                                  <span>Pronos</span>
-                                  <ChevronRight size={12} />
-                                </button>
+                              <div className="flex items-center space-x-1.5 text-xs font-bold text-slate-900">
+                                <TeamLogo teamName={match.team2} size="w-4 h-4" />
+                                <span className="truncate">{match.team2}</span>
                               </div>
                             </div>
-
-                            {demoLocked && (
-                              <div className="absolute inset-0 z-10 flex flex-col items-center justify-center bg-white/75 backdrop-blur-[2px] p-3 text-center">
-                                <div className="w-8 h-8 rounded-full bg-white border border-[#0EA5E9]/60 flex items-center justify-center text-[#0284C7] shadow-lg mb-1">
-                                  <Lock size={14} />
-                                </div>
-                                <p className="text-xs font-extrabold text-slate-900">Score exact verrouillé</p>
-                              </div>
-                            )}
                           </div>
-                        </motion.div>
+                          {demoLocked && (
+                            <div className="absolute inset-0 flex items-center justify-center bg-white/70">
+                              <Lock size={14} className="text-[#0052A5]" />
+                            </div>
+                          )}
+                        </button>
                       );
                     })}
                   </div>
-                </div>
+                </section>
               )}
 
-              {/* Skeleton Loader during initial fetch OR League-grouped Matches */}
+              {/* BeSoccer Competition Tables */}
               {showHomeSkeleton ? (
-                <HomeTabSkeleton />
+                <div className="px-3 sm:px-0">
+                  <HomeTabSkeleton />
+                </div>
               ) : groupedDayMatches.length > 0 ? (
                 renderLeagueGroups(groupedDayMatches, 'day')
               ) : (
-                <div className="bg-slate-50 border border-slate-200 rounded-2xl p-8 text-center space-y-3">
-                  <Trophy size={32} className="mx-auto text-slate-400" />
+                <div className="mx-3 sm:mx-0 bg-white border border-slate-200 rounded-lg p-8 text-center space-y-2.5">
+                  <Trophy size={30} className="mx-auto text-slate-300" />
                   <p className="text-sm font-bold text-slate-900">
                     {statusFilter !== 'all' || selectedLeagueFilter !== 'Toutes'
                       ? 'Aucun match pour ces filtres'
-                      : isViewingToday
-                      ? exactScoreMatches.length > 0
-                        ? 'Aucun autre match en cours ou à venir'
-                        : 'Aucun match actif pour le moment'
                       : `Aucun match prévu le ${formatDisplayDate(selectedDate)}`}
                   </p>
                   <p className="text-xs text-slate-500">
                     {statusFilter !== 'all' || selectedLeagueFilter !== 'Toutes'
-                      ? 'Réinitialisez le filtre pour voir tous les matchs du jour.'
-                      : isViewingToday
-                      ? pastMatches.length > 0
-                        ? 'Les matchs terminés sont disponibles dans l’onglet Terminés.'
-                        : 'Les prochains matchs et pronostics s’afficheront ici automatiquement.'
-                      : 'Utilisez le calendrier ci-dessus pour consulter une autre journée.'}
+                      ? 'Réinitialisez le filtre pour voir tous les matchs.'
+                      : 'Utilisez le calendrier en haut pour consulter une autre journée.'}
                   </p>
-                  {statusFilter !== 'all' || selectedLeagueFilter !== 'Toutes' ? (
+                  {(statusFilter !== 'all' || selectedLeagueFilter !== 'Toutes') && (
                     <button
                       type="button"
                       onClick={() => {
                         setStatusFilter('all');
                         setSelectedLeagueFilter('Toutes');
                       }}
-                      className="min-h-[40px] mt-1 px-4 py-2 rounded-xl bg-[#0284C7] text-white text-xs font-bold"
+                      className="h-9 px-4 rounded-md bg-[#009E40] text-white text-xs font-bold"
                     >
                       Tout afficher
                     </button>
-                  ) : isViewingToday && pastMatches.length > 0 ? (
-                    <button
-                      type="button"
-                      onClick={() => setHomeView('termines')}
-                      className="min-h-[40px] mt-1 px-4 py-2 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-900 text-xs font-bold transition-colors"
-                    >
-                      Voir les matchs terminés ({pastMatches.length})
-                    </button>
-                  ) : !isViewingToday ? (
-                    <button
-                      type="button"
-                      onClick={() => setSelectedDate(todayStr)}
-                      className="min-h-[40px] mt-1 px-4 py-2 rounded-xl bg-gradient-to-r from-[#0284C7] to-[#0EA5E9] text-white text-xs font-bold shadow"
-                    >
-                      Revenir à aujourd&apos;hui
-                    </button>
-                  ) : null}
+                  )}
                 </div>
               )}
             </div>
@@ -1362,38 +1177,42 @@ export function HomeTab({
 
           {/* VIEW 2: FAVORIS */}
           {homeView === 'favoris' && (
-            <div className="space-y-3">
+            <div className="space-y-2.5">
               {showHomeSkeleton ? (
-                <MatchListSkeleton theme="light" cards={4} groups={1} />
+                <div className="px-3 sm:px-0">
+                  <MatchListSkeleton theme="light" cards={4} groups={1} />
+                </div>
               ) : favoriteMatches.length === 0 ? (
-                <div className="bg-slate-50 border border-slate-200 rounded-2xl p-8 text-center space-y-2.5">
-                  <Heart size={30} className="mx-auto text-slate-400" />
+                <div className="mx-3 sm:mx-0 bg-white border border-slate-200 rounded-lg p-8 text-center space-y-2">
+                  <Heart size={28} className="mx-auto text-slate-300" />
                   <p className="text-sm font-bold text-slate-900">Aucun match en favori</p>
                   <p className="text-xs text-slate-500">
-                    Appuyez sur le cœur d’un match pour l’épingler en haut de votre accueil.
+                    Touchez le cœur sur un match pour le suivre ici.
                   </p>
                 </div>
               ) : (
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                  {favoriteMatches.map((match) => renderMatchCard(match, 'fav', true))}
+                <div className="bg-white border-y sm:border sm:rounded-lg border-slate-200 divide-y divide-slate-100 overflow-hidden">
+                  {favoriteMatches.map((match) => renderBeSoccerRow(match, 'fav', true))}
                 </div>
               )}
             </div>
           )}
 
-          {/* VIEW 3: TERMINÉS / PASSÉS */}
+          {/* VIEW 3: TERMINÉS */}
           {homeView === 'termines' && (
-            <div className="space-y-5">
+            <div className="space-y-2.5">
               {showHomeSkeleton ? (
-                <MatchListSkeleton theme="light" cards={4} groups={2} />
+                <div className="px-3 sm:px-0">
+                  <MatchListSkeleton theme="light" cards={4} groups={2} />
+                </div>
               ) : groupedPastMatches.length > 0 ? (
                 renderLeagueGroups(groupedPastMatches, 'past')
               ) : (
-                <div className="bg-slate-50 border border-slate-200 rounded-2xl p-8 text-center space-y-2.5">
-                  <History size={30} className="mx-auto text-slate-400" />
+                <div className="mx-3 sm:mx-0 bg-white border border-slate-200 rounded-lg p-8 text-center space-y-2">
+                  <History size={28} className="mx-auto text-slate-300" />
                   <p className="text-sm font-bold text-slate-900">Aucun match terminé</p>
                   <p className="text-xs text-slate-500">
-                    Les matchs qui passent en Terminé s’affichent automatiquement ici.
+                    Les résultats finaux s’afficheront ici automatiquement.
                   </p>
                 </div>
               )}

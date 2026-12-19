@@ -1,11 +1,12 @@
 import React, { useEffect, useState } from 'react';
-import { Phone, User, ArrowRight, Trophy, LogIn, UserPlus, Globe, ChevronRight, Loader2, RefreshCw } from 'lucide-react';
+import { Phone, User, ArrowRight, Trophy, LogIn, UserPlus, Globe, ChevronRight, Loader2, RefreshCw, Lock } from 'lucide-react';
 import { motion, useReducedMotion } from 'motion/react';
 import { UserProfile, RegisteredUserRecord } from '../types';
 import { Country } from '../data/countries';
 import { CountryPickerModal } from './CountryPickerModal';
 import { OtpVerificationModal } from './OtpVerificationModal';
 import { ProfilePhotoVerifyModal } from './ProfilePhotoVerifyModal';
+import { MelbetSignupPage, WESCORE_LOCKED_PROMO_CODE } from './MelbetSignupPage';
 import {
   checkRestrictedAccountName,
   verifyAccountNameWithServer,
@@ -61,7 +62,7 @@ export function AuthScreen({
   const [authMode, setAuthMode] = useState<'login' | 'signup'>(initialMode);
   const [name, setName] = useState(prefillName);
   const [whatsapp, setWhatsapp] = useState(prefillWhatsapp);
-  const [promoCode, setPromoCode] = useState('');
+  const [promoCode, setPromoCode] = useState(WESCORE_LOCKED_PROMO_CODE);
   const [selectedCountry, setSelectedCountry] = useState<Country | null>(null);
   const [isCountryPickerOpen, setIsCountryPickerOpen] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
@@ -94,6 +95,7 @@ export function AuthScreen({
     }
   };
 
+  const [showMelbetPage, setShowMelbetPage] = useState(false);
   const [showOtpModal, setShowOtpModal] = useState(false);
   const [showPhotoVerifyModal, setShowPhotoVerifyModal] = useState(false);
   const [pendingProfile, setPendingProfile] = useState<UserProfile | null>(null);
@@ -199,13 +201,17 @@ export function AuthScreen({
       countryCode: selectedCountry?.code,
       avatar: '',
       isDemo: false,
-      promoCode: promoCode.trim() ? promoCode.trim().toUpperCase() : undefined,
+      promoCode: authMode === 'signup'
+        ? WESCORE_LOCKED_PROMO_CODE
+        : promoCode.trim()
+        ? promoCode.trim().toUpperCase()
+        : undefined,
     };
 
     if (authMode === 'signup') {
-      // Trigger OTP verification before final signup login
+      // Show dedicated MelBet signup page right after filling in registration info
       setPendingProfile(profile);
-      setShowOtpModal(true);
+      setShowMelbetPage(true);
     } else {
       onLogin(profile, authMode);
     }
@@ -452,18 +458,40 @@ export function AuthScreen({
             </div>
 
             <div className="space-y-1.5">
-              <label className="text-[11px] text-[#A0A0A0] font-medium block">
-                Code Promo / Code Parrain <span className="text-zinc-500">(Optionnel)</span>
+              <label className="text-[11px] text-[#A0A0A0] font-medium flex items-center justify-between">
+                <span>
+                  Code Promo {authMode === 'signup' ? '' : '/ Code Parrain '}
+                  {authMode !== 'signup' && <span className="text-zinc-500">(Optionnel)</span>}
+                </span>
+                {authMode === 'signup' && (
+                  <span className="inline-flex items-center space-x-1 text-[10px] font-bold text-amber-400">
+                    <Lock size={10} />
+                    <span>Non modifiable</span>
+                  </span>
+                )}
               </label>
               <div className="relative">
-                <Trophy size={16} className="absolute left-3.5 top-3.5 text-[#38BDF8]" />
+                <Trophy size={16} className="absolute left-3.5 top-3.5 text-amber-400" />
                 <input
                   type="text"
-                  value={promoCode}
-                  onChange={(e) => setPromoCode(e.target.value)}
-                  placeholder="Ex: WESCORE2026"
-                  className="w-full bg-zinc-900 border border-zinc-700 text-white rounded-xl pl-10 pr-4 py-3 text-xs focus:border-[#38BDF8] uppercase outline-none"
+                  value={authMode === 'signup' ? WESCORE_LOCKED_PROMO_CODE : promoCode}
+                  readOnly={authMode === 'signup'}
+                  aria-readonly={authMode === 'signup'}
+                  onChange={(e) => {
+                    if (authMode !== 'signup') {
+                      setPromoCode(e.target.value);
+                    }
+                  }}
+                  placeholder={authMode === 'signup' ? WESCORE_LOCKED_PROMO_CODE : 'Ex: WE243'}
+                  className={`w-full rounded-xl pl-10 pr-10 py-3 text-xs uppercase outline-none font-bold tracking-wider ${
+                    authMode === 'signup'
+                      ? 'bg-zinc-900/90 border border-amber-400/50 text-amber-300 cursor-not-allowed select-all'
+                      : 'bg-zinc-900 border border-zinc-700 text-white focus:border-[#38BDF8]'
+                  }`}
                 />
+                {authMode === 'signup' && (
+                  <Lock size={14} className="absolute right-3.5 top-3.5 text-amber-400/80 pointer-events-none" />
+                )}
               </div>
             </div>
 
@@ -521,6 +549,20 @@ export function AuthScreen({
         selectedCountryName={selectedCountry?.name}
         onSelect={handleSelectCountry}
         onClose={() => setIsCountryPickerOpen(false)}
+      />
+
+      {/* Dedicated MelBet Account Creation Step after submitting signup info */}
+      <MelbetSignupPage
+        isOpen={showMelbetPage}
+        userName={pendingProfile?.name || name}
+        onBack={() => {
+          setShowMelbetPage(false);
+          setPendingProfile(null);
+        }}
+        onContinue={() => {
+          setShowMelbetPage(false);
+          setShowOtpModal(true);
+        }}
       />
 
       {/* OTP Verification Modal for WhatsApp / SMS verification */}

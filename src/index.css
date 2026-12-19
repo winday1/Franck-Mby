@@ -1,11 +1,15 @@
 @import "tailwindcss";
 
 :root {
-  --wescore-blue: #0284c7;
-  --wescore-sky: #0ea5e9;
+  --wescore-blue: #0052a5;
+  --wescore-sky: #0284c7;
   --wescore-cyan: #38bdf8;
-  --wescore-turf: #16a34a;
-  --wescore-emerald: #00c853;
+  --wescore-turf: #009e40;
+  --wescore-emerald: #00b140;
+  --besoccer-bg: #f2f4f7;
+  --besoccer-surface: #ffffff;
+  --besoccer-border: #e5e9ef;
+  --besoccer-header-bg: #007a33;
 }
 
 html,
@@ -15,7 +19,7 @@ body,
   min-height: 100dvh;
   margin: 0;
   padding: 0;
-  background-color: #ffffff;
+  background-color: #f2f4f7;
   color: #0f172a;
   font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   overflow-x: hidden;

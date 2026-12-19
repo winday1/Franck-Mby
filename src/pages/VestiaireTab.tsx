@@ -369,103 +369,105 @@ export function VestiaireTab({
   const totalSubscriptionsCount = myClubSubs.length + myPlayerSubs.length;
 
   return (
-    <div className="h-full w-full overflow-y-auto overscroll-y-contain scrollbar-none bg-white text-slate-900">
-      <div className="max-w-5xl mx-auto pb-28">
-        {/* Clean Sticky Social Header */}
-        <header className="sticky top-0 z-20 bg-white/95 backdrop-blur-md border-b border-slate-100 px-4 sm:px-6 pt-3 pb-3 space-y-3">
-          <div className="flex items-center justify-between gap-3">
-            <div className="flex items-center space-x-2.5 min-w-0">
-              <div className="w-9 h-9 rounded-full bg-gradient-to-tr from-[#6D28D9] via-[#9333EA] to-[#D946EF] p-[2px] shrink-0">
-                <div className="w-full h-full rounded-full bg-white flex items-center justify-center text-purple-700">
-                  <Shirt size={17} />
-                </div>
-              </div>
-              <div className="min-w-0">
-                <h1 className="text-lg font-black tracking-tight text-slate-950 leading-none">
-                  Vestiaire
+    <div className="h-full w-full overflow-y-auto overscroll-y-contain scrollbar-none bg-[#F2F4F7] text-slate-900">
+      <div className="max-w-5xl mx-auto pb-24">
+        {/* Clean Sticky BeSoccer Header */}
+        <header className="sticky top-0 z-20 bg-white border-b border-slate-200 shadow-[0_1px_3px_rgba(15,23,42,0.04)]">
+          <div className="px-3 sm:px-4 pt-2.5 pb-2.5 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center space-x-2 min-w-0">
+                <Shirt size={18} className="text-[#009E40] shrink-0" />
+                <h1 className="text-sm font-black uppercase tracking-tight text-slate-900 truncate">
+                  Vestiaire · Joueurs &amp; Clubs
                 </h1>
-                <p className="text-[11px] text-slate-500 mt-0.5 truncate">
-                  Joueurs vérifiés, clubs &amp; abonnements
-                </p>
+              </div>
+
+              <div className="flex items-center space-x-1.5 text-[11px] font-bold text-slate-500 tabular-nums shrink-0">
+                <span>{mergedPlayers.length} joueurs</span>
+                <span aria-hidden="true">·</span>
+                <span>{mergedClubs.length} clubs</span>
               </div>
             </div>
 
-            <div className="flex items-center space-x-1.5 text-xs font-semibold text-slate-500 tabular-nums shrink-0">
-              <span>{mergedPlayers.length} joueurs</span>
-              <span aria-hidden="true">·</span>
-              <span>{mergedClubs.length} clubs</span>
+            {/* World Search Input */}
+            <div className="relative">
+              <Search size={14} className="absolute left-3 top-2.5 text-slate-400" />
+              <input
+                type="text"
+                value={query}
+                onChange={(e) => {
+                  setQuery(e.target.value);
+                  setVisibleLimit(36);
+                }}
+                placeholder="Rechercher un joueur ou club du monde..."
+                className="w-full h-9 bg-[#F6F8FA] border border-slate-200 focus:border-[#009E40] focus:bg-white rounded-lg pl-9 pr-8 text-xs text-slate-900 placeholder-slate-400 outline-none transition-colors"
+              />
+              {query && (
+                <button
+                  type="button"
+                  onClick={() => setQuery('')}
+                  aria-label="Effacer"
+                  className="absolute right-2.5 top-2.5 text-slate-400 hover:text-slate-900"
+                >
+                  <X size={14} />
+                </button>
+              )}
             </div>
           </div>
 
-          {/* World Search Input */}
-          <div className="relative">
-            <Search size={15} className="absolute left-3.5 top-3 text-slate-400" />
-            <input
-              type="text"
-              value={query}
-              onChange={(e) => {
-                setQuery(e.target.value);
-                setVisibleLimit(36);
-              }}
-              placeholder="Rechercher n'importe quel joueur ou club du monde..."
-              className="w-full bg-slate-50 border border-slate-200 focus:border-purple-500 focus:bg-white rounded-2xl pl-10 pr-9 py-2.5 text-xs text-slate-900 placeholder-slate-400 outline-none transition-colors"
-            />
-            {query && (
-              <button
-                type="button"
-                onClick={() => setQuery('')}
-                aria-label="Effacer"
-                className="absolute right-3 top-2.5 text-slate-400 hover:text-slate-900"
-              >
-                <X size={15} />
-              </button>
-            )}
-          </div>
-
-          {/* 3 Social Segmented Tabs */}
-          <div className="grid grid-cols-3 gap-1.5 bg-slate-100 p-1 rounded-2xl">
+          {/* 3 BeSoccer Underlined Tabs */}
+          <div className="grid grid-cols-3 border-t border-slate-100">
             <button
               type="button"
               onClick={() => setSubTab('joueurs')}
-              className={`min-h-[38px] rounded-xl text-xs font-bold flex items-center justify-center space-x-1.5 transition-all whitespace-nowrap ${
+              className={`relative h-10 text-[11.5px] font-extrabold uppercase tracking-tight flex items-center justify-center space-x-1 transition-colors whitespace-nowrap ${
                 subTab === 'joueurs'
-                  ? 'bg-white text-slate-950 shadow-sm'
-                  : 'text-slate-600 hover:text-slate-900'
+                  ? 'text-[#009E40]'
+                  : 'text-slate-500 hover:text-slate-900'
               }`}
             >
-              <Star size={13} className={subTab === 'joueurs' ? 'text-purple-600' : ''} />
+              <Star size={12} />
               <span>Joueurs</span>
+              {subTab === 'joueurs' && (
+                <span className="absolute bottom-0 left-3 right-3 h-[2.5px] bg-[#009E40]" />
+              )}
             </button>
 
             <button
               type="button"
               onClick={() => setSubTab('clubs')}
-              className={`min-h-[38px] rounded-xl text-xs font-bold flex items-center justify-center space-x-1.5 transition-all whitespace-nowrap ${
+              className={`relative h-10 text-[11.5px] font-extrabold uppercase tracking-tight flex items-center justify-center space-x-1 transition-colors whitespace-nowrap ${
                 subTab === 'clubs'
-                  ? 'bg-white text-slate-950 shadow-sm'
-                  : 'text-slate-600 hover:text-slate-900'
+                  ? 'text-[#009E40]'
+                  : 'text-slate-500 hover:text-slate-900'
               }`}
             >
-              <Shield size={13} className={subTab === 'clubs' ? 'text-purple-600' : ''} />
+              <Shield size={12} />
               <span>Clubs</span>
+              {subTab === 'clubs' && (
+                <span className="absolute bottom-0 left-3 right-3 h-[2.5px] bg-[#009E40]" />
+              )}
             </button>
 
             <button
               type="button"
               onClick={() => setSubTab('abonnements')}
-              className={`min-h-[38px] rounded-xl text-xs font-bold flex items-center justify-center space-x-1.5 transition-all whitespace-nowrap ${
+              className={`relative h-10 text-[11.5px] font-extrabold uppercase tracking-tight flex items-center justify-center space-x-1 transition-colors whitespace-nowrap ${
                 subTab === 'abonnements'
-                  ? 'bg-white text-slate-950 shadow-sm'
-                  : 'text-slate-600 hover:text-slate-900'
+                  ? 'text-[#009E40]'
+                  : 'text-slate-500 hover:text-slate-900'
               }`}
             >
-              <Users size={13} className={subTab === 'abonnements' ? 'text-purple-600' : ''} />
-              <span>Abonnements ({totalSubscriptionsCount})</span>
+              <Users size={12} />
+              <span>Suivis ({totalSubscriptionsCount})</span>
+              {subTab === 'abonnements' && (
+                <span className="absolute bottom-0 left-3 right-3 h-[2.5px] bg-[#009E40]" />
+              )}
             </button>
           </div>
         </header>
 
-        <div className="px-4 sm:px-6 pt-4 space-y-5">
+        <div className="px-3 sm:px-4 pt-3 space-y-3">
           {/* Instagram-Style Horizontal Purple-Ring Stories Strip */}
           {!showVestiaireSkeleton && storyProfiles.length > 0 && !query.trim() && (
             <section aria-label="Profils populaires" className="space-y-2">
@@ -523,7 +525,7 @@ export function VestiaireTab({
                           item.kind === 'club' ? item.data.name : undefined
                         }
                       />
-                      <span className="text-[11px] font-semibold text-slate-900 truncate w-full mt-1.5 group-hover:text-purple-700">
+                      <span className="text-[11px] font-semibold text-slate-900 truncate w-full mt-1.5 group-hover:text-[#009E40]">
                         {item.data.name}
                       </span>
                     </button>
@@ -553,7 +555,7 @@ export function VestiaireTab({
                 ))}
               </div>
               {isSearchingRemote && (
-                <span className="inline-flex items-center space-x-1 text-[11px] text-purple-600 font-semibold">
+                <span className="inline-flex items-center space-x-1 text-[11px] text-[#009E40] font-semibold">
                   <Loader2 size={13} className="animate-spin" />
                   <span>Recherche mondiale...</span>
                 </span>
@@ -611,7 +613,7 @@ export function VestiaireTab({
                               });
                             }
                           }}
-                          className="p-3.5 rounded-2xl bg-white border border-slate-200 hover:border-purple-400 transition-colors cursor-pointer flex items-center justify-between gap-3"
+                          className="p-3.5 rounded-2xl bg-white border border-slate-200 hover:border-[#009E40] transition-colors cursor-pointer flex items-center justify-between gap-3"
                         >
                           <div className="flex items-center space-x-3 min-w-0">
                             <InstagramRingAvatar
@@ -646,8 +648,8 @@ export function VestiaireTab({
                               onClick={(e) => handlePlayerFollowTap(p.name, e)}
                               className={`min-h-[36px] px-3 py-1.5 rounded-xl text-xs font-bold inline-flex items-center space-x-1 transition-colors whitespace-nowrap ${
                                 isFollowing
-                                  ? 'bg-purple-50 text-purple-700 border border-purple-200'
-                                  : 'bg-slate-900 text-white hover:bg-purple-700'
+                                  ? 'bg-emerald-50 text-[#009E40] border border-emerald-200'
+                                  : 'bg-slate-900 text-white hover:bg-[#009E40]'
                               }`}
                             >
                               {isFollowing ? <Check size={13} /> : <Plus size={13} />}
@@ -716,7 +718,7 @@ export function VestiaireTab({
                             });
                           }
                         }}
-                        className="p-3.5 rounded-2xl bg-white border border-slate-200 hover:border-purple-400 transition-colors cursor-pointer flex items-center justify-between gap-3"
+                        className="p-3.5 rounded-2xl bg-white border border-slate-200 hover:border-[#009E40] transition-colors cursor-pointer flex items-center justify-between gap-3"
                       >
                         <div className="flex items-center space-x-3 min-w-0">
                           <InstagramRingAvatar
@@ -751,8 +753,8 @@ export function VestiaireTab({
                           onClick={(e) => void handleClubFollowTap(c, e)}
                           className={`min-h-[36px] px-3 py-1.5 rounded-xl text-xs font-bold inline-flex items-center space-x-1 transition-colors whitespace-nowrap shrink-0 ${
                             subscribed
-                              ? 'bg-purple-50 text-purple-700 border border-purple-200'
-                              : 'bg-slate-900 text-white hover:bg-purple-700'
+                              ? 'bg-emerald-50 text-[#009E40] border border-emerald-200'
+                              : 'bg-slate-900 text-white hover:bg-[#009E40]'
                           }`}
                         >
                           {subscribed ? <Check size={13} /> : <Plus size={13} />}
@@ -774,7 +776,7 @@ export function VestiaireTab({
               ) : totalSubscriptionsCount === 0 ? (
                 <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-6 text-center space-y-3">
                   <div className="w-14 h-14 rounded-full bg-gradient-to-tr from-[#6D28D9] via-[#9333EA] to-[#D946EF] p-[2.5px] mx-auto">
-                    <div className="w-full h-full rounded-full bg-white flex items-center justify-center text-purple-700">
+                    <div className="w-full h-full rounded-full bg-white flex items-center justify-center text-[#009E40]">
                       <Users size={22} />
                     </div>
                   </div>
@@ -824,7 +826,7 @@ export function VestiaireTab({
                                   sport: c.sport,
                                 })
                               }
-                              className="p-3.5 rounded-2xl bg-white border border-slate-200 hover:border-purple-400 flex items-center justify-between gap-3 text-left transition-colors"
+                              className="p-3.5 rounded-2xl bg-white border border-slate-200 hover:border-[#009E40] flex items-center justify-between gap-3 text-left transition-colors"
                             >
                               <div className="flex items-center space-x-3 min-w-0">
                                 <InstagramRingAvatar
@@ -880,7 +882,7 @@ export function VestiaireTab({
                                   photoUrl: p.photoUrl,
                                 })
                               }
-                              className="p-3.5 rounded-2xl bg-white border border-slate-200 hover:border-purple-400 flex items-center justify-between gap-3 text-left transition-colors"
+                              className="p-3.5 rounded-2xl bg-white border border-slate-200 hover:border-[#009E40] flex items-center justify-between gap-3 text-left transition-colors"
                             >
                               <div className="flex items-center space-x-3 min-w-0">
                                 <InstagramRingAvatar

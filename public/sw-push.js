@@ -26,8 +26,8 @@ self.addEventListener('push', function (event) {
     badge: badge,
     tag: tag,
     renotify: true,
+    silent: true,
     requireInteraction: payload.category === 'goals' || payload.category === 'chat',
-    vibrate: payload.category === 'goals' ? [200, 80, 220, 80, 260] : [140, 60, 140],
     data: data,
     timestamp: payload.timestamp || Date.now(),
   };

@@ -271,9 +271,9 @@ export function ProfileTab({
   }, [matches]);
 
   return (
-    <div className="pb-24 pt-3 px-4 sm:px-6 w-full space-y-4 bg-white min-h-full">
-      <h2 className="text-lg font-bold text-black flex items-center space-x-2">
-        <User className="text-[#0284C7]" size={22} />
+    <div className="pb-24 pt-3 px-3 sm:px-4 w-full max-w-4xl mx-auto space-y-3 bg-[#F2F4F7] min-h-full">
+      <h2 className="text-sm font-black uppercase tracking-tight text-slate-900 flex items-center space-x-2">
+        <User className="text-[#009E40]" size={18} />
         <span>Mon Profil WeScore</span>
       </h2>
 
@@ -282,12 +282,12 @@ export function ProfileTab({
       ) : (
         <>
       {/* User Card */}
-      <div className="bg-white border border-slate-200 rounded-3xl p-5 text-center space-y-3 relative overflow-hidden shadow-sm">
+      <div className="bg-white border border-slate-200 rounded-lg p-5 text-center space-y-3 relative overflow-hidden">
         <div
           className={`absolute top-0 left-0 right-0 h-1 ${
             effectiveIdentity.isCertifiedSeer
               ? 'bg-gradient-to-r from-amber-400 via-yellow-500 to-amber-500'
-              : 'bg-gradient-to-r from-[#0284C7] to-[#38BDF8]'
+              : 'bg-gradient-to-r from-[#009E40] to-[#0052A5]'
           }`}
         />
 

@@ -43,68 +43,51 @@ export function MatchListSkeleton({
   groups?: number;
 }) {
   const barCls = theme === 'dark' ? 'wescore-skeleton-dark' : 'wescore-skeleton';
-  const cardCls =
+  const wrapCls =
     theme === 'dark'
-      ? 'bg-[#121216]/85 border border-white/12'
-      : 'bg-white border border-slate-200 shadow-sm';
+      ? 'bg-[#121216]/85 border border-white/12 rounded-lg overflow-hidden'
+      : 'bg-white border border-slate-200 rounded-lg overflow-hidden';
   const headerCls =
     theme === 'dark'
-      ? 'bg-zinc-900/75 border border-white/12'
-      : 'bg-slate-50 border border-slate-200/80';
-  const dividerCls = theme === 'dark' ? 'border-white/10' : 'border-slate-100';
+      ? 'bg-zinc-900/75 border-b border-white/12'
+      : 'bg-[#ECEFF3] border-b border-slate-200';
+  const dividerCls = theme === 'dark' ? 'divide-white/10' : 'divide-slate-100';
 
-  const cardsPerGroup = Math.max(1, Math.ceil(cards / Math.max(1, groups)));
+  const rowsPerGroup = Math.max(2, Math.ceil(cards / Math.max(1, groups)));
 
   return (
-    <div className="space-y-4" aria-busy="true" aria-label="Chargement des matchs">
+    <div className="space-y-2.5" aria-busy="true" aria-label="Chargement des matchs">
       {Array.from({ length: groups }).map((_, gIdx) => (
-        <div key={`sk-grp-${gIdx}`} className="space-y-2.5">
-          <div className={`w-full h-[42px] px-3 rounded-xl flex items-center justify-between ${headerCls}`}>
+        <div key={`sk-grp-${gIdx}`} className={wrapCls}>
+          <div className={`w-full h-[38px] px-3 flex items-center justify-between ${headerCls}`}>
             <div className="flex items-center space-x-2">
-              <div className={`w-5 h-5 rounded-full ${barCls}`} />
-              <div className={`h-3 w-32 rounded-md ${barCls}`} />
+              <div className={`w-4 h-4 rounded-full ${barCls}`} />
+              <div className={`h-3 w-32 rounded ${barCls}`} />
             </div>
-            <div className={`h-3 w-6 rounded-md ${barCls}`} />
+            <div className={`h-3 w-5 rounded ${barCls}`} />
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            {Array.from({ length: cardsPerGroup }).map((__, cIdx) => (
-              <div
-                key={`sk-card-${gIdx}-${cIdx}`}
-                className={`p-3.5 rounded-2xl space-y-3 ${cardCls}`}
-              >
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center space-x-2">
-                    <div className={`w-4 h-4 rounded-full ${barCls}`} />
-                    <div className={`h-2.5 w-24 rounded ${barCls}`} />
-                  </div>
-                  <div className={`h-2.5 w-14 rounded ${barCls}`} />
-                </div>
-
-                <div className="flex items-center justify-between gap-2 py-1">
-                  <div className="flex items-center space-x-2 w-[38%]">
-                    <div className={`w-9 h-9 rounded-full shrink-0 ${barCls}`} />
-                    <div className="space-y-1.5 flex-1">
-                      <div className={`h-3 w-full rounded ${barCls}`} />
-                      <div className={`h-2 w-2/3 rounded ${barCls}`} />
+          <div className={`divide-y ${dividerCls}`}>
+            {Array.from({ length: rowsPerGroup }).map((__, rIdx) => (
+              <div key={`sk-row-${gIdx}-${rIdx}`} className="px-3 py-2.5 flex items-center gap-2.5">
+                <div className={`w-10 h-4 rounded shrink-0 ${barCls}`} />
+                <div className="flex-1 space-y-2 border-l border-slate-100 pl-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center space-x-2 flex-1">
+                      <div className={`w-5 h-5 rounded-full shrink-0 ${barCls}`} />
+                      <div className={`h-3 w-32 rounded ${barCls}`} />
                     </div>
+                    <div className={`h-4 w-5 rounded shrink-0 ${barCls}`} />
                   </div>
-
-                  <div className={`h-8 w-14 rounded-xl shrink-0 ${barCls}`} />
-
-                  <div className="flex items-center justify-end space-x-2 w-[38%]">
-                    <div className="space-y-1.5 flex-1 flex flex-col items-end">
-                      <div className={`h-3 w-full rounded ${barCls}`} />
-                      <div className={`h-2 w-2/3 rounded ${barCls}`} />
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center space-x-2 flex-1">
+                      <div className={`w-5 h-5 rounded-full shrink-0 ${barCls}`} />
+                      <div className={`h-3 w-28 rounded ${barCls}`} />
                     </div>
-                    <div className={`w-9 h-9 rounded-full shrink-0 ${barCls}`} />
+                    <div className={`h-4 w-5 rounded shrink-0 ${barCls}`} />
                   </div>
                 </div>
-
-                <div className={`flex items-center justify-between pt-2.5 border-t ${dividerCls}`}>
-                  <div className={`h-2.5 w-24 rounded ${barCls}`} />
-                  <div className={`h-6 w-16 rounded-lg ${barCls}`} />
-                </div>
+                <div className={`w-7 h-7 rounded-full shrink-0 ${barCls}`} />
               </div>
             ))}
           </div>
@@ -338,21 +321,21 @@ export function ProfileTabSkeleton() {
 
 export function MatchDetailSkeleton() {
   return (
-    <div className="space-y-4 pb-10" aria-busy="true" aria-label="Chargement du match">
-      <div className="h-52 w-full rounded-2xl wescore-skeleton-dark border border-white/10" />
-      <div className="h-12 w-full rounded-2xl wescore-skeleton-dark border border-white/10" />
-      <div className="p-4 sm:p-5 rounded-2xl border border-white/[0.08] bg-[#121215] space-y-3">
-        <div className="h-3.5 w-36 rounded wescore-skeleton-dark" />
-        <div className="h-36 w-full rounded-xl wescore-skeleton-dark" />
+    <div className="space-y-3 pb-10" aria-busy="true" aria-label="Chargement du match">
+      <div className="h-44 w-full wescore-skeleton-dark bg-[#072B1C]" />
+      <div className="h-10 w-full bg-white border-b border-slate-200 flex items-center justify-around px-4">
+        {[0, 1, 2, 3].map((i) => (
+          <div key={`sk-tab-${i}`} className="h-3 w-14 rounded wescore-skeleton" />
+        ))}
       </div>
-      <div className="p-4 sm:p-5 rounded-2xl border border-white/[0.08] bg-[#121215] space-y-3">
-        <div className="h-3.5 w-40 rounded wescore-skeleton-dark" />
+      <div className="mx-3 p-4 rounded-lg border border-slate-200 bg-white space-y-3">
+        <div className="h-3.5 w-36 rounded wescore-skeleton" />
         {[0, 1, 2].map((i) => (
           <div key={`sk-md-row-${i}`} className="flex items-center space-x-3">
-            <div className="w-8 h-8 rounded-full wescore-skeleton-dark shrink-0" />
+            <div className="w-8 h-8 rounded-full wescore-skeleton shrink-0" />
             <div className="flex-1 space-y-1.5">
-              <div className="h-3 w-32 rounded wescore-skeleton-dark" />
-              <div className="h-2.5 w-full rounded wescore-skeleton-dark" />
+              <div className="h-3 w-32 rounded wescore-skeleton" />
+              <div className="h-2.5 w-full rounded wescore-skeleton" />
             </div>
           </div>
         ))}

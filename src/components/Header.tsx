@@ -1,9 +1,8 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Bell, LogIn, UserPlus } from 'lucide-react';
-import { motion, AnimatePresence, useReducedMotion } from 'motion/react';
+import { motion, AnimatePresence } from 'motion/react';
 import { UserProfile } from '../types';
 import { CustomLogo } from './CustomLogo';
-import christmasHeaderBanner from '../assets/images/christmas_header_banner_1796652493239.jpg';
 
 interface HeaderProps {
   unreadCount: number;
@@ -15,25 +14,6 @@ interface HeaderProps {
   hasLiveMatch?: boolean;
   liveMatchCount?: number;
 }
-
-const HEADER_TWINKLE_LIGHTS = [
-  { id: 'hl-1', left: '22%', top: '30%', color: '#FDE047', delay: 0 },
-  { id: 'hl-2', left: '28%', top: '55%', color: '#FCA5A5', delay: 0.45 },
-  { id: 'hl-3', left: '34%', top: '40%', color: '#FBBF24', delay: 0.9 },
-  { id: 'hl-4', left: '41%', top: '65%', color: '#86EFAC', delay: 0.3 },
-  { id: 'hl-5', left: '53%', top: '35%', color: '#FDE047', delay: 0.7 },
-  { id: 'hl-6', left: '66%', top: '58%', color: '#F87171', delay: 1.1 },
-  { id: 'hl-7', left: '78%', top: '42%', color: '#FDE047', delay: 0.6 },
-];
-
-const HEADER_SNOWFLAKES = [
-  { id: 'hs-1', left: '12%', size: 4, duration: 4.4, delay: 0 },
-  { id: 'hs-2', left: '27%', size: 5, duration: 5.2, delay: 0.8 },
-  { id: 'hs-3', left: '44%', size: 3.5, duration: 4.1, delay: 1.5 },
-  { id: 'hs-4', left: '59%', size: 4.5, duration: 4.9, delay: 0.4 },
-  { id: 'hs-5', left: '74%', size: 4, duration: 5.4, delay: 1.1 },
-  { id: 'hs-6', left: '89%', size: 5, duration: 4.6, delay: 1.9 },
-];
 
 function resolveFrenchCountryName(code: string, apiName?: string): string {
   const upper = code.trim().toUpperCase();
@@ -58,7 +38,6 @@ export function Header({
   hasLiveMatch = false,
   liveMatchCount = 0,
 }: HeaderProps) {
-  const shouldReduceMotion = useReducedMotion();
   const [logoClicks, setLogoClicks] = useState(0);
   const [countryCode, setCountryCode] = useState('cd');
   const [countryName, setCountryName] = useState('Congo');
@@ -131,112 +110,48 @@ export function Header({
         y: visible ? 0 : '-105%',
         opacity: visible ? 1 : 0,
       }}
-      transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
+      transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
       aria-hidden={!visible}
-      className={`fixed top-0 left-0 right-0 w-full bg-[#091524] border-b border-amber-300/35 shadow-md z-40 ${
+      className={`fixed top-0 left-0 right-0 w-full bg-gradient-to-r from-[#054A25] via-[#007D34] to-[#0052A5] border-b border-black/15 shadow-sm z-40 ${
         visible ? 'pointer-events-auto' : 'pointer-events-none'
       }`}
     >
-      {/* Festive Christmas Tree & Santa Items Animated Backdrop */}
+      {/* Safe-area top strip matching BeSoccer emerald bar */}
       <div
-        aria-hidden="true"
-        className="absolute inset-0 overflow-hidden pointer-events-none"
-      >
-        <img
-          src={christmasHeaderBanner}
-          alt=""
-          referrerPolicy="no-referrer"
-          className="w-full h-full object-cover object-[center_42%] opacity-90"
-        />
-
-        {/* Warm animated tree illumination glow */}
-        {!shouldReduceMotion && (
-          <motion.div
-            animate={{ opacity: [0.35, 0.72, 0.35] }}
-            transition={{ repeat: Infinity, duration: 2.8, ease: 'easeInOut' }}
-            className="absolute inset-0 bg-[radial-gradient(circle_at_30%_55%,rgba(250,204,21,0.34),transparent_52%)]"
-          />
-        )}
-
-        {/* Measured contrast scrim */}
-        <div className="absolute inset-0 bg-gradient-to-r from-[#071422]/65 via-[#091B2C]/35 to-[#061A14]/65" />
-
-        {/* Animated twinkling Christmas tree fairy lights */}
-        {!shouldReduceMotion &&
-          HEADER_TWINKLE_LIGHTS.map((light) => (
-            <motion.span
-              key={light.id}
-              animate={{
-                opacity: [0.25, 1, 0.3],
-                scale: [0.85, 1.35, 0.85],
-              }}
-              transition={{
-                repeat: Infinity,
-                duration: 1.7,
-                delay: light.delay,
-                ease: 'easeInOut',
-              }}
-              style={{
-                left: light.left,
-                top: light.top,
-                backgroundColor: light.color,
-                boxShadow: `0 0 8px 2px ${light.color}`,
-              }}
-              className="absolute w-1.5 h-1.5 rounded-full"
-            />
-          ))}
-
-        {/* Falling header snowflakes */}
-        {!shouldReduceMotion &&
-          HEADER_SNOWFLAKES.map((flake) => (
-            <motion.span
-              key={flake.id}
-              initial={{ y: -8, opacity: 0 }}
-              animate={{ y: 66, opacity: [0, 0.9, 0.9, 0] }}
-              transition={{
-                repeat: Infinity,
-                duration: flake.duration,
-                delay: flake.delay,
-                ease: 'linear',
-              }}
-              style={{
-                left: flake.left,
-                width: `${flake.size}px`,
-                height: `${flake.size}px`,
-              }}
-              className="absolute rounded-full bg-white/90 shadow-[0_0_4px_rgba(255,255,255,0.85)]"
-            />
-          ))}
-      </div>
-
-      {/* Top WeScore sky-blue & turf-green festive bar */}
-      <div
-        className="relative z-10 w-full bg-gradient-to-r from-[#0284C7] via-[#0EA5E9] to-[#16A34A]"
-        style={{ height: 'max(env(safe-area-inset-top, 0px), 3px)' }}
+        className="w-full"
+        style={{ height: 'env(safe-area-inset-top, 0px)' }}
       />
 
-      <div className="relative z-10 max-w-6xl mx-auto w-full px-4 pt-3 pb-2.5 flex justify-between items-center">
-        <div className="flex items-center space-x-2.5">
-          <div
+      <div className="max-w-5xl mx-auto w-full px-3 sm:px-4 h-[52px] flex justify-between items-center gap-2">
+        {/* Left: Official WeScore Logo + Live Indicator Dot + Country Flag */}
+        <div className="flex items-center space-x-2.5 min-w-0">
+          <button
+            type="button"
             onClick={handleLogoClick}
-            className="flex items-center space-x-2 cursor-pointer select-none overflow-visible"
+            className="flex items-center cursor-pointer select-none shrink-0 focus:outline-none"
             title={hasLiveMatch ? `WeScore · ${liveMatchCount || 1} match en direct` : 'WeScore'}
+            aria-label="WeScore"
           >
-            <div className="flex items-center overflow-hidden">
-              <CustomLogo
-                height="31px"
-                className="max-w-[144px] sm:max-w-[164px] rounded-lg overflow-hidden shadow-md"
-              />
-            </div>
-          </div>
+            <CustomLogo
+              height="30px"
+              className="max-w-[138px] sm:max-w-[154px] rounded-md overflow-hidden shadow-sm ring-1 ring-white/25"
+            />
+          </button>
 
-          {/* Drapeau du pays détecté */}
+          {hasLiveMatch && (
+            <span className="hidden xs:inline-flex items-center space-x-1 px-2 py-0.5 rounded bg-black/25 text-white text-[10px] font-bold uppercase tracking-wide whitespace-nowrap shrink-0 tabular-nums">
+              <span className="w-1.5 h-1.5 rounded-full bg-[#4ADE80] animate-pulse" />
+              <span>{liveMatchCount} Live</span>
+            </span>
+          )}
+
+          {/* Detected country flag */}
           <div ref={flagContainerRef} className="relative flex-shrink-0">
             <button
               type="button"
               onClick={() => setShowCountryTooltip((prev) => !prev)}
               aria-label={`Pays détecté : ${countryName}`}
-              className="w-[30px] h-[30px] rounded-[50%] border-2 border-white/75 overflow-hidden shadow-md bg-slate-900 flex items-center justify-center active:scale-95 transition-transform"
+              className="w-7 h-7 rounded-full border border-white/60 overflow-hidden bg-slate-900/40 flex items-center justify-center active:scale-95 transition-transform"
             >
               <img
                 src={`https://flagcdn.com/w80/${countryCode}.png`}
@@ -256,33 +171,36 @@ export function Header({
             <AnimatePresence>
               {showCountryTooltip && (
                 <motion.div
-                  initial={{ opacity: 0, y: -4, scale: 0.95 }}
+                  initial={{ opacity: 0, y: -4, scale: 0.96 }}
                   animate={{ opacity: 1, y: 0, scale: 1 }}
-                  exit={{ opacity: 0, y: -4, scale: 0.95 }}
-                  transition={{ duration: 0.16 }}
+                  exit={{ opacity: 0, y: -4, scale: 0.96 }}
+                  transition={{ duration: 0.14 }}
                   role="tooltip"
-                  className="absolute top-full left-0 mt-2 z-50 whitespace-nowrap bg-white/95 backdrop-blur-md border border-slate-200 text-slate-900 text-[11px] font-semibold px-2.5 py-1.5 rounded-xl shadow-xl"
+                  className="absolute top-full left-0 mt-2 z-50 whitespace-nowrap bg-white border border-slate-200 text-slate-900 text-[11px] font-semibold px-2.5 py-1.5 rounded-lg shadow-lg"
                 >
-                  Pays détecté : <span className="text-[#0284C7] font-bold">{countryName}</span>
+                  Pays détecté : <span className="text-[#009E40] font-bold">{countryName}</span>
                 </motion.div>
               )}
             </AnimatePresence>
           </div>
         </div>
 
-        <div className="flex items-center space-x-2">
+        {/* Right: Auth buttons (demo), WhatsApp & Notification Bell */}
+        <div className="flex items-center space-x-1.5 shrink-0">
           {isDemo && (
-            <div className="flex items-center space-x-1.5">
+            <div className="flex items-center space-x-1.5 mr-0.5">
               <button
+                type="button"
                 onClick={onLogout}
-                className="min-h-[38px] px-2.5 py-1.5 bg-[#0EA5E9] text-white text-[10px] font-bold rounded-lg shadow hover:opacity-90 transition-all flex items-center space-x-1 whitespace-nowrap"
+                className="min-h-[34px] px-2.5 bg-white text-[#007A33] text-[11px] font-extrabold rounded-md shadow-xs hover:bg-emerald-50 transition-colors flex items-center space-x-1 whitespace-nowrap shrink-0"
               >
                 <LogIn size={12} />
-                <span>Se connecter</span>
+                <span>Connexion</span>
               </button>
               <button
+                type="button"
                 onClick={onLogout}
-                className="min-h-[38px] px-2.5 py-1.5 bg-[#0284C7] text-white text-[10px] font-bold rounded-lg shadow hover:opacity-90 transition-all flex items-center space-x-1 whitespace-nowrap"
+                className="hidden sm:inline-flex min-h-[34px] px-2.5 bg-[#0052A5] border border-white/30 text-white text-[11px] font-bold rounded-md hover:bg-[#00448A] transition-colors items-center space-x-1 whitespace-nowrap shrink-0"
               >
                 <UserPlus size={12} />
                 <span>S&apos;inscrire</span>
@@ -296,9 +214,9 @@ export function Header({
             rel="noopener noreferrer"
             aria-label="Contacter sur WhatsApp"
             title="WhatsApp"
-            className="relative min-h-[40px] min-w-[40px] p-2 rounded-xl bg-black/50 backdrop-blur-md border border-white/25 hover:bg-black/70 hover:border-[#25D366]/70 transition-all flex items-center justify-center shadow"
+            className="min-h-[40px] min-w-[40px] rounded-full hover:bg-white/15 active:bg-white/25 transition-colors flex items-center justify-center"
           >
-            <svg viewBox="0 0 32 32" width="18" height="18" fill="none" aria-hidden="true">
+            <svg viewBox="0 0 32 32" width="19" height="19" fill="none" aria-hidden="true">
               <path
                 fill="#25D366"
                 d="M16 3C8.82 3 3 8.82 3 16c0 2.29.6 4.53 1.74 6.51L3 29l6.65-1.72A12.94 12.94 0 0 0 16 29c7.18 0 13-5.82 13-13S23.18 3 16 3Z"
@@ -314,13 +232,12 @@ export function Header({
             type="button"
             onClick={onOpenNotifications}
             aria-label="Ouvrir les notifications"
-            className="relative min-h-[40px] min-w-[40px] p-2 rounded-xl bg-black/50 backdrop-blur-md border border-white/25 text-white hover:bg-black/70 transition-all flex items-center justify-center shadow"
+            className="relative min-h-[40px] min-w-[40px] rounded-full text-white hover:bg-white/15 active:bg-white/25 transition-colors flex items-center justify-center"
           >
-            <Bell size={18} className={unreadCount > 0 ? 'text-[#38BDF8]' : 'text-white'} />
-
+            <Bell size={19} strokeWidth={2.2} />
             {unreadCount > 0 && (
-              <span className="absolute -top-1 -right-1 bg-[#DC2626] text-white text-[10px] font-bold px-1.5 py-0.2 rounded-full border border-white shadow-sm tabular-nums">
-                {unreadCount}
+              <span className="absolute top-1 right-1 bg-[#DC2626] text-white text-[9px] font-black min-w-[16px] h-[16px] px-1 rounded-full flex items-center justify-center border border-white/90 tabular-nums">
+                {unreadCount > 99 ? '99+' : unreadCount}
               </span>
             )}
           </button>
