@@ -1,4 +1,4 @@
-import { GoogleGenAI, Type } from '@google/genai';
+import { GoogleGenAI } from '@google/genai';
 
 export interface AutoMatchPayload {
   id: string;
@@ -138,7 +138,33 @@ const syncCache = new Map<
   number,
   { fetchedAt: number; matches: AutoMatchPayload[]; coupons: AutoCouponPayload[] }
 >();
-const CACHE_TTL_MS = 45_000;
+const inFlightByTz = new Map<
+  number,
+  Promise<{
+    matches: AutoMatchPayload[];
+    coupons: AutoCouponPayload[];
+    generatedAt: string;
+    source: string;
+  }>
+>();
+const CACHE_TTL_MS = 120_000;
+const GEMINI_ENRICH_TIMEOUT_MS = 10_000;
+
+function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('timeout')), ms);
+    promise.then(
+      (val) => {
+        clearTimeout(timer);
+        resolve(val);
+      },
+      (err) => {
+        clearTimeout(timer);
+        reject(err);
+      }
+    );
+  });
+}
 
 function deriveBookingCode(seed: string): string {
   let hash = 2166136261;
@@ -609,7 +635,7 @@ async function fetchFeedForDate(
 ): Promise<NormalizedFixture[]> {
   const url = `https://site.api.espn.com/apis/site/v2/sports/${feed.path}/scoreboard?dates=${compactDate}`;
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 7500);
+  const timer = setTimeout(() => controller.abort(), 4500);
   try {
     const res = await fetch(url, { signal: controller.signal });
     if (!res.ok) return [];
@@ -718,32 +744,40 @@ async function enrichTopMatchesWithGemini(matches: AutoMatchPayload[]): Promise<
       statsNote: m.analysisNote,
     }));
 
-    const response = await ai.models.generateContent({
-      model: 'gemini-4-hydrogen',
-      contents: `Tu es analyste sportif senior pour WeScore. Rédige pour chaque match une analyse concise en français (1 à 2 phrases max, claire, factuelle, sans jargon inutile et sans mentionner d'IA ni aucun autre site) expliquant le pronostic retenu :\n${JSON.stringify(summaryInput)}`,
-      config: {
-        responseMimeType: 'application/json',
-        responseSchema: {
-          type: Type.OBJECT,
-          properties: {
-            analyses: {
-              type: Type.ARRAY,
-              items: {
-                type: Type.OBJECT,
-                properties: {
-                  id: { type: Type.STRING },
-                  analysisNote: { type: Type.STRING },
+    const interaction = await withTimeout(
+      ai.interactions.create({
+        model: 'gemini-helium',
+        system_instruction:
+          "Tu es analyste sportif senior pour WeScore. Rédige des analyses ultra-concises en français (1 à 2 phrases max, factuelles, sans mentionner d'IA ni aucun autre site).",
+        input: `Analyse ces matchs et explique le pronostic retenu :\n${JSON.stringify(summaryInput)}`,
+        generation_config: { thinking_level: 'low' },
+        store: false,
+        response_format: {
+          type: 'text',
+          mime_type: 'application/json',
+          schema: {
+            type: 'object',
+            properties: {
+              analyses: {
+                type: 'array',
+                items: {
+                  type: 'object',
+                  properties: {
+                    id: { type: 'string' },
+                    analysisNote: { type: 'string' },
+                  },
+                  required: ['id', 'analysisNote'],
                 },
-                required: ['id', 'analysisNote'],
               },
             },
+            required: ['analyses'],
           },
-          required: ['analyses'],
         },
-      },
-    });
+      }),
+      GEMINI_ENRICH_TIMEOUT_MS
+    );
 
-    const rawText = response.text;
+    const rawText = interaction.output_text?.trim();
     if (!rawText) return;
     const parsed = JSON.parse(rawText) as {
       analyses?: Array<{ id?: string; analysisNote?: string }>;
@@ -761,7 +795,7 @@ async function enrichTopMatchesWithGemini(matches: AutoMatchPayload[]): Promise<
       }
     });
   } catch {
-    // Graceful fallback: keep deterministic statistical analysisNote if Gemini call fails
+    // Graceful fallback: keep deterministic statistical analysisNote if Gemini call fails or times out
   }
 }
 
@@ -896,33 +930,41 @@ async function enrichAutoCouponsWithGemini(coupons: AutoCouponPayload[]): Promis
       matches: c.matches.map((m) => `${m.team1} vs ${m.team2} (${m.prediction})`),
     }));
 
-    const response = await ai.models.generateContent({
-      model: 'gemini-4-hydrogen',
-      contents: `Tu es analyste sportif senior pour WeScore. Pour chaque coupon combiné ci-dessous, propose un titre accrocheur et une courte description en français (1 phrase, sans mentionner d'IA ni aucun autre site) :\n${JSON.stringify(summary)}`,
-      config: {
-        responseMimeType: 'application/json',
-        responseSchema: {
-          type: Type.OBJECT,
-          properties: {
-            coupons: {
-              type: Type.ARRAY,
-              items: {
-                type: Type.OBJECT,
-                properties: {
-                  id: { type: Type.STRING },
-                  title: { type: Type.STRING },
-                  description: { type: Type.STRING },
+    const interaction = await withTimeout(
+      ai.interactions.create({
+        model: 'gemini-helium',
+        system_instruction:
+          "Tu es analyste sportif senior pour WeScore. Propose un titre accrocheur et une courte description en français (1 phrase, sans mentionner d'IA ni aucun autre site) pour chaque coupon.",
+        input: `Coupons combinés :\n${JSON.stringify(summary)}`,
+        generation_config: { thinking_level: 'low' },
+        store: false,
+        response_format: {
+          type: 'text',
+          mime_type: 'application/json',
+          schema: {
+            type: 'object',
+            properties: {
+              coupons: {
+                type: 'array',
+                items: {
+                  type: 'object',
+                  properties: {
+                    id: { type: 'string' },
+                    title: { type: 'string' },
+                    description: { type: 'string' },
+                  },
+                  required: ['id', 'title', 'description'],
                 },
-                required: ['id', 'title', 'description'],
               },
             },
+            required: ['coupons'],
           },
-          required: ['coupons'],
         },
-      },
-    });
+      }),
+      GEMINI_ENRICH_TIMEOUT_MS
+    );
 
-    const rawText = response.text;
+    const rawText = interaction.output_text?.trim();
     if (!rawText) return;
     const parsed = JSON.parse(rawText) as {
       coupons?: Array<{ id?: string; title?: string; description?: string }>;
@@ -937,7 +979,7 @@ async function enrichAutoCouponsWithGemini(coupons: AutoCouponPayload[]): Promis
       if (hit?.description?.trim()) c.description = hit.description.trim();
     });
   } catch {
-    // Keep deterministic French coupon labels/descriptions on fallback
+    // Keep deterministic French coupon labels/descriptions on fallback or timeout
   }
 }
 
@@ -961,6 +1003,13 @@ export async function generateAutoMatches(tzOffsetMin = 0): Promise<{
     };
   }
 
+  const existingInFlight = inFlightByTz.get(safeTz);
+  if (existingInFlight) {
+    return existingInFlight;
+  }
+
+  const runPromise = (async () => {
+  try {
   const nowMs = Date.now();
   const dayOffsets = [-1, 0, 1, 2, 3, 4];
   const dateStrings = dayOffsets.map((d) => formatUtcCompactDate(nowMs + d * 86_400_000));
@@ -1107,11 +1156,12 @@ export async function generateAutoMatches(tzOffsetMin = 0): Promise<{
     }
   }
 
-  // Optional Gemini enhancement when GEMINI_API_KEY is configured
-  await enrichTopMatchesWithGemini(output);
-
+  // Optional Gemini enhancement in parallel with strict timeout so auto-publishing never stalls
   const autoCoupons = buildAutoCoupons(output, todayLocal, safeTz);
-  await enrichAutoCouponsWithGemini(autoCoupons);
+  await Promise.allSettled([
+    enrichTopMatchesWithGemini(output),
+    enrichAutoCouponsWithGemini(autoCoupons),
+  ]);
 
   syncCache.set(safeTz, { fetchedAt: nowMs, matches: output, coupons: autoCoupons });
 
@@ -1121,4 +1171,11 @@ export async function generateAutoMatches(tzOffsetMin = 0): Promise<{
     generatedAt: new Date(nowMs).toISOString(),
     source: 'Flux Sportif WeScore',
   };
+  } finally {
+    inFlightByTz.delete(safeTz);
+  }
+  })();
+
+  inFlightByTz.set(safeTz, runPromise);
+  return runPromise;
 }

@@ -776,10 +776,97 @@ async function startServer() {
     });
   }
 
+  let autoPublishRunning = false;
+  const runServerAutoPublish = async () => {
+    if (autoPublishRunning) return;
+    autoPublishRunning = true;
+    try {
+      const result = await generateAutoMatches(0);
+      const existingRows = sqliteGetAllRows();
+      const deletedIds = new Set<string>();
+      const existingMatches = new Map<string, Record<string, unknown>>();
+      const existingCoupons = new Set<string>();
+
+      for (const row of existingRows) {
+        if (row.kind === 'settings' && row.id === 'auto_deleted_ids') {
+          const ids = (row.payload as { ids?: unknown }).ids;
+          if (Array.isArray(ids)) {
+            ids.forEach((v) => {
+              if (typeof v === 'string') deletedIds.add(v);
+            });
+          }
+        } else if (row.kind === 'matches') {
+          existingMatches.set(row.id, row.payload);
+        } else if (row.kind === 'coupons') {
+          existingCoupons.add(row.id);
+        }
+      }
+
+      const toUpsert: Array<{
+        id: string;
+        kind: string;
+        payload: Record<string, unknown>;
+        created_at: number;
+      }> = [];
+
+      const nowTs = Date.now();
+      for (const m of result.matches) {
+        if (deletedIds.has(m.id)) continue;
+        const prev = existingMatches.get(m.id);
+        if (prev && prev.adminEdited) continue;
+        if (prev && (prev.status === 'won' || prev.status === 'lost')) continue;
+        const matchObj = prev
+          ? {
+              ...prev,
+              date: m.date,
+              time: m.time,
+              isLive: m.isLive,
+              isPreMatch: m.isPreMatch,
+              score: m.isLive || m.status !== 'pending' ? m.score : (prev.score ?? m.score),
+              status: m.status,
+              resolvedDate: m.status !== 'pending' ? m.resolvedDate : prev.resolvedDate,
+              resolvedTime: m.status !== 'pending' ? m.resolvedTime : prev.resolvedTime,
+              analysisNote: m.analysisNote || prev.analysisNote,
+            }
+          : (m as unknown as Record<string, unknown>);
+        toUpsert.push({
+          id: m.id,
+          kind: 'matches',
+          payload: matchObj,
+          created_at: nowTs,
+        });
+      }
+
+      for (const c of result.coupons) {
+        if (deletedIds.has(c.id)) continue;
+        if (existingCoupons.has(c.id)) continue;
+        toUpsert.push({
+          id: c.id,
+          kind: 'coupons',
+          payload: c as unknown as Record<string, unknown>,
+          created_at: nowTs,
+        });
+      }
+
+      if (toUpsert.length > 0) {
+        sqliteUpsertRows(toUpsert);
+        console.log(
+          `WeScore Auto-Publisher: ${result.matches.length} matchs & ${result.coupons.length} coupons synchronisés automatiquement`
+        );
+      }
+    } catch (err) {
+      console.warn('WeScore Auto-Publisher warning:', err instanceof Error ? err.message : err);
+    } finally {
+      autoPublishRunning = false;
+    }
+  };
+
   app.listen(PORT, '0.0.0.0', () => {
     console.log(`WeScore server running on http://0.0.0.0:${PORT}`);
     startLiveGoalWatcher();
     warmVestiaireDirectory();
+    setTimeout(() => void runServerAutoPublish(), 1000);
+    setInterval(() => void runServerAutoPublish(), 180_000);
   });
 }
 

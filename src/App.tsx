@@ -661,7 +661,7 @@ export default function App() {
       if (autoSyncInFlightRef.current) {
         return { addedCount: 0, updatedCount: 0 };
       }
-      if (!manualTrigger && now - lastAutoSyncAtRef.current < 90_000) {
+      if (!manualTrigger && now - lastAutoSyncAtRef.current < 45_000) {
         return { addedCount: 0, updatedCount: 0 };
       }
 
@@ -697,6 +697,10 @@ export default function App() {
           });
 
           await remoteDb.saveMatchesBatch(diff.toUpsert);
+        }
+
+        if (diff.couponsToUpsert.length > 0) {
+          await remoteDb.saveCouponsBatch(diff.couponsToUpsert);
         }
 
         if (manualTrigger) {
@@ -825,7 +829,7 @@ export default function App() {
       if (mounted && hasHydratedRemoteRef.current) {
         void runAutoMatchSync(false);
       }
-    }, 180_000);
+    }, 120_000);
 
     const handleVisibilityOrFocus = () => {
       if (mounted && document.visibilityState !== 'hidden') {
