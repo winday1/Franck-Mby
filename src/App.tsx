@@ -64,7 +64,6 @@ import { DemoAuthPromptModal } from './components/DemoAuthPromptModal';
 import { WelcomeModal } from './components/WelcomeModal';
 import { RobotGuideModal } from './components/RobotGuideModal';
 import { WeScoreAiModal } from './components/WeScoreAiModal';
-import { Sparkles } from 'lucide-react';
 import { PlayerProfileModal, PlayerTargetDescriptor } from './components/PlayerProfileModal';
 import { ClubProfileModal, ClubTargetDescriptor } from './components/ClubProfileModal';
 import { PlayersClubsDirectoryModal } from './components/PlayersClubsDirectoryModal';
@@ -73,11 +72,13 @@ import { FavoriteClubPickerModal } from './components/FavoriteClubPickerModal';
 import {
   dispatchServerPush,
   getNotificationPermissionState,
+  playNotificationChime,
   showSystemNotificationIfGranted,
   subscribeToWeScorePush,
   syncPushPreferencesToServer,
   WESCORE_PUSH_ICON,
 } from './utils/pushNotifications';
+import { christmasMusic } from './utils/christmasMusic';
 import { computePlayerAggregatedStats } from './utils/ratingsAndCards';
 import {
   triggerConfetti,
@@ -156,10 +157,15 @@ export default function App() {
   const [hasSeenRobotGuide, setHasSeenRobotGuide] = useState(true);
   const [isRobotGuideOpen, setIsRobotGuideOpen] = useState(false);
   const [isWeScoreAiOpen, setIsWeScoreAiOpen] = useState(false);
+  const [aiInitialPrompt, setAiInitialPrompt] = useState<string | null>(null);
   const [selectedMatch, setSelectedMatch] = useState<Match | null>(null);
   const [supabaseStatus, setSupabaseStatus] = useState<SupabaseSyncStatus>(() =>
     remoteDb.getSupabaseStatus()
   );
+
+  useEffect(() => {
+    return christmasMusic.installAutoStart();
+  }, []);
 
   const {
     liveFeed,
@@ -304,6 +310,7 @@ export default function App() {
       if (notif.category && !isCategoryEnabled(notif.category)) {
         return;
       }
+      playNotificationChime(notif.category);
       showToast({
         title: notif.title,
         message: notif.message,
@@ -2645,13 +2652,17 @@ export default function App() {
       <Header
         unreadCount={unreadCount}
         onOpenNotifications={() => setIsNotificationsOpen(true)}
-        onOpenAi={() => setIsWeScoreAiOpen(true)}
+        onOpenAi={(prompt) => {
+          setAiInitialPrompt(prompt || null);
+          setIsWeScoreAiOpen(true);
+        }}
         onTriggerAdminAccess={() => setIsAdminLoginOpen(true)}
         user={effectiveUser}
         onLogout={handleLogout}
         visible={showTopHeader}
         hasLiveMatch={hasLiveMatch}
         liveMatchCount={liveMatchCount}
+        matches={visibleMatches}
       />
 
       {/* Main Swipeable Tab Content */}
@@ -2827,20 +2838,6 @@ export default function App() {
         </SwipeableTabs>
       </main>
 
-      {/* Floating WeScore IA Button */}
-      {currentTab !== 'chat' && !selectedMatch && (
-        <button
-          type="button"
-          onClick={() => setIsWeScoreAiOpen(true)}
-          aria-label="Ouvrir l'assistant WeScore IA"
-          style={{ bottom: 'calc(env(safe-area-inset-bottom, 0px) + 74px)' }}
-          className="fixed right-3.5 z-30 h-11 px-3.5 rounded-full bg-gradient-to-r from-[#054A25] via-[#009E40] to-[#0052A5] text-white shadow-lg shadow-[#0052A5]/30 border border-white/40 flex items-center space-x-1.5 hover:scale-105 active:scale-95 transition-transform"
-        >
-          <Sparkles size={16} className="text-[#4ADE80]" />
-          <span className="text-xs font-black tracking-tight">WeScore IA</span>
-        </button>
-      )}
-
       {/* Bottom Navigation (Hidden in Chat Tab) */}
       {currentTab !== 'chat' && (
         <Navbar
@@ -2955,8 +2952,12 @@ export default function App() {
       {/* WeScore IA Interactive Assistant Modal */}
       <WeScoreAiModal
         isOpen={isWeScoreAiOpen}
-        onClose={() => setIsWeScoreAiOpen(false)}
+        onClose={() => {
+          setIsWeScoreAiOpen(false);
+          setAiInitialPrompt(null);
+        }}
         matches={visibleMatches}
+        initialPrompt={aiInitialPrompt}
         onOpenRobotGuide={() => setIsRobotGuideOpen(true)}
       />
 

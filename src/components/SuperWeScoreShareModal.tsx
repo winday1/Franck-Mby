@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { X, Download, Share2, Copy, Check, Sparkles, Award } from 'lucide-react';
+import { X, Download, Share2, Copy, Check, Award } from 'lucide-react';
 import { renderSuperWeScoreStoryDataUrl } from '../utils/ratingsAndCards';
 import { useToast } from './ToastProvider';
 
@@ -151,7 +151,7 @@ export function SuperWeScoreShareModal({
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center space-x-2">
             <div className="w-8 h-8 rounded-xl bg-amber-400/20 border border-amber-400/50 flex items-center justify-center text-amber-300">
-              <Sparkles size={16} />
+              <Award size={16} />
             </div>
             <div>
               <h3 className="text-sm font-black text-white">Super WeScore Story</h3>

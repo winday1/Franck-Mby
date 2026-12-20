@@ -9,7 +9,6 @@ import {
   Swords,
   Radio,
   Trophy,
-  Sparkles,
   Flame,
   X,
 } from 'lucide-react';
@@ -81,7 +80,7 @@ interface ChatTabProps {
   onBack?: () => void;
 }
 
-const WATERMARK_EMOJIS = ['⚽', '💬', '🏆', '⚡', '🔥', '⚽', '🎯', '🏅', '⭐', '🏟️'];
+const WATERMARK_EMOJIS = ['⚽', '💬', '🏆', '🔥', '⚽', '🎯', '🏅', '⭐', '🏟️'];
 
 const WatermarkBackdrop = React.memo(function WatermarkBackdrop() {
   return (
@@ -666,7 +665,7 @@ export function ChatTab({
                         </h2>
                         {activePartnerIdentity?.isCertifiedSeer && (
                           <span className="inline-flex items-center space-x-0.5 text-[9px] font-black text-amber-800 bg-amber-100 border border-amber-300 px-1.5 py-0.5 rounded-full shrink-0">
-                            <Sparkles size={9} />
+                            <Trophy size={9} />
                             <span>Devin</span>
                           </span>
                         )}
@@ -869,7 +868,7 @@ export function ChatTab({
                             </button>
                             {senderCertified && (
                               <span className="inline-flex items-center space-x-0.5 font-black text-amber-800 whitespace-nowrap shrink-0">
-                                <Sparkles size={10} />
+                                <Trophy size={10} />
                                 <span>Devin Certifié</span>
                               </span>
                             )}
@@ -1022,7 +1021,7 @@ export function ChatTab({
         {/* Quick Certified Badge on Current User */}
         {myEffectiveIdentity.isCertifiedSeer && (
           <div className="inline-flex items-center space-x-1 text-[10.5px] font-black text-amber-800 bg-amber-100 border border-amber-300 px-2 py-0.5 rounded">
-            <Sparkles size={11} />
+            <Trophy size={11} />
             <span>Devin</span>
           </div>
         )}
@@ -1349,7 +1348,7 @@ export function ChatTab({
                         selectedSenderMenu.name}
                     </h4>
                     {identityMap.get(selectedSenderMenu.id)?.isCertifiedSeer && (
-                      <p className="text-[11px] font-bold text-amber-700">Devin Certifié ✨</p>
+                      <p className="text-[11px] font-bold text-amber-700">Devin Certifié</p>
                     )}
                   </div>
                 </div>

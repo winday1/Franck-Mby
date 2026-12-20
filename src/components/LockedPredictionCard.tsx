@@ -1,5 +1,5 @@
 import React from 'react';
-import { Lock, Trophy, CheckCircle2, XCircle, Sparkles, Clock } from 'lucide-react';
+import { Lock, Trophy, CheckCircle2, XCircle, Clock } from 'lucide-react';
 import { LockedPrediction } from '../types';
 import { TeamLogo } from './TeamLogo';
 
@@ -56,7 +56,7 @@ export function LockedPredictionCard({
 
         {isWon ? (
           <span className="inline-flex items-center space-x-1 text-[10px] font-black text-amber-900 whitespace-nowrap shrink-0">
-            <Sparkles size={11} className="text-amber-700" />
+            <Trophy size={11} className="text-amber-700" />
             <span>Devin Certifié · +{prediction.pointsAwarded || 50} pts</span>
           </span>
         ) : (

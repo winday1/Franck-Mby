@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Camera, Upload, CheckCircle2, ShieldCheck, AlertCircle, Loader2, Sparkles, User } from 'lucide-react';
+import { Camera, Upload, CheckCircle2, ShieldCheck, AlertCircle, Loader2, User } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { useToast } from './ToastProvider';
 
@@ -96,7 +96,7 @@ export function ProfilePhotoVerifyModal({ isOpen, userName, onVerified, onCancel
               className="w-full h-full object-cover rounded-full"
             />
             <div className="absolute inset-0 bg-black/30 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
-              <Sparkles size={20} className="text-[#38BDF8]" />
+              <Camera size={20} className="text-[#38BDF8]" />
             </div>
           </div>
           <div className="flex items-center space-x-1.5 text-[11px] text-[#38BDF8] font-medium bg-[#0EA5E9]/10 px-3 py-1 rounded-full border border-[#38BDF8]/20">
@@ -166,7 +166,7 @@ export function ProfilePhotoVerifyModal({ isOpen, userName, onVerified, onCancel
               </>
             ) : (
               <>
-                <Sparkles size={16} />
+                <ShieldCheck size={16} />
                 <span>Vérifier & Valider le Profil</span>
               </>
             )}

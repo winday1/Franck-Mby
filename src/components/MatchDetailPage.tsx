@@ -13,7 +13,7 @@ import {
   Radio,
   Send,
   ShieldAlert,
-  Sparkles,
+  Bot,
   Swords,
   Target,
   Star,
@@ -773,7 +773,7 @@ export function MatchDetailPage({
                     <div className="pt-2 border-t border-slate-100 space-y-2.5">
                       <div className="flex items-center justify-between gap-2">
                         <div className="flex items-center space-x-1.5">
-                          <Sparkles size={14} className="text-[#009E40]" />
+                          <Bot size={14} className="text-[#009E40]" />
                           <span className="text-[11px] font-extrabold uppercase tracking-wide text-slate-900">
                             Analyse WeScore IA
                           </span>
@@ -784,7 +784,7 @@ export function MatchDetailPage({
                           disabled={aiLoading}
                           className="min-h-[34px] px-3 rounded-lg bg-gradient-to-r from-[#009E40] to-[#0052A5] text-white text-[11px] font-bold flex items-center space-x-1.5 hover:opacity-95 active:scale-95 transition-all disabled:opacity-50"
                         >
-                          <Sparkles size={12} />
+                          <Bot size={12} />
                           <span>
                             {aiLoading
                               ? 'Analyse...'
@@ -1336,7 +1336,7 @@ export function MatchDetailPage({
                                 </span>
                                 {isGold && (
                                   <span className="inline-flex items-center space-x-0.5 text-[9px] font-black text-amber-900 bg-amber-200 px-1.5 py-0.5 rounded shrink-0">
-                                    <Sparkles size={9} />
+                                    <Award size={9} />
                                     <span>Devin</span>
                                   </span>
                                 )}

@@ -12,7 +12,6 @@ import {
   Send,
   Share2,
   Shield,
-  Sparkles,
   Star,
   TrendingDown,
   TrendingUp,
@@ -479,7 +478,7 @@ export function PlayerProfileModal({
                   </div>
                 ) : (
                   <div className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-xl bg-white/10 border border-white/15 text-[11px] font-bold text-sky-200">
-                    <Sparkles size={13} className="text-amber-300" />
+                    <Star size={13} className="text-amber-300" />
                     <span>Évolution calculée dès 2 matchs notés</span>
                   </div>
                 )}

@@ -2,7 +2,6 @@ import React, { useState, useRef, useEffect, useMemo } from 'react';
 import {
   X,
   Send,
-  Sparkles,
   Bot,
   Trash2,
   AlertCircle,
@@ -220,7 +219,7 @@ export function WeScoreAiModal({
                 <div className="min-w-0">
                   <div className="flex items-center space-x-1.5">
                     <h2 className="text-sm font-black tracking-tight truncate">WeScore IA</h2>
-                    <Sparkles size={13} className="text-[#4ADE80] shrink-0" />
+                    <span className="w-2 h-2 rounded-full bg-[#4ADE80] shrink-0" />
                   </div>
                   <p className="text-[11px] text-white/80 truncate">
                     Analyste sportif &amp; pronostics en direct

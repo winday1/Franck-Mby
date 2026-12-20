@@ -6,9 +6,7 @@ import {
   Radio,
   PauseCircle,
   Users,
-  Zap,
   Snowflake,
-  Sparkles,
   Lock,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
@@ -385,9 +383,9 @@ export function TribuneLiveView({
                     {activeHeat.moodTone === 'fire' ? (
                       <Flame size={15} className="text-orange-400 animate-bounce" />
                     ) : activeHeat.moodTone === 'hot' ? (
-                      <Zap size={15} className="text-amber-400" />
+                      <Flame size={15} className="text-amber-400" />
                     ) : activeHeat.moodTone === 'warm' ? (
-                      <Sparkles size={15} className="text-[#38BDF8]" />
+                      <Radio size={15} className="text-[#38BDF8]" />
                     ) : (
                       <Snowflake size={15} className="text-slate-400" />
                     )}

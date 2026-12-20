@@ -7,7 +7,6 @@ import {
   BarChart3,
   Globe,
   ChevronRight,
-  Sparkles,
   Lock,
   Swords,
   Clock,
@@ -332,7 +331,7 @@ export function ProfileTab({
 
           {effectiveIdentity.isCertifiedSeer && (
             <div className="inline-flex items-center space-x-1.5 px-3 py-1 rounded-full bg-gradient-to-r from-amber-100 to-yellow-100 border border-amber-400 text-amber-900 text-[11px] font-black shadow-sm">
-              <Sparkles size={13} className="text-amber-600" />
+              <BadgeCheck size={13} className="text-amber-600" />
               <span>
                 Devin Certifié · {effectiveIdentity.certifiedSeerCount} prono
                 {effectiveIdentity.certifiedSeerCount > 1 ? 's' : ''} exact

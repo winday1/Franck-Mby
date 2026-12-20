@@ -232,7 +232,7 @@ export async function showSystemNotificationIfGranted(params: {
     icon: params.icon || WESCORE_PUSH_ICON,
     badge: WESCORE_PUSH_BADGE,
     tag: params.tag,
-    silent: true,
+    silent: false,
     data: {
       category: params.category || 'general',
       ...(params.data || {}),
@@ -252,6 +252,84 @@ export async function showSystemNotificationIfGranted(params: {
   }
 }
 
-export function playNotificationChime(_category: NotificationCategory): void {
-  // Audio intentionally disabled across WeScore
+let sharedBellCtx: AudioContext | null = null;
+let lastBellPlayedAt = 0;
+
+function getOrCreateAudioContext(): AudioContext | null {
+  if (typeof window === 'undefined') return null;
+  const AudioCtx =
+    window.AudioContext ||
+    (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+  if (!AudioCtx) return null;
+  if (!sharedBellCtx || sharedBellCtx.state === 'closed') {
+    sharedBellCtx = new AudioCtx();
+  }
+  return sharedBellCtx;
+}
+
+if (typeof window !== 'undefined') {
+  const unlockAudio = () => {
+    try {
+      const ctx = getOrCreateAudioContext();
+      if (ctx && ctx.state === 'suspended') {
+        void ctx.resume();
+      }
+    } catch {
+      // Ignore autoplay unlock errors
+    }
+  };
+  window.addEventListener('pointerdown', unlockAudio, { once: true, passive: true });
+  window.addEventListener('touchstart', unlockAudio, { once: true, passive: true });
+  window.addEventListener('keydown', unlockAudio, { once: true, passive: true });
+}
+
+export function playNotificationChime(_category?: NotificationCategory): void {
+  const nowMs = Date.now();
+  if (nowMs - lastBellPlayedAt < 700) return;
+
+  try {
+    const ctx = getOrCreateAudioContext();
+    if (!ctx) return;
+
+    const triggerBell = () => {
+      const t0 = ctx.currentTime;
+      const master = ctx.createGain();
+      master.gain.setValueAtTime(0.0001, t0);
+      master.gain.linearRampToValueAtTime(0.22, t0 + 0.012);
+      master.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.82);
+      master.connect(ctx.destination);
+
+      // Classic bright notification bell harmonics (double strike shimmer)
+      const partials: Array<{ freq: number; gain: number; delay: number; decay: number }> = [
+        { freq: 1318.5, gain: 0.6, delay: 0, decay: 0.72 }, // E6 fundamental
+        { freq: 2637.0, gain: 0.25, delay: 0, decay: 0.45 }, // E7 octave overtone
+        { freq: 1975.5, gain: 0.35, delay: 0.09, decay: 0.62 }, // B6 second ring
+        { freq: 3951.0, gain: 0.12, delay: 0.09, decay: 0.38 }, // B7 sparkle overtone
+      ];
+
+      for (const p of partials) {
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(p.freq, t0 + p.delay);
+        g.gain.setValueAtTime(0.0001, t0 + p.delay);
+        g.gain.linearRampToValueAtTime(p.gain, t0 + p.delay + 0.008);
+        g.gain.exponentialRampToValueAtTime(0.0001, t0 + p.delay + p.decay);
+        osc.connect(g);
+        g.connect(master);
+        osc.start(t0 + p.delay);
+        osc.stop(t0 + p.delay + p.decay + 0.03);
+      }
+
+      lastBellPlayedAt = Date.now();
+    };
+
+    if (ctx.state === 'suspended') {
+      void ctx.resume().then(triggerBell).catch(() => {});
+    } else {
+      triggerBell();
+    }
+  } catch {
+    // Gracefully ignore audio errors on restricted devices
+  }
 }
